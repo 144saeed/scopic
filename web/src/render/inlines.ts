@@ -1,8 +1,7 @@
 import type { AssetRefIR, DiagnosticIR, InlineIR } from "../ir/generated";
-import type { PortId } from "../ir/loader";
+import { formatRoute } from "../core/route";
 
 export interface InlineRenderContext {
-  onTeleport?: (targetPort: PortId, focusBlockId?: string) => void;
   resolveAssetUrl?: (asset: AssetRefIR) => string;
   macros?: Record<string, string>;
   /** Port diagnostics, indexed by `InlineIR::Unresolved.diagnostic` (G-5). */
@@ -165,19 +164,16 @@ export function renderInlines(
         break;
       }
       case "port_ref": {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "sc-inline-ref sc-port-ref";
-        btn.title = `Teleport to Port: ${item.target} (${item.link_type})`;
-        renderInlines(item.children, btn, ctx);
+        const a = navLink(formatRoute(item.target), "sc-inline-ref sc-port-ref");
+        a.dataset.linkType = item.link_type;
+        a.title = `Related Port: ${item.target} (${item.link_type})`;
+        renderInlines(item.children, a, ctx);
         const arrow = document.createElement("span");
         arrow.className = "sc-ref-glyph";
+        arrow.setAttribute("aria-hidden", "true");
         arrow.textContent = " ↗";
-        btn.appendChild(arrow);
-        btn.addEventListener("click", () => {
-          ctx?.onTeleport?.(item.target);
-        });
-        parent.appendChild(btn);
+        a.appendChild(arrow);
+        parent.appendChild(a);
         break;
       }
       case "sym_ref": {
@@ -193,27 +189,21 @@ export function renderInlines(
         break;
       }
       case "eq_ref": {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "sc-inline-ref sc-eq-ref";
-        btn.textContent = item.number
-          ? `Eq. (${item.number})`
-          : `(${item.label})`;
-        btn.addEventListener("click", () => {
-          ctx?.onTeleport?.(item.port, item.block);
-        });
-        parent.appendChild(btn);
+        const a = navLink(
+          formatRoute(item.port, { kind: "block", value: item.block }),
+          "sc-inline-ref sc-eq-ref",
+        );
+        a.textContent = item.number ? `Eq. (${item.number})` : `(${item.label})`;
+        parent.appendChild(a);
         break;
       }
       case "ref": {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "sc-inline-ref sc-label-ref";
-        renderInlines(item.children, btn, ctx);
-        btn.addEventListener("click", () => {
-          ctx?.onTeleport?.(item.port, item.block);
-        });
-        parent.appendChild(btn);
+        const a = navLink(
+          formatRoute(item.port, { kind: "block", value: item.block }),
+          "sc-inline-ref sc-label-ref",
+        );
+        renderInlines(item.children, a, ctx);
+        parent.appendChild(a);
         break;
       }
       case "cite": {
@@ -263,6 +253,15 @@ export function renderInlines(
       }
     }
   }
+}
+
+/** In-map link; the shell intercepts plain clicks and teleports (MG-5). */
+function navLink(href: string, className: string): HTMLAnchorElement {
+  const a = document.createElement("a");
+  a.href = href;
+  a.className = className;
+  a.dataset.nav = "teleport";
+  return a;
 }
 
 export function inlinesToPlainText(inlines: readonly InlineIR[]): string {

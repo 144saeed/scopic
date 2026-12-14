@@ -1,4 +1,4 @@
-import type { PortId } from "../ir/loader";
+import { formatRoute } from "../core/route";
 import type {
   AnchorIR,
   AssetRefIR,
@@ -13,8 +13,6 @@ import {
 } from "./inlines";
 
 export interface RenderCallbacks {
-  onZoomInPort: (targetId: PortId, sourceCardEl: HTMLElement) => void;
-  onTeleportPort: (targetId: PortId, focusBlockId?: string) => void;
   resolveAssetUrl: (asset: AssetRefIR) => string;
   diagnostics: readonly DiagnosticIR[];
   macros?: Record<string, string>;
@@ -26,7 +24,6 @@ export function renderBlocks(
   callbacks: RenderCallbacks,
 ): void {
   const inlineCtx: InlineRenderContext = {
-    onTeleport: callbacks.onTeleportPort,
     resolveAssetUrl: callbacks.resolveAssetUrl,
     macros: callbacks.macros,
     diagnostics: callbacks.diagnostics,
@@ -185,13 +182,13 @@ function renderSingleBlock(
         bar.appendChild(lbl);
 
         for (const anchorRef of block.implemented_by) {
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "sc-impl-chip";
+          const chip = teleportLink(
+            anchorRef.port,
+            anchorRef.block,
+            "sc-impl-chip",
+            "implements",
+          );
           chip.textContent = `${anchorRef.key} ↗`;
-          chip.addEventListener("click", () => {
-            callbacks.onTeleportPort(anchorRef.port, anchorRef.block);
-          });
           bar.appendChild(chip);
         }
         box.appendChild(bar);
@@ -286,22 +283,48 @@ function renderSingleBlock(
   }
 }
 
+function teleportLink(
+  port: string,
+  block: string,
+  className: string,
+  linkType: string,
+): HTMLAnchorElement {
+  const a = document.createElement("a");
+  a.href = formatRoute(port, { kind: "block", value: block });
+  a.className = className;
+  a.dataset.nav = "teleport";
+  a.dataset.linkType = linkType;
+  return a;
+}
+
+/** Id of the shared hidden description for teleport cards (§12.5). */
+export const TELEPORT_DESC_ID = "scop-teleport-desc";
+
+/**
+ * A card is a real link (§12.9): middle-click and assistive tech work. Plain clicks
+ * are intercepted by the shell, which reads `data-nav` to pick zoom vs teleport.
+ */
 function renderPortalCard(
   card: PortalIR,
-  callbacks: RenderCallbacks,
+  _callbacks: RenderCallbacks,
   inlineCtx: InlineRenderContext,
 ): HTMLElement {
   const isChild = card.kind.type === "child";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = [
+  const a = document.createElement("a");
+  a.href = formatRoute(card.target);
+  a.className = [
     "sc-portal-card",
     `sc-emphasis-${card.emphasis}`,
     isChild ? "sc-portal-child" : "sc-portal-teleport",
   ].join(" ");
-  btn.dataset.targetPort = card.target;
+  a.dataset.targetPort = card.target;
+  a.dataset.nav = isChild ? "zoom" : "teleport";
+  if (card.kind.type === "teleport") {
+    a.dataset.linkType = card.kind.link_type;
+    a.setAttribute("aria-describedby", TELEPORT_DESC_ID);
+  }
 
-  const header = document.createElement("div");
+  const header = document.createElement("span");
   header.className = "sc-portal-header";
 
   const title = document.createElement("span");
@@ -311,27 +334,19 @@ function renderPortalCard(
 
   const badge = document.createElement("span");
   badge.className = "sc-portal-badge";
+  badge.setAttribute("aria-hidden", "true");
   badge.textContent =
     card.kind.type === "teleport" ? `↗ ${card.kind.link_type}` : "Zoom in →";
   header.appendChild(badge);
-  btn.appendChild(header);
+  a.appendChild(header);
 
   if (card.summary && card.summary.length > 0) {
-    const sum = document.createElement("p");
+    const sum = document.createElement("span");
     sum.className = "sc-portal-summary";
     renderInlines(card.summary, sum, inlineCtx);
-    btn.appendChild(sum);
+    a.appendChild(sum);
   }
-
-  btn.addEventListener("click", () => {
-    if (isChild) {
-      callbacks.onZoomInPort(card.target, btn);
-    } else {
-      callbacks.onTeleportPort(card.target);
-    }
-  });
-
-  return btn;
+  return a;
 }
 
 function renderAnchorBlock(
@@ -342,6 +357,7 @@ function renderAnchorBlock(
   const figure = document.createElement("figure");
   figure.className = `sc-anchor sc-drift-${anchor.drift.state}`;
   figure.dataset.anchorName = anchor.name;
+  figure.dataset.anchorKey = anchor.key;
 
   const bar = document.createElement("figcaption");
   bar.className = "sc-anchor-header";
@@ -366,16 +382,16 @@ function renderAnchorBlock(
   right.className = "sc-anchor-actions";
 
   for (const eqRef of anchor.implements) {
-    const eqBtn = document.createElement("button");
-    eqBtn.type = "button";
-    eqBtn.className = "sc-implements-pill";
-    eqBtn.textContent = eqRef.number
+    const eqLink = teleportLink(
+      eqRef.port,
+      eqRef.block,
+      "sc-implements-pill",
+      "implements",
+    );
+    eqLink.textContent = eqRef.number
       ? `Implements Eq. (${eqRef.number}) ↗`
       : `Implements ${eqRef.label} ↗`;
-    eqBtn.addEventListener("click", () => {
-      callbacks.onTeleportPort(eqRef.port, eqRef.block);
-    });
-    right.appendChild(eqBtn);
+    right.appendChild(eqLink);
   }
 
   const pill = document.createElement("span");
