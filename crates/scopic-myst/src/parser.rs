@@ -140,7 +140,6 @@ pub fn parse_port(raw_bytes: &[u8], source_path: &str) -> PortAst {
 #[derive(Clone, Copy)]
 enum BlockStop {
     Eof,
-    ListItem,
     BlockQuote,
     FootnoteDef,
 }
@@ -149,7 +148,6 @@ impl BlockStop {
     const fn matches(self, ev: &Event<'_>) -> bool {
         match self {
             Self::Eof => false,
-            Self::ListItem => matches!(ev, Event::End(TagEnd::Item)),
             Self::BlockQuote => matches!(ev, Event::End(TagEnd::BlockQuote(_))),
             Self::FootnoteDef => matches!(ev, Event::End(TagEnd::FootnoteDefinition)),
         }
@@ -277,13 +275,14 @@ where
                         break;
                     }
                     if matches!(ev, Event::Start(Tag::Item)) {
+                        let mut item = wrap_tight_inlines(collect_item_events(events)).into_iter();
                         let (_, item_blocks) = parse_blocks_until(
-                            events,
+                            &mut item,
                             source_path,
                             lines,
                             diagnostics,
                             false,
-                            BlockStop::ListItem,
+                            BlockStop::Eof,
                         );
                         items.push(item_blocks);
                     }
@@ -411,6 +410,87 @@ where
     }
 
     (frontmatter, blocks)
+}
+
+/// The events of one list item, up to (not including) its matching `End(Item)`.
+fn collect_item_events<'a, I>(events: &mut I) -> Vec<(Event<'a>, Range<usize>)>
+where
+    I: Iterator<Item = (Event<'a>, Range<usize>)>,
+{
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    for (ev, range) in events.by_ref() {
+        match &ev {
+            Event::Start(Tag::Item) => depth += 1,
+            Event::End(TagEnd::Item) if depth == 0 => break,
+            Event::End(TagEnd::Item) => depth -= 1,
+            _ => {}
+        }
+        out.push((ev, range));
+    }
+    out
+}
+
+/// In a tight list item pulldown-cmark emits inline events with no `Paragraph`
+/// around them; wrap each top-level run of inline events in a synthetic paragraph so
+/// the block parser sees the same shape as for loose items.
+fn wrap_tight_inlines<'a>(item: Vec<(Event<'a>, Range<usize>)>) -> Vec<(Event<'a>, Range<usize>)> {
+    let mut out = Vec::with_capacity(item.len() + 2);
+    let mut run: Vec<(Event<'a>, Range<usize>)> = Vec::new();
+    let mut block_depth = 0usize;
+    let mut inline_depth = 0usize;
+    for (ev, range) in item {
+        if block_depth == 0 && (inline_depth > 0 || is_inline_event(&ev)) {
+            match &ev {
+                Event::Start(_) => inline_depth += 1,
+                Event::End(_) => inline_depth = inline_depth.saturating_sub(1),
+                _ => {}
+            }
+            run.push((ev, range));
+            continue;
+        }
+        flush_inline_run(&mut run, &mut out);
+        match &ev {
+            Event::Start(_) => block_depth += 1,
+            Event::End(_) => block_depth = block_depth.saturating_sub(1),
+            _ => {}
+        }
+        out.push((ev, range));
+    }
+    flush_inline_run(&mut run, &mut out);
+    out
+}
+
+fn flush_inline_run<'a>(
+    run: &mut Vec<(Event<'a>, Range<usize>)>,
+    out: &mut Vec<(Event<'a>, Range<usize>)>,
+) {
+    if let (Some(first), Some(last)) = (run.first(), run.last()) {
+        let range = first.1.start..last.1.end;
+        out.push((Event::Start(Tag::Paragraph), range.clone()));
+        out.append(run);
+        out.push((Event::End(TagEnd::Paragraph), range));
+    }
+}
+
+const fn is_inline_event(ev: &Event<'_>) -> bool {
+    matches!(
+        ev,
+        Event::Text(_)
+            | Event::Code(_)
+            | Event::InlineMath(_)
+            | Event::InlineHtml(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::FootnoteReference(_)
+            | Event::Start(
+                Tag::Emphasis
+                    | Tag::Strong
+                    | Tag::Strikethrough
+                    | Tag::Link { .. }
+                    | Tag::Image { .. }
+            )
+    )
 }
 
 fn collect_raw_paragraph_events<'a, I>(events: &mut I) -> Vec<(Event<'a>, Range<usize>)>

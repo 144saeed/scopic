@@ -106,3 +106,9 @@ All notable changes to ScOpic will be documented in this file.
 - `serve` defaults to port 4747 (§13.1). New `scopic version` (scopic, IR and KaTeX versions).
 - `init` never overwrites: `--force` is gone; it writes `.scopic/.gitignore` (`dist/`, `.cache/`) and `[target] path = ".."`, and escapes the project name for TOML and YAML.
 - The repository's own map now checks clean: lateral parser ↔ symbols links are `{port}` cross-links (were ambiguous portals, `SCOP-T305`), and the symbols anchor points at an existing symbol (`SCOP-A501`).
+
+### M1 step 9a — MyST conformance harness (§6.9)
+
+- Vendored the MyST spec cases (`npm:myst-spec@0.0.7`, MIT, tarball SHA-256 pinned) as `crates/scopic-myst/tests/conformance/myst.tests.json` (742 cases).
+- `cargo test -p scopic-myst --test conformance`: every case must parse without panicking; `PortAst` is projected to an mdast subset and compared with the spec. `subset.toml` lists the matching cases as a ratchet (a supported case that regresses fails); `SCOPIC_BLESS=1` regenerates it, `SCOPIC_CONFORMANCE_SHOW=<id>` prints one case.
+- **Fixed:** text in *tight* list items was dropped (pulldown-cmark emits it without a paragraph) — every ordinary bullet list rendered empty. 555 / 742 spec cases now match (510 before the fix); MyST directive/reference cases compare against post-transform mdast and are tracked as unsupported for now.

@@ -1169,7 +1169,9 @@ dependencies = [
  "pulldown-cmark",
  "scopic-config",
  "scopic-ir",
+ "serde_json",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
