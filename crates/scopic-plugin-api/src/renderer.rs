@@ -26,6 +26,33 @@ pub enum RenderError {
         option: String,
         reason: String,
     },
+
+    #[error("unknown Port `{target}` in `{{{directive}}}`")]
+    UnknownPort {
+        directive: &'static str,
+        target: String,
+    },
+
+    #[error("disallowed or unreadable path `{path}` in `{{{directive}}}`: {reason}")]
+    InvalidPath {
+        directive: &'static str,
+        path: String,
+        reason: String,
+    },
+}
+
+impl RenderError {
+    /// Diagnostic code from the catalogue (§15) for this failure.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::MissingArgument { .. }
+            | Self::InvalidArgument { .. }
+            | Self::InvalidOption { .. } => "SCOP-P104",
+            Self::UnknownPort { .. } => "SCOP-R401",
+            Self::InvalidPath { .. } => "SCOP-P107",
+        }
+    }
 }
 
 /// Base directory for relative path resolution (§3.7).
@@ -98,6 +125,12 @@ pub trait RenderCtx {
 pub trait Renderer: Send + Sync + 'static {
     fn name(&self) -> &'static str;
     fn version(&self) -> u32;
+
+    /// Option names this directive accepts. The engine reports any other option as
+    /// `SCOP-P103` and the renderer never sees it (§6.4). `None` disables the check.
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        None
+    }
 
     /// Compile a single directive occurrence into an IR block kind.
     ///
