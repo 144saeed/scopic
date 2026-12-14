@@ -1,7 +1,7 @@
 {
   "ir_version": "1.0.0",
   "id": "index",
-  "content_hash": "3c082083911d16920bfb8184013d6df7",
+  "content_hash": "7c0d8f895579dace4f1a44a30c76177c",
   "title": [
     {
       "type": "text",
@@ -10,7 +10,7 @@
   ],
   "blocks": [
     {
-      "id": "b-f6515d3d",
+      "id": "b-1bab2609",
       "type": "paragraph",
       "inlines": [
         {
@@ -53,16 +53,9 @@
           "text": ", note"
         },
         {
-          "type": "text",
-          "text": "["
-        },
-        {
-          "type": "text",
-          "text": "^missing"
-        },
-        {
-          "type": "text",
-          "text": "]"
+          "type": "unresolved",
+          "text": "[^missing]",
+          "diagnostic": 4
         },
         {
           "type": "text",
@@ -114,7 +107,7 @@
     {
       "id": "b-33b41f01",
       "type": "error",
-      "diagnostic": 4
+      "diagnostic": 5
     },
     {
       "id": "b-731c67e2",
@@ -320,6 +313,23 @@
         "end_col": 91
       },
       "help": "supported roles: eq, ref, port, sym, math, sub, sup",
+      "related": []
+    },
+    {
+      "code": "SCOP-R402",
+      "severity": "error",
+      "message": "footnote `[^missing]` has no definition",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 6,
+        "col": 97,
+        "end_line": 6,
+        "end_col": 107
+      },
+      "help": "add a matching `[^label]: text` definition in this Port",
       "related": []
     },
     {

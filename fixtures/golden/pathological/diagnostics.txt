@@ -10,6 +10,7 @@ index.md:6:8 warning SCOP-P107 link target `javascript:alert(1)` is not allowed;
 index.md:6:42 error SCOP-R401 unknown Port reference `no-such-port`
 index.md:6:62 error SCOP-R402 unknown equation label `eq-missing`
 index.md:6:88 warning SCOP-P105 role `{nosuchrole}` is not supported; shown as code
+index.md:6:97 error SCOP-R402 footnote `[^missing]` has no definition
 index.md:14:1 error SCOP-P102 unknown directive `{mystery-directive}`
 index.md:18:1 warning SCOP-P105 MyST directive `{tab-set}` is not in ScOpic's supported subset; shown as raw text
 index.md:22:1 warning SCOP-P103 unknown option `:bogus-option:` for `{portal}`; ignored

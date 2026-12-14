@@ -18,7 +18,7 @@ pub const KATEX_CSS: &str = include_str!("../runtimes/katex/katex.min.css");
 pub const KATEX_LICENSE: &str = include_str!("../runtimes/katex/LICENSE");
 
 /// Pinned `KaTeX` version (must match `runtimes/runtimes.toml`).
-pub const KATEX_VERSION: &str = "0.16.21";
+pub const KATEX_VERSION: &str = "0.19.1";
 
 /// `KaTeX` `woff2` fonts as `(file name, bytes)`, sorted by name. Only `woff2` is shipped (§11.5).
 pub static KATEX_FONTS: &[(&str, &[u8])] = &[

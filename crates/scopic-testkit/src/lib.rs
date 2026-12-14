@@ -172,7 +172,7 @@ title: Euler Solver
         assert_eq!(html.matches("data:font/woff2;base64,").count(), n_fonts);
         assert!(html.contains(r#"<script type="text/plain" id="scopic-rt-katex">"#));
         assert!(
-            html.contains("KaTeX 0.16.21 (MIT)"),
+            html.contains(&format!("KaTeX {} (MIT)", scopic_shell::KATEX_VERSION)),
             "licence notice missing"
         );
         assert!(!html.contains("url(fonts/"), "unresolved font URL");

@@ -2,14 +2,14 @@
 # Regenerate with: npm pack katex@<version> && copy dist/katex.min.{js,css}, dist/fonts/*.woff2, LICENSE
 
 [katex]
-version = "0.16.21"
-source = "https://registry.npmjs.org/katex/-/katex-0.16.21.tgz"
-tarball_sha256 = "7764a23b6c42d0a260fc1c8dcfe91d73e07d802dfc0624c08997b33c02dac0cd"
+version = "0.19.1"
+source = "https://registry.npmjs.org/katex/-/katex-0.19.1.tgz"
+tarball_sha256 = "24da5a599eb2fcede2e270b99a6ff48bca816beecc95feeb84e8cccbd1bb34fd"
 spdx = "MIT"
 
 [katex.files]
-"katex/katex.min.js" = "863811e2baa0849c77bc92d26d44f4d0a4843c2a8ab52c462017dea57316e4d8"
-"katex/katex.min.css" = "f787891b550d554c214aa8902f39ac46df2dbd48fdec500a2040a5dce1e8ab58"
+"katex/katex.min.js" = "fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc"
+"katex/katex.min.css" = "00e0b094171b07f58422075f469b4feac2b2f7bce1aeec943c08da4d697f4dcf"
 "katex/LICENSE" = "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
 "katex/fonts/KaTeX_AMS-Regular.woff2" = "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308"
 "katex/fonts/KaTeX_Caligraphic-Bold.woff2" = "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c"

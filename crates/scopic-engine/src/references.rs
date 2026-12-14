@@ -47,6 +47,8 @@ pub struct ReferenceIndex {
     pub label_list: Vec<LabelIR>,
     pub implementations: BTreeMap<String, Vec<AnchorRefIR>>,
     pub used_runtimes: BTreeSet<RuntimeKindIR>,
+    /// Plain-text title per label (heading text, figure caption) for `{ref}` text.
+    pub titles: BTreeMap<String, String>,
 }
 
 pub struct PortAstRef<'a> {
@@ -144,6 +146,10 @@ fn scan_blocks_for_refs(
                     index.used_runtimes.insert(RuntimeKindIR::Katex);
                 }
                 if let Some(lbl) = target {
+                    let title = crate::compiler::flatten_ast_inlines(inlines);
+                    if !title.trim().is_empty() {
+                        index.titles.insert(lbl.clone(), title.trim().to_owned());
+                    }
                     register_label(
                         index,
                         diagnostics,
@@ -202,6 +208,9 @@ fn scan_blocks_for_refs(
                         }
                     }
                     if let Some(l) = lbl {
+                        if let Some(caption) = figure_caption_text(dir) {
+                            index.titles.insert(l.clone(), caption);
+                        }
                         let num = if dir.name == "figure" {
                             Some(next_number(numbering, port_prefix, global_fig, port_fig))
                         } else {
@@ -322,6 +331,30 @@ fn next_number(
     }
 }
 
+/// A figure's caption (`:caption:` or body) as plain text.
+fn figure_caption_text(dir: &scopic_myst::DirectiveNode) -> Option<String> {
+    let raw = dir
+        .options
+        .iter()
+        .find(|(k, v, _)| k == "caption" && !v.is_empty())
+        .map(|(_, v, _)| v.clone())
+        .or_else(|| match &dir.body {
+            DirectiveBody::Raw(s) => Some(s.clone()),
+            _ => None,
+        })?;
+    let ast = scopic_myst::parse_port(raw.trim().as_bytes(), "caption.md");
+    let text: Vec<String> = ast
+        .blocks
+        .iter()
+        .filter_map(|b| match &b.value {
+            Block::Paragraph(i) => Some(crate::compiler::flatten_ast_inlines(i)),
+            _ => None,
+        })
+        .collect();
+    let text = text.join(" ").trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
 fn register_label(
     index: &mut ReferenceIndex,
     diagnostics: &mut Vec<DiagnosticIR>,
@@ -374,6 +407,22 @@ impl ReferenceIndex {
             port: l.port.clone(),
             block: l.block.clone(),
             number: l.number.clone(),
+        })
+    }
+
+    /// `{ref}` text without explicit text (MyST/Sphinx): the heading text or figure
+    /// caption; otherwise `Figure n` / `(n)` from the number.
+    #[must_use]
+    pub fn display_text(&self, label: &str) -> Option<String> {
+        if let Some(t) = self.titles.get(label) {
+            return Some(t.clone());
+        }
+        let l = self.labels.get(label)?;
+        let n = l.number.as_deref()?;
+        Some(match l.kind {
+            LabelKindIR::Equation => format!("({n})"),
+            LabelKindIR::Figure => format!("Figure {n}"),
+            LabelKindIR::Heading | LabelKindIR::Target => n.to_owned(),
         })
     }
 }

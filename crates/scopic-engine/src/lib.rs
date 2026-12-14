@@ -702,4 +702,24 @@ title: Solver
             "{teleports:?} not in {block_ids:?}"
         );
     }
+
+    #[test]
+    fn undefined_footnote_is_r402_and_takes_no_number() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\nFirst[^missing] then[^a].\n\n[^a]: Alpha.\n",
+        )]);
+        let r402 = diag(&out, "SCOP-R402");
+        assert_eq!(r402.len(), 1);
+        assert_eq!(r402[0].span.as_ref().map(|s| (s.line, s.col)), Some((5, 6)));
+        let BlockKindIR::Paragraph { inlines } = &out.ports["index"].blocks[0].kind else {
+            panic!("paragraph");
+        };
+        assert!(
+            inlines
+                .iter()
+                .any(|i| matches!(i, InlineIR::FootnoteRef { n: 1 }))
+        );
+        assert_eq!(out.ports["index"].footnotes[0].n, 1);
+    }
 }

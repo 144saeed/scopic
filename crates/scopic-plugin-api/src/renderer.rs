@@ -107,6 +107,11 @@ pub trait RenderCtx {
     fn port_summary(&self, id: &PortId) -> Option<Vec<InlineIR>>;
     fn is_canonical_child(&self, child: &PortId) -> bool;
     fn resolve_label(&self, label: &str) -> Option<LabelRefIR>;
+    /// Default `{ref}` text for a label (MyST/Sphinx): heading text, figure caption,
+    /// `(n)` for equations, else `None`.
+    fn label_display_text(&self, _label: &str) -> Option<String> {
+        None
+    }
     fn claim_label_number(&mut self, label: Option<&str>) -> Option<String>;
     fn implementations_for(&self, label: &str) -> Vec<AnchorRefIR>;
     fn resolve_symbol(&self, raw_target: &str) -> (Option<SymbolLocIR>, Option<AnchorRefIR>);
