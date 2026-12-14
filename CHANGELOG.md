@@ -86,3 +86,13 @@ All notable changes to ScOpic will be documented in this file.
 
 - `web/src/core/`: `MapIndex` (Euler-tour `isAncestor`, `childOnPath`, aliases, labels), `classify`, the pure navigation reducer (Up reads the tree, Back/Forward read history; deep links seed ancestor entries; history bounded to 200) and §12.9 announcement texts.
 - Deep-link routes per §12.7: `#/<id>[?trail=…&step=…][&focus=<kind>:<value>]`; the legacy `#/port/<id>/<block>` form and aliases are accepted and rewritten.
+
+### M1 step 7b — shell layers & motion (§12.2, §12.6, §12.8, §12.9)
+
+- Two-layer stage: each Port renders in its own scroll layer; at rest exactly one exists.
+- Motion engine: WAAPI FLIP zoom-in **and zoom-out** with the §12.6.2 geometry and §12.6.4 timing, teleport slide, crossfade for reduced motion or layers over 4,000 elements; `settle()` makes every transition interruptible (MG-1); Up at the root bumps.
+- Navigation runs through the reducer with real browser history (`pushState`): Back after a teleport returns to the origin, Up goes to the canonical parent; `Alt+←/→`, `Home`, `Backspace`/`U`, `Space` on cards.
+- Cards, breadcrumb, `{port}`/`{eq}`/`{ref}` and Related chips are real `<a href="#/…">` links (middle-click works); breadcrumb has `aria-current="page"`; teleport cards are described as "Related, opens elsewhere in the map".
+- Polite live-region announcements (§12.9); focus moves to the Port's `<h1>` or the focus target after each transition; unknown Port → root + "Port not found" toast.
+- A leading Markdown H1 that repeats the Port title is no longer rendered twice.
+- Removed `web/src/nav/` (superseded).

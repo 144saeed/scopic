@@ -1,0 +1,232 @@
+/**
+ * Motion engine (§12.6): WAAPI on two layer elements, `transform`/`opacity` only.
+ * Every transition is interruptible: `settle()` jumps to the end state synchronously
+ * and runs the pending completion exactly once (MG-1).
+ */
+import type { TransitionKind } from "../core/map-index";
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ZoomGeometry {
+  s: number;
+  k: number;
+  tx: number;
+  ty: number;
+  /** Child layer's start transform: the stage shrunk onto the card. */
+  childFrom: string;
+  /** Parent layer's end transform: the card grown onto the stage. */
+  parentTo: string;
+}
+
+/** §12.6.2 — `c` is the card rect in stage coordinates, `W×H` the stage size. */
+export function zoomGeometry(c: Rect, W: number, H: number): ZoomGeometry {
+  const s = Math.max(W / c.w, H / c.h);
+  const k = 1 / s;
+  const cx = c.x + c.w / 2;
+  const cy = c.y + c.h / 2;
+  const tx = W / 2 - s * cx;
+  const ty = H / 2 - s * cy;
+  return {
+    s,
+    k,
+    tx,
+    ty,
+    childFrom: `translate(${cx - (k * W) / 2}px, ${cy - (k * H) / 2}px) scale(${k})`,
+    parentTo: `translate(${tx}px, ${ty}px) scale(${s})`,
+  };
+}
+
+/** §12.6.4: `clamp(200 + 25·log2(s), 200, 300)` ms. */
+export function zoomDuration(s: number): number {
+  return Math.min(300, Math.max(200, 200 + 25 * Math.log2(Math.max(s, 1))));
+}
+
+export const TIMING = {
+  zoomEasing: "cubic-bezier(0.2, 0, 0, 1)",
+  teleport: { duration: 180, easing: "cubic-bezier(0.3, 0, 0, 1)" },
+  crossfade: { duration: 120, easing: "linear" },
+  bump: { duration: 120, easing: "ease-out" },
+} as const;
+
+/** Layers above this size use crossfade (MG-7). */
+export const DOM_BUDGET = 4000;
+
+export interface LayerAnimation {
+  el: HTMLElement;
+  keyframes: Keyframe[];
+  options: KeyframeAnimationOptions;
+}
+
+/**
+ * Keyframes for one transition. `out` is the layer being left, `inn` the one entered.
+ * Zoom-out plays the zoom-in keyframes in reverse (§12.6.3).
+ */
+export function plan(
+  t: TransitionKind,
+  out: HTMLElement,
+  inn: HTMLElement,
+  rect: Rect | null,
+  W: number,
+  H: number,
+): LayerAnimation[] {
+  const fade = (): LayerAnimation[] => [
+    { el: out, keyframes: [{ opacity: 1 }, { opacity: 0 }], options: { ...TIMING.crossfade } },
+    { el: inn, keyframes: [{ opacity: 0 }, { opacity: 1 }], options: { ...TIMING.crossfade } },
+  ];
+  switch (t.kind) {
+    case "zoom-in":
+    case "zoom-out": {
+      if (!rect || rect.w <= 0 || rect.h <= 0 || W <= 0 || H <= 0) return fade();
+      const g = zoomGeometry(rect, W, H);
+      const options: KeyframeAnimationOptions = {
+        duration: zoomDuration(g.s),
+        easing: TIMING.zoomEasing,
+        direction: t.kind === "zoom-in" ? "normal" : "reverse",
+      };
+      const [parent, child] = t.kind === "zoom-in" ? [out, inn] : [inn, out];
+      return [
+        {
+          el: parent,
+          keyframes: [
+            { transform: "none", opacity: 1, offset: 0 },
+            { opacity: 1, offset: 0.35 },
+            { transform: g.parentTo, opacity: 0, offset: 1 },
+          ],
+          options,
+        },
+        {
+          el: child,
+          keyframes: [
+            { transform: g.childFrom, opacity: 0, offset: 0 },
+            { opacity: 1, offset: 0.6 },
+            { transform: "none", opacity: 1, offset: 1 },
+          ],
+          options,
+        },
+      ];
+    }
+    case "teleport": {
+      const d = 32 * t.direction;
+      return [
+        {
+          el: out,
+          keyframes: [
+            { transform: "translateX(0)", opacity: 1 },
+            { transform: `translateX(${-d}px)`, opacity: 0 },
+          ],
+          options: { ...TIMING.teleport },
+        },
+        {
+          el: inn,
+          keyframes: [
+            { transform: `translateX(${d}px)`, opacity: 0 },
+            { transform: "translateX(0)", opacity: 1 },
+          ],
+          options: { ...TIMING.teleport },
+        },
+      ];
+    }
+    case "crossfade":
+      return fade();
+    case "none":
+      return [];
+  }
+}
+
+export interface MotionPrefs {
+  reduced: boolean;
+}
+
+export function systemMotionPrefs(): MotionPrefs {
+  const reduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return { reduced };
+}
+
+export class MotionEngine {
+  private running: Animation[] = [];
+  private pending: (() => void) | null = null;
+
+  get busy(): boolean {
+    return this.pending !== null;
+  }
+
+  /**
+   * Animate `out` → `inn` and call `done` once (at the end, or on `settle()`).
+   * With no `out`, no WAAPI, or transition `none`, `done` runs synchronously.
+   */
+  run(
+    t: TransitionKind,
+    out: HTMLElement | null,
+    inn: HTMLElement,
+    rect: Rect | null,
+    stage: { width: number; height: number },
+    prefs: MotionPrefs,
+    done: () => void,
+  ): void {
+    this.settle();
+    if (!out || t.kind === "none" || typeof inn.animate !== "function") {
+      done();
+      return;
+    }
+    let kind = t;
+    if (prefs.reduced || countElements(out) > DOM_BUDGET || countElements(inn) > DOM_BUDGET) {
+      kind = { kind: "crossfade" };
+    }
+    const steps = plan(kind, out, inn, rect, stage.width, stage.height);
+    for (const el of [out, inn]) {
+      el.style.willChange = "transform, opacity";
+      el.style.transformOrigin = "0 0";
+    }
+    out.style.pointerEvents = "none";
+    let finished = false;
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      for (const el of [out, inn]) {
+        el.style.willChange = "";
+        el.style.transformOrigin = "";
+      }
+      this.running = [];
+      this.pending = null;
+      done();
+    };
+    this.pending = finish;
+    this.running = steps.map((a) => a.el.animate(a.keyframes, a.options));
+    void Promise.all(this.running.map((a) => a.finished.catch(() => undefined))).then(() => {
+      if (this.pending === finish) finish();
+    });
+  }
+
+  /** Instantly finish running animations and settle the DOM (MG-1). */
+  settle(): void {
+    for (const a of this.running) {
+      try {
+        a.finish();
+      } catch {
+        a.cancel();
+      }
+    }
+    this.pending?.();
+  }
+
+  /** Up at the root: a short nudge (nothing with reduced motion). */
+  bump(el: HTMLElement, prefs: MotionPrefs): void {
+    if (prefs.reduced || typeof el.animate !== "function") return;
+    el.animate(
+      [{ transform: "translateY(0)" }, { transform: "translateY(-6px)" }, { transform: "translateY(0)" }],
+      { ...TIMING.bump },
+    );
+  }
+}
+
+function countElements(el: HTMLElement): number {
+  return el.getElementsByTagName("*").length;
+}
