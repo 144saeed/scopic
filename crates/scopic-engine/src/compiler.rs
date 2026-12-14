@@ -2,7 +2,9 @@ use crate::error::CompileError;
 use crate::references::{
     AssetTable, PortAstRef, ReferenceIndex, build_reference_index, make_block_id,
 };
-use crate::topology::{PortTopologyInput, Topology, resolve_target_id, resolve_topology};
+use crate::topology::{
+    PortTopologyInput, Topology, UNPLACED_GROUP, resolve_target_id, resolve_topology,
+};
 use crate::{CompileInputs, CompileOutput};
 use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id, is_valid_port_id};
@@ -68,6 +70,9 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
             explicit_parent: p.frontmatter.parent.clone(),
             explicit_parent_span: p.frontmatter_span,
             portal_targets: p.portal_targets.clone(),
+            group: p.frontmatter.group.clone(),
+            order: p.frontmatter.order,
+            title: p.title_text.clone(),
         })
         .collect();
     let topo = resolve_topology(
@@ -330,6 +335,10 @@ fn compile_all_ports(
         .map(|p| (p.id.clone(), p.summary_inlines.clone()))
         .collect();
 
+    let group_map: BTreeMap<PortId, Option<String>> = parsed_list
+        .iter()
+        .map(|p| (p.id.clone(), p.frontmatter.group.clone()))
+        .collect();
     let mut compiled_ports: BTreeMap<PortId, PortIR> = BTreeMap::new();
     let mut all_diagnostics: Vec<DiagnosticIR> = Vec::new();
 
@@ -396,25 +405,6 @@ fn compile_all_ports(
         }
 
         let mut blocks = ctx.compile_blocks(&p.ast.blocks);
-
-        // Emit TeleportCard cross-links (T-6)
-        for blk in &blocks {
-            if let BlockKindIR::PortalGrid { cards } = &blk.kind {
-                for card in cards {
-                    if let PortalKindIR::Teleport { link_type } = card.kind {
-                        cross_links.push(CrossLinkIR {
-                            from: p.id.clone(),
-                            to: card.target.clone(),
-                            link_type,
-                            label: None,
-                            origin: LinkOriginIR::TeleportCard {
-                                block: blk.id.clone(),
-                            },
-                        });
-                    }
-                }
-            }
-        }
 
         // Emit edges collected from inline roles & anchor `:implements:`
         for (block_id, edge) in &ctx.pending_edges {
@@ -501,6 +491,7 @@ fn compile_all_ports(
             &topo.orphans,
             &title_map,
             &summary_map,
+            &group_map,
             &mut blocks,
         );
         // §5.3 step 8: a child placed only via `parent:` gets an auto card at the end.
@@ -523,6 +514,26 @@ fn compile_all_ports(
             });
         }
         blocks = merge_adjacent_portal_grids(blocks);
+
+        // Emit TeleportCard cross-links (T-6) after merging, so `block` names a grid
+        // that still exists in the shard.
+        for blk in &blocks {
+            if let BlockKindIR::PortalGrid { cards } = &blk.kind {
+                for card in cards {
+                    if let PortalKindIR::Teleport { link_type } = card.kind {
+                        cross_links.push(CrossLinkIR {
+                            from: p.id.clone(),
+                            to: card.target.clone(),
+                            link_type,
+                            label: None,
+                            origin: LinkOriginIR::TeleportCard {
+                                block: blk.id.clone(),
+                            },
+                        });
+                    }
+                }
+            }
+        }
 
         for d in &mut ctx.diagnostics {
             if d.port.is_none() {
@@ -562,6 +573,7 @@ fn append_auto_child_portals(
     orphans: &BTreeSet<PortId>,
     title_map: &BTreeMap<PortId, String>,
     summary_map: &BTreeMap<PortId, Option<Vec<InlineIR>>>,
+    group_map: &BTreeMap<PortId, Option<String>>,
     blocks: &mut Vec<BlockIR>,
 ) -> Vec<PortId> {
     let placed_targets: BTreeSet<PortId> = blocks
@@ -583,9 +595,9 @@ fn append_auto_child_portals(
                 .unwrap_or_else(|| child_id.clone());
             let c_summary = summary_map.get(child_id).cloned().flatten();
             let group = if orphans.contains(child_id) {
-                Some("Unplaced".to_owned())
+                Some(UNPLACED_GROUP.to_owned())
             } else {
-                None
+                group_map.get(child_id).cloned().flatten()
             };
             auto_cards.push(PortalIR {
                 target: child_id.clone(),
@@ -601,7 +613,7 @@ fn append_auto_child_portals(
     }
     let placed_by_parent_only: Vec<PortId> = auto_cards
         .iter()
-        .filter(|c| c.group.as_deref() != Some("Unplaced"))
+        .filter(|c| !orphans.contains(&c.target))
         .map(|c| c.target.clone())
         .collect();
     if !auto_cards.is_empty() {

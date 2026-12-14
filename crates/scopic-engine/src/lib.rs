@@ -60,7 +60,7 @@ pub fn compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scopic_ir::{BlockKindIR, DiagnosticIR, InlineIR, SeverityIR};
+    use scopic_ir::{BlockKindIR, DiagnosticIR, InlineIR, LinkOriginIR, SeverityIR};
     use scopic_source::MemoryFiles;
 
     fn test_registry() -> Registry {
@@ -608,5 +608,98 @@ title: Solver
         );
         let p106 = diag(&out, "SCOP-P106");
         assert_eq!(p106.len(), 1, "only the onclick removal is reported");
+    }
+
+    fn summary<'a>(out: &'a CompileOutput, id: &str) -> &'a scopic_ir::PortSummaryIR {
+        out.manifest
+            .ports
+            .iter()
+            .find(|p| p.id == id)
+            .expect("port summary")
+    }
+
+    #[test]
+    fn cycle_is_cut_on_the_cycle_not_on_the_path_into_it() {
+        // `a` (smallest id) only leads into the cycle m → z → m; it must stay under `m`.
+        let out = compile_files(&[
+            ("index.md", "---\nid: index\n---\n# Root\n"),
+            ("a.md", "---\nid: a\nparent: m\n---\n# A\n"),
+            ("m.md", "---\nid: m\nparent: z\n---\n# M\n"),
+            ("z.md", "---\nid: z\nparent: m\n---\n# Z\n"),
+        ]);
+        let t303 = diag(&out, "SCOP-T303");
+        assert_eq!(t303.len(), 1, "{t303:?}");
+        assert_eq!(t303[0].port.as_deref(), Some("m"));
+        assert!(t303[0].message.contains("m → z → m"), "{}", t303[0].message);
+        assert_eq!(summary(&out, "a").parent.as_deref(), Some("m"));
+        assert_eq!(summary(&out, "m").parent.as_deref(), Some("index"));
+        let t304 = diag(&out, "SCOP-T304");
+        assert_eq!(t304.len(), 1);
+        assert_eq!(t304[0].port.as_deref(), Some("m"));
+    }
+
+    #[test]
+    fn auto_cards_are_ordered_by_group_order_title_id() {
+        let out = compile_files(&[
+            ("index.md", "---\nid: index\n---\n# Root\n"),
+            ("x1.md", "---\nid: x1\ntitle: Beta\nparent: index\n---\n"),
+            ("x2.md", "---\nid: x2\ntitle: Alpha\nparent: index\n---\n"),
+            (
+                "x3.md",
+                "---\nid: x3\ntitle: Zulu\norder: 1\nparent: index\n---\n",
+            ),
+            (
+                "x4.md",
+                "---\nid: x4\ntitle: Omega\ngroup: G\nparent: index\n---\n",
+            ),
+        ]);
+        let expected = ["x4", "x3", "x2", "x1"];
+        assert_eq!(summary(&out, "index").children, expected);
+        let cards: Vec<(&str, Option<&str>)> = out.ports["index"]
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::PortalGrid { cards } => Some(cards),
+                _ => None,
+            })
+            .flatten()
+            .map(|c| (c.target.as_str(), c.group.as_deref()))
+            .collect();
+        assert_eq!(
+            cards,
+            vec![("x4", Some("G")), ("x3", None), ("x2", None), ("x1", None)]
+        );
+    }
+
+    #[test]
+    fn teleport_card_links_name_a_block_that_exists_after_grid_merge() {
+        // Two adjacent portal grids merge into one; the teleport card sits in the second.
+        let out = compile_files(&[
+            (
+                "index.md",
+                "---\nid: index\n---\n\n```{portal} a\n```\n\n```{portal} b\n```\n",
+            ),
+            ("a.md", "---\nid: a\n---\n# A\n"),
+            ("b.md", "---\nid: b\nparent: a\n---\n# B\n"),
+        ]);
+        let block_ids: Vec<&str> = out.ports["index"]
+            .blocks
+            .iter()
+            .map(|b| b.id.as_str())
+            .collect();
+        let teleports: Vec<&str> = out
+            .manifest
+            .cross_links
+            .iter()
+            .filter_map(|l| match &l.origin {
+                LinkOriginIR::TeleportCard { block } => Some(block.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(teleports.len(), 1);
+        assert!(
+            block_ids.contains(&teleports[0]),
+            "{teleports:?} not in {block_ids:?}"
+        );
     }
 }
