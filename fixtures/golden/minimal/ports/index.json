@@ -1,0 +1,27 @@
+{
+  "ir_version": "1.0.0",
+  "id": "index",
+  "content_hash": "b6428cbaa65d307b3587f6f26aedfa1f",
+  "title": [
+    {
+      "type": "text",
+      "text": "Minimal"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-f8a65685",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "A map with a single Port."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "index.md"
+}

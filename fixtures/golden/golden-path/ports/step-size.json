@@ -1,0 +1,35 @@
+{
+  "ir_version": "1.0.0",
+  "id": "step-size",
+  "content_hash": "fb7f6cee68b8e9ada834c08e5c37d919",
+  "title": [
+    {
+      "type": "text",
+      "text": "Choosing the step size"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-967edf0d",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Smaller "
+        },
+        {
+          "type": "math",
+          "tex": "\\Delta t"
+        },
+        {
+          "type": "text",
+          "text": " improves accuracy at higher cost."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "step-size.md"
+}

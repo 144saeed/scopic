@@ -1,0 +1,62 @@
+{
+  "ir_version": "1.0.0",
+  "id": "broken-yaml",
+  "content_hash": "2f714d236383debb32ebbff7faef59e7",
+  "title": [
+    {
+      "type": "text",
+      "text": "broken-yaml"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-baed9d77",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Frontmatter does not parse."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-P101",
+      "severity": "error",
+      "message": "invalid YAML frontmatter: failed to parse YAML frontmatter: error: line 1 column 5: expected string scalar\n --> <input>:1:5\n  |\n1 | id: [unclosed\n  |     ^ expected string scalar",
+      "port": "broken-yaml",
+      "block": null,
+      "span": {
+        "file": "broken-yaml.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-I203",
+      "severity": "hint",
+      "message": "Port uses implicit id `broken-yaml` derived from its path",
+      "port": "broken-yaml",
+      "block": null,
+      "span": {
+        "file": "broken-yaml.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 1,
+        "end_col": 1
+      },
+      "help": "add `id:` to the frontmatter so renaming the file keeps links stable",
+      "related": []
+    }
+  ],
+  "source_path": "broken-yaml.md"
+}

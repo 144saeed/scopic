@@ -1,0 +1,384 @@
+{
+  "ir_version": "1.0.0",
+  "content_hash": "164ff74576d4b32758e9727dba9be8e2",
+  "generator": {
+    "name": "scopic",
+    "version": "0.1.0"
+  },
+  "map": {
+    "title": "Pathological",
+    "description": null,
+    "namespace": null,
+    "root": "index",
+    "format_version": 1,
+    "numbering": "map",
+    "math_macros": [],
+    "show_drift": true
+  },
+  "target": {
+    "mode": "in_repo",
+    "remote": null,
+    "revision": null,
+    "pinned_revision": null,
+    "dirty": false,
+    "license": null
+  },
+  "ports": [
+    {
+      "id": "index",
+      "title": "Broken on purpose",
+      "summary": null,
+      "parent": null,
+      "children": [
+        "a",
+        "orphan",
+        "bad-name",
+        "broken-yaml",
+        "dup"
+      ],
+      "depth": 0,
+      "preorder": 0,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "3c082083911d16920bfb8184013d6df7",
+      "shard_bytes": 5003,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 1
+      },
+      "diagnostics": {
+        "error": 4,
+        "warning": 4,
+        "info": 0,
+        "hint": 1
+      },
+      "runtimes": [],
+      "source_path": "index.md"
+    },
+    {
+      "id": "a",
+      "title": "A",
+      "summary": null,
+      "parent": "index",
+      "children": [
+        "b"
+      ],
+      "depth": 1,
+      "preorder": 1,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "cb9c9d12a329e43def4321d70d281cc3",
+      "shard_bytes": 835,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 1
+      },
+      "runtimes": [],
+      "source_path": "a.md"
+    },
+    {
+      "id": "b",
+      "title": "B (cycle with A)",
+      "summary": null,
+      "parent": "a",
+      "children": [],
+      "depth": 2,
+      "preorder": 2,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "a89d0e3b79a9ab788dd1ca71272cee29",
+      "shard_bytes": 353,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "b.md"
+    },
+    {
+      "id": "orphan",
+      "title": "Nobody links here",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 3,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "f8b6c72d64f3ab3cf30a24a70ef996d1",
+      "shard_bytes": 637,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 1,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "orphan.md"
+    },
+    {
+      "id": "bad-name",
+      "title": "bad-name",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 4,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "6c0dfd2e7c1a4326198d3883822c68b3",
+      "shard_bytes": 633,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 1,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "Bad_Name.md"
+    },
+    {
+      "id": "broken-yaml",
+      "title": "broken-yaml",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 5,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "2f714d236383debb32ebbff7faef59e7",
+      "shard_bytes": 1041,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 1,
+        "warning": 0,
+        "info": 0,
+        "hint": 1
+      },
+      "runtimes": [],
+      "source_path": "broken-yaml.md"
+    },
+    {
+      "id": "dup",
+      "title": "dup",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 6,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "e139bb66cc33c5a927e93fdc3d852ed9",
+      "shard_bytes": 290,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "dup1.md"
+    }
+  ],
+  "cross_links": [
+    {
+      "from": "index",
+      "to": "b",
+      "link_type": "see-also",
+      "label": null,
+      "origin": {
+        "type": "teleport_card",
+        "block": "b-fac07877"
+      }
+    }
+  ],
+  "trails": [],
+  "labels": [],
+  "aliases": [],
+  "runtimes": [],
+  "diagnostics": {
+    "error": 13,
+    "warning": 5,
+    "info": 0,
+    "hint": 3
+  },
+  "map_diagnostics": [
+    {
+      "code": "SCOP-I201",
+      "severity": "error",
+      "message": "duplicate Port id `dup`: `dup2.md` is ignored, `dup1.md` keeps the id",
+      "port": "dup",
+      "block": null,
+      "span": {
+        "file": "dup2.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 4
+      },
+      "help": "give one of the Ports a different `id:`",
+      "related": [
+        {
+          "file": "dup1.md",
+          "origin": "map",
+          "line": 1,
+          "col": 1,
+          "end_line": 3,
+          "end_col": 4
+        }
+      ]
+    },
+    {
+      "code": "SCOP-T303",
+      "severity": "error",
+      "message": "containment cycle a → b → a (child → parent); `a` is detached",
+      "port": "a",
+      "block": null,
+      "span": {
+        "file": "a.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 4,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T304",
+      "severity": "error",
+      "message": "orphan Port `a` is unreachable from root `index`",
+      "port": "a",
+      "block": null,
+      "span": {
+        "file": "a.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 4,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T304",
+      "severity": "error",
+      "message": "orphan Port `bad-name` is unreachable from root `index`",
+      "port": "bad-name",
+      "block": null,
+      "span": {
+        "file": "Bad_Name.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T304",
+      "severity": "error",
+      "message": "orphan Port `broken-yaml` is unreachable from root `index`",
+      "port": "broken-yaml",
+      "block": null,
+      "span": {
+        "file": "broken-yaml.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 1,
+        "end_col": 1
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T304",
+      "severity": "error",
+      "message": "orphan Port `dup` is unreachable from root `index`",
+      "port": "dup",
+      "block": null,
+      "span": {
+        "file": "dup1.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T304",
+      "severity": "error",
+      "message": "orphan Port `orphan` is unreachable from root `index`",
+      "port": "orphan",
+      "block": null,
+      "span": {
+        "file": "orphan.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 5,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    }
+  ]
+}

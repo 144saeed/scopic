@@ -1,0 +1,25 @@
+Bad_Name.md:1:1 error SCOP-I202 invalid Port id `Not Valid!`; falling back to implicit id `bad-name`
+b.md:1:1 hint SCOP-T307 child Port `b` has no `{portal}` in `a`; an auto card is appended
+broken-yaml.md:1:1 error SCOP-P101 invalid YAML frontmatter: failed to parse YAML frontmatter: error: line 1 column 5: expected string scalar
+ --> <input>:1:5
+  |
+1 | id: [unclosed
+  |     ^ expected string scalar
+broken-yaml.md:1:1 hint SCOP-I203 Port uses implicit id `broken-yaml` derived from its path
+index.md:6:8 warning SCOP-P107 link target `javascript:alert(1)` is not allowed; rendered as plain text
+index.md:6:42 error SCOP-R401 unknown Port reference `no-such-port`
+index.md:6:62 error SCOP-R402 unknown equation label `eq-missing`
+index.md:6:88 warning SCOP-P105 role `{nosuchrole}` is not supported; shown as code
+index.md:14:1 error SCOP-P102 unknown directive `{mystery-directive}`
+index.md:18:1 warning SCOP-P105 MyST directive `{tab-set}` is not in ScOpic's supported subset; shown as raw text
+index.md:22:1 warning SCOP-P103 unknown option `:bogus-option:` for `{portal}`; ignored
+index.md:26:1 error SCOP-A501 target file `src/none.rs` not found for anchor `ghost`
+index.md:11:1 hint SCOP-T306 portal to `b` is shown as a teleport card: its canonical parent is not `index`
+orphan.md:1:1 warning SCOP-P108 unknown frontmatter key `colour`; ignored
+dup2.md:1:1 error SCOP-I201 duplicate Port id `dup`: `dup2.md` is ignored, `dup1.md` keeps the id
+a.md:1:1 error SCOP-T303 containment cycle a → b → a (child → parent); `a` is detached
+a.md:1:1 error SCOP-T304 orphan Port `a` is unreachable from root `index`
+Bad_Name.md:1:1 error SCOP-T304 orphan Port `bad-name` is unreachable from root `index`
+broken-yaml.md:1:1 error SCOP-T304 orphan Port `broken-yaml` is unreachable from root `index`
+dup1.md:1:1 error SCOP-T304 orphan Port `dup` is unreachable from root `index`
+orphan.md:1:1 error SCOP-T304 orphan Port `orphan` is unreachable from root `index`

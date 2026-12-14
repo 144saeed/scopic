@@ -1,0 +1,412 @@
+{
+  "ir_version": "1.0.0",
+  "id": "index",
+  "content_hash": "3c082083911d16920bfb8184013d6df7",
+  "title": [
+    {
+      "type": "text",
+      "text": "Broken on purpose"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-f6515d3d",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Links: "
+        },
+        {
+          "type": "unresolved",
+          "text": "bad",
+          "diagnostic": 0
+        },
+        {
+          "type": "text",
+          "text": ", "
+        },
+        {
+          "type": "unresolved",
+          "text": "no-such-port",
+          "diagnostic": 1
+        },
+        {
+          "type": "text",
+          "text": ", "
+        },
+        {
+          "type": "unresolved",
+          "text": "(eq-missing)",
+          "diagnostic": 2
+        },
+        {
+          "type": "text",
+          "text": ", "
+        },
+        {
+          "type": "code",
+          "text": "x"
+        },
+        {
+          "type": "text",
+          "text": ", note"
+        },
+        {
+          "type": "text",
+          "text": "["
+        },
+        {
+          "type": "text",
+          "text": "^missing"
+        },
+        {
+          "type": "text",
+          "text": "]"
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "b-fac07877",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "a",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "A"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": false
+        },
+        {
+          "target": "b",
+          "kind": {
+            "type": "teleport",
+            "link_type": "see-also"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "B (cycle with A)"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": false
+        }
+      ]
+    },
+    {
+      "id": "b-33b41f01",
+      "type": "error",
+      "diagnostic": 4
+    },
+    {
+      "id": "b-731c67e2",
+      "type": "code",
+      "lang": null,
+      "lines": [
+        [
+          [
+            0,
+            "tabs are not supported"
+          ]
+        ]
+      ],
+      "emphasize": [],
+      "caption": null,
+      "outputs": []
+    },
+    {
+      "id": "b-8313e548",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "a",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "A"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": false
+        }
+      ]
+    },
+    {
+      "id": "b-768fe813",
+      "type": "anchor",
+      "key": "index/ghost",
+      "name": "ghost",
+      "target": {
+        "type": "symbol",
+        "file": "src/none.rs",
+        "path": "ghost"
+      },
+      "caption": null,
+      "implements": [],
+      "collapse": "full",
+      "slice": null,
+      "drift": {
+        "state": "broken",
+        "baselined": false,
+        "relocated_to": null,
+        "candidates": []
+      }
+    },
+    {
+      "id": "b-66afe737",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "orphan",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Nobody links here"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": "Unplaced",
+          "auto": true
+        },
+        {
+          "target": "bad-name",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "bad-name"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": "Unplaced",
+          "auto": true
+        },
+        {
+          "target": "broken-yaml",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "broken-yaml"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": "Unplaced",
+          "auto": true
+        },
+        {
+          "target": "dup",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "dup"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": "Unplaced",
+          "auto": true
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-P107",
+      "severity": "warning",
+      "message": "link target `javascript:alert(1)` is not allowed; rendered as plain text",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 6,
+        "col": 8,
+        "end_line": 6,
+        "end_col": 34
+      },
+      "help": "only http(s)://, mailto: and #fragment links are allowed; use {port} for Port links",
+      "related": []
+    },
+    {
+      "code": "SCOP-R401",
+      "severity": "error",
+      "message": "unknown Port reference `no-such-port`",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 6,
+        "col": 42,
+        "end_line": 6,
+        "end_col": 56
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-R402",
+      "severity": "error",
+      "message": "unknown equation label `eq-missing`",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 6,
+        "col": 62,
+        "end_line": 6,
+        "end_col": 74
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-P105",
+      "severity": "warning",
+      "message": "role `{nosuchrole}` is not supported; shown as code",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 6,
+        "col": 88,
+        "end_line": 6,
+        "end_col": 91
+      },
+      "help": "supported roles: eq, ref, port, sym, math, sub, sup",
+      "related": []
+    },
+    {
+      "code": "SCOP-P102",
+      "severity": "error",
+      "message": "unknown directive `{mystery-directive}`",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 14,
+        "col": 1,
+        "end_line": 16,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-P105",
+      "severity": "warning",
+      "message": "MyST directive `{tab-set}` is not in ScOpic's supported subset; shown as raw text",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 18,
+        "col": 1,
+        "end_line": 20,
+        "end_col": 4
+      },
+      "help": "not supported in v0.x",
+      "related": []
+    },
+    {
+      "code": "SCOP-P103",
+      "severity": "warning",
+      "message": "unknown option `:bogus-option:` for `{portal}`; ignored",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 22,
+        "col": 1,
+        "end_line": 24,
+        "end_col": 4
+      },
+      "help": "valid options: title, summary, emphasis, group",
+      "related": []
+    },
+    {
+      "code": "SCOP-A501",
+      "severity": "error",
+      "message": "target file `src/none.rs` not found for anchor `ghost`",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 26,
+        "col": 1,
+        "end_line": 27,
+        "end_col": 4
+      },
+      "help": null,
+      "related": []
+    },
+    {
+      "code": "SCOP-T306",
+      "severity": "hint",
+      "message": "portal to `b` is shown as a teleport card: its canonical parent is not `index`",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "index.md",
+        "origin": "map",
+        "line": 11,
+        "col": 1,
+        "end_line": 12,
+        "end_col": 4
+      },
+      "help": "use {port} or frontmatter `links:` for lateral relations",
+      "related": []
+    }
+  ],
+  "source_path": "index.md"
+}

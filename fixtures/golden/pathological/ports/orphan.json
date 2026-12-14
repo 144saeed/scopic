@@ -1,0 +1,45 @@
+{
+  "ir_version": "1.0.0",
+  "id": "orphan",
+  "content_hash": "f8b6c72d64f3ab3cf30a24a70ef996d1",
+  "title": [
+    {
+      "type": "text",
+      "text": "Nobody links here"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-5b564a0a",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Unreachable."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-P108",
+      "severity": "warning",
+      "message": "unknown frontmatter key `colour`; ignored",
+      "port": "orphan",
+      "block": null,
+      "span": {
+        "file": "orphan.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 5,
+        "end_col": 4
+      },
+      "help": "known keys: id, title, summary, parent, order, emphasis, group, aliases, links, tags, kind",
+      "related": []
+    }
+  ],
+  "source_path": "orphan.md"
+}

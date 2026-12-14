@@ -10,11 +10,18 @@ check-all:
     @cargo clippy --workspace --all-targets -- -D warnings
     @cargo xtask check-layers
     @cargo test --workspace
+    @cargo run -q -p scopic-cli -- check --deny warnings
 
 # Run web shell checks: typecheck, unit tests, build, and committed dist/ sync
 check-web:
     @cd web && npm ci && npm run typecheck && npm test && npm run build
     @git diff --quiet -- crates/scopic-shell/dist || { echo "✗ committed shell dist/ differs from a fresh build"; exit 1; }
+
+# Regenerate golden IR snapshots and the MyST conformance subset (review the diff before committing)
+bless:
+    @SCOPIC_BLESS=1 cargo test -q -p scopic-testkit --test fixtures
+    @SCOPIC_BLESS=1 cargo test -q -p scopic-myst --test conformance
+    @git status --short -- fixtures/golden crates/scopic-myst/tests/conformance
 
 # Generate TypeScript interfaces and JSON Schema from scopic-ir
 gen-ir:

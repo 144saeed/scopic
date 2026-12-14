@@ -1,0 +1,65 @@
+{
+  "ir_version": "1.0.0",
+  "id": "notes",
+  "content_hash": "883fbcf4c3a8cf18237b5ce0c55a3150",
+  "title": [
+    {
+      "type": "text",
+      "text": "Notes"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-1d54f509",
+      "type": "html",
+      "sanitized": "<details>\n<summary>Open questions</summary>\n<p>Should the step size adapt? <span>Maybe</span>.</p>\n</details>\n"
+    },
+    {
+      "id": "b-be6aec15",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Back to the "
+        },
+        {
+          "type": "port_ref",
+          "target": "index",
+          "link_type": "see-also",
+          "children": [
+            {
+              "type": "text",
+              "text": "overview"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-P106",
+      "severity": "info",
+      "message": "raw HTML sanitized",
+      "port": "notes",
+      "block": null,
+      "span": {
+        "file": "notes.md",
+        "origin": "map",
+        "line": 8,
+        "col": 1,
+        "end_line": 12,
+        "end_col": 1
+      },
+      "help": null,
+      "related": []
+    }
+  ],
+  "source_path": "notes.md"
+}

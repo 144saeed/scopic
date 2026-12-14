@@ -1,0 +1,4 @@
+notes.md:1:1 hint SCOP-T307 child Port `notes` has no `{portal}` in `index`; an auto card is appended
+notes.md:8:1 info SCOP-P106 raw HTML sanitized
+solver.md:18:1 hint SCOP-T306 portal to `notes` is shown as a teleport card: its canonical parent is not `solver`
+step-size.md:1:1 hint SCOP-T307 child Port `step-size` has no `{portal}` in `solver`; an auto card is appended
