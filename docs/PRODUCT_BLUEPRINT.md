@@ -3,8 +3,9 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `PRODUCT_BLUEPRINT.md` |
-| **Status** | 🔒 **LOCKED** — v1.0 |
+| **Status** | 🔒 **LOCKED** — v2.0 |
 | **Date locked** | 2026-12-13 |
+| **Last amended** | 2026-12-14 — v2.0: D-02 superseded by D-02a (§0.3: reversal of a locked decision) |
 | **Phase** | Phase 1 — Product Definition (complete) |
 | **Next document** | `CORE_ARCHITECTURE.md` (Phase 2 — Core System Architecture & Rust/TS Engineering) |
 | **Owner** | Rojin |
@@ -67,9 +68,10 @@
 | ID | Decision | Status | Rationale |
 | --- | --- | --- | --- |
 | **D-01** | **Name & distribution.** Brand **ScOpic** (stylized CamelCase). CLI binary **`scopic`**. Packages: `scopic` on GitHub, PyPI (`pipx install scopic`), npm (`npx scopic`); **`scopic-cli`** on crates.io (fallback: `scopic-map`), both delivering the `scopic` binary. | 🔒 LOCKED | The crates.io name `scopic` is already taken by an unrelated tool (a terminal Git/Jujutsu diff viewer, checked 2026-12-13). `scopic` was free on npm and PyPI on that date. GitHub org availability still needs checking. |
-| **D-02** | **Configuration directory** is `.scop/` with the project config at `.scop/scop.toml`. | 🔒 LOCKED | Short, hidden, unambiguous, and branded. |
+| **D-02** | ~~**Configuration directory** is `.scop/` with the project config at `.scop/scop.toml`.~~ | ⛔ SUPERSEDED by D-02a (2026-12-14) | Short, hidden, unambiguous, and branded. |
+| **D-02a** | **Configuration directory** is `.scopic/`, holding the project config `.scopic/scop.toml` and lockfile `.scopic/scop.lock`. The file names keep the short `scop` stem, matching the `SCOP-*` diagnostic prefix. **Affects:** D-04, §2.1, §2.3, §2.4, §10.1, §11, §13, §14 (NFR-13), §16 (H-13), §19. | 🔒 LOCKED (2026-12-14) | `.scop/` is one letter away from `.scope/`, which existing Rust developer tools already use as their per-repo config directory (`dev-scope`, `scope-cli`), so typos and visual confusion are likely. `.scopic/` matches the binary name `scopic` (as `.cargo/` matches `cargo`), so it explains itself. There are no published maps yet, so no migration is needed. |
 | **D-03** | **Markdown dialect** is **MyST-compatible Markdown**: `$…$` / `$$…$$` math, equation labels and cross-references, BibTeX citations, and the MyST directive/role syntax for ScOpic-specific constructs (portals, code anchors, plots). | 🔒 LOCKED | Zero-friction adoption for the scientific and Jupyter Book / MyST community; avoids inventing a private dialect. |
-| **D-04** | **Map storage flexibility.** Both **in-repo maps** (default: `.scop/` inside the project) and **external maps** (`scopic serve --map ./my-map --repo ./target-repo`) are first-class. | 🔒 LOCKED | Lets users map third-party repositories they do not own (study, review, teaching). |
+| **D-04** | **Map storage flexibility.** Both **in-repo maps** (default: `.scopic/` inside the project) and **external maps** (`scopic serve --map ./my-map --repo ./target-repo`) are first-class. | 🔒 LOCKED | Lets users map third-party repositories they do not own (study, review, teaching). |
 | **D-05** | **Graph topology & motion semantics.** A strict **containment tree** (every non-root Port has exactly one canonical parent) + **typed cross-links** (lateral *teleport* transition, visually distinct from zoom) + **Trails** (ordered presentation paths). | 🔒 LOCKED | Zoom-out always has an unambiguous target; zoom always means "into a part of"; relations never masquerade as containment. |
 | **D-06** | **License:** dual **MIT OR Apache-2.0**. | 🔒 LOCKED | Standard Rust-ecosystem convention; maximally permissive for academic and industrial adoption. |
 | **D-07** | **Authored over generated.** The auto-generated map is a **scaffold** only. The product's value lies in the **human-authored abstraction hierarchy**. | 🔒 LOCKED | Auto-generation is being commoditised by AI wiki tools; a file-tree-derived map reproduces the problem ScOpic exists to solve. |
@@ -91,8 +93,8 @@
 | **Tagline (working)** | *Zoom into how your code is understood.* |
 | **CLI binary** | `scopic` (always lowercase) |
 | **Node unit** | **Port** |
-| **Config directory** | `.scop/` |
-| **Config file** | `.scop/scop.toml` |
+| **Config directory** | `.scopic/` |
+| **Config file** | `.scopic/scop.toml` |
 | **Exported artifact** | **Bundle** (a static folder) or **Single-file Bundle** (`*.scopic.html`) |
 
 ### 2.2 Distribution Channels
@@ -114,7 +116,7 @@
 
 | Command | Purpose |
 | --- | --- |
-| `scopic init` | Detect the project and generate a scaffold map in `.scop/` |
+| `scopic init` | Detect the project and generate a scaffold map in `.scopic/` |
 | `scopic serve` | Local live-preview server with hot reload that keeps the zoom position |
 | `scopic build` | Export a static Bundle (`--single-file` for one self-contained HTML file) |
 | `scopic check` | Validate the map: drift detection, broken portals/links/anchors, topology rules |
@@ -129,7 +131,7 @@ my-project/
 ├── src/ …                    # the user's real code (never modified by ScOpic)
 ├── paper/ …                  # LaTeX, .bib
 ├── results/ …                # plots, data
-└── .scop/
+└── .scopic/
     ├── scop.toml             # project configuration (format_version, sources, options)
     ├── index.md              # the Root Port
     ├── theory.md             # a Port with no directory behind it
@@ -143,8 +145,8 @@ my-project/
 **Invariants**
 
 - Every Port is a **plain MyST Markdown file** with YAML frontmatter that is readable and editable in any text editor.
-- `.scop/` **MUST** be fully Git-diffable and merge-friendly (text only, stable ordering, no binary state).
-- ScOpic **MUST NOT** write outside `.scop/` (or outside the external map directory) except when explicitly building to a user-specified output path.
+- `.scopic/` **MUST** be fully Git-diffable and merge-friendly (text only, stable ordering, no binary state).
+- ScOpic **MUST NOT** write outside `.scopic/` (or outside the external map directory) except when explicitly building to a user-specified output path.
 
 ---
 
@@ -477,7 +479,7 @@ Every cross-link type **MUST** be visually identifiable (icon/colour) and **MUST
 
 | Aspect | **In-Repo Map** (default) | **External Map** |
 | --- | --- | --- |
-| Location | `<repo>/.scop/` | Any directory, e.g. `./my-map/` containing `scop.toml` |
+| Location | `<repo>/.scopic/` | Any directory, e.g. `./my-map/` containing `scop.toml` |
 | Invocation | `scopic serve` (inside the repo) | `scopic serve --map ./my-map --repo ./target-repo` |
 | Ownership | The map ships with the code | The map is owned by the reader; the target repo is someone else's |
 | Versioning | Same Git history as the code | Its own Git history, independent of the target |
@@ -504,10 +506,10 @@ Every cross-link type **MUST** be visually identifiable (icon/colour) and **MUST
 | --- | --- | --- | --- |
 | **0:00** | Opens a `*.scopic.html` attached to a paper, or clicks a **"🔭 Explore as map"** badge in a README | Renders instantly, no server; zooms into a Port | *"Wait — what is this?"* |
 | **0:30** | Clicks **"Made with ScOpic → map your repo"** | Shows one install line per ecosystem: `pipx install scopic` · `npx scopic` · `cargo install scopic-cli` · prebuilt binary | *"One binary, nothing to configure."* |
-| **1:00** | `cd my-solver && scopic init` | Detects languages and extracts symbols; finds `README.md`, `docs/`, `*.tex`, `*.bib`, `*.ipynb`, `results/`; writes `.scop/scop.toml`, a Root Port seeded from the README, and one scaffold Port per top-level module | *"It already knows my project."* |
+| **1:00** | `cd my-solver && scopic init` | Detects languages and extracts symbols; finds `README.md`, `docs/`, `*.tex`, `*.bib`, `*.ipynb`, `results/`; writes `.scopic/scop.toml`, a Root Port seeded from the README, and one scaffold Port per top-level module | *"It already knows my project."* |
 | **1:30** | `scopic serve` | Opens the browser with live reload; Root Port shows README-derived prose and portal cards | First zoom: *"Oh — that's smooth."* |
 | **3:00** | Zooms into `solver/` | Shows auto-listed key symbols as live code slices; a banner reads *"Your map skeleton — now make it yours."* | *"Useful — but it's still the file tree."* (expected; this is the scaffold) |
-| **4:00** | Creates `.scop/theory.md`, a Port **with no directory behind it** | A new portal card appears on the Root | *"I can organise this the way I think."* |
+| **4:00** | Creates `.scopic/theory.md`, a Port **with no directory behind it** | A new portal card appears on the Root | *"I can organise this the way I think."* |
 | **5:30** | Writes a labelled `$$ … $$ (eq-momentum)` and an `{anchor}` with `:implements: eq-momentum` | Saving hot-reloads **without losing the zoom position**; equation and code appear side by side, bidirectionally linked | ⭐ **The aha moment** |
 | **7:30** | Adds `{plot} results/profiles.json` to the Validation Port | Interactive plot renders inline | *"My results live next to the code that made them."* |
 | **8:30** | Renames a function in their editor | The preview shows a ⚠ / ❌ drift badge on the affected Port | *"It's watching my back."* |
@@ -586,7 +588,7 @@ These terms are **binding** across all documents, code, CLI output and UI text.
 | **Trail** | An ordered path through Ports, used for presentations and guided tours. |
 | **Overlay** | A separate annotation layer (review comments, diff markers) that never mutates Ports. *(v2)* |
 | **Scaffold** | The auto-generated initial Map produced by `scopic init`. |
-| **In-Repo Map** | A Map stored in `.scop/` inside the target repository. |
+| **In-Repo Map** | A Map stored in `.scopic/` inside the target repository. |
 | **External Map** | A Map stored outside the target repository and pointed at it via `--repo`. |
 | **Target Repository** | The codebase a Map's anchors resolve against. |
 | **Bundle** | The static, server-free export of a Map (a folder). |
@@ -612,7 +614,7 @@ These terms are **binding** across all documents, code, CLI output and UI text.
 | **NFR-10** | Privacy | No telemetry by default; nothing leaves the machine unless the user publishes it. |
 | **NFR-11** | Security | Embedded HTML (`{embed}`) runs **sandboxed**; Bundles never execute arbitrary code with access to the viewer's origin beyond the sandbox. |
 | **NFR-12** | Accessibility | Keyboard navigation, screen-reader announcements, reduced motion, sufficient colour contrast (MG-2, MG-3, MG-8). |
-| **NFR-13** | Compatibility | `format_version` declared in `.scop/scop.toml` from the first release; older maps are migrated explicitly, never silently. |
+| **NFR-13** | Compatibility | `format_version` declared in `.scopic/scop.toml` from the first release; older maps are migrated explicitly, never silently. |
 | **NFR-14** | Robustness | Bad content never crashes `serve`; errors surface inline (G-5). `check` exits non-zero on errors for CI use. |
 
 ---
@@ -700,7 +702,7 @@ Each hook is a **product requirement** that `CORE_ARCHITECTURE.md` **MUST** sati
 | **H-10** | Up vs Back, Trails, Return-to-Trail | Navigation state **MUST** model three things separately: **containment position**, **history stack**, and **Trail cursor**. |
 | **H-11** | External maps (D-04) | **Map and target repository are decoupled inputs.** Anchors are target-root-relative; the map records the target's identity and pinned revision; the target is strictly read-only. |
 | **H-12** | MyST compatibility (D-03) | The authoring pipeline **MUST** be conformance-tested against a declared MyST subset, with explicit warnings for unsupported constructs; it **SHOULD** be able to exchange content with the MyST ecosystem in future. |
-| **H-13** | Forward compatibility | `format_version` in `.scop/scop.toml` and in the IR from the first commit; explicit migration path. |
+| **H-13** | Forward compatibility | `format_version` in `.scopic/scop.toml` and in the IR from the first commit; explicit migration path. |
 | **H-14** | Executable Ports (v2) | The content model **MUST** allow a Port block to carry **precomputed outputs** alongside its source, so execution can be added without a format break. |
 | **H-15** | Multi-channel distribution (D-01) | One binary, identical behaviour across PyPI / npm / crates.io / GitHub Releases; wrappers contain no logic beyond launching the binary. |
 | **H-16** | Security (NFR-11) | The viewer's trust boundary **MUST** isolate embedded HTML and plugin-rendered content from the shell. |
@@ -760,7 +762,7 @@ Each hook is a **product requirement** that `CORE_ARCHITECTURE.md` **MUST** sati
 12. **Distribution mechanics:** one binary across PyPI / npm / crates.io / GitHub Releases (H-15).
 13. **Plugin seams:** Extractor and Renderer registries (H-04, H-05) present from day one without a public plugin API yet.
 14. **Security model:** the sandboxing boundary for `{embed}` and future plugins (H-16, NFR-11).
-15. **Configuration schema:** the contents and versioning of `.scop/scop.toml` (H-13).
+15. **Configuration schema:** the contents and versioning of `.scopic/scop.toml` (H-13).
 
 ---
 
@@ -779,4 +781,4 @@ Each hook is a **product requirement** that `CORE_ARCHITECTURE.md` **MUST** sati
 
 ---
 
-*End of `PRODUCT_BLUEPRINT.md` — v1.0, LOCKED 2026-12-13.*
+*End of `PRODUCT_BLUEPRINT.md` — v2.0, LOCKED 2026-12-13, amended 2026-12-14 (D-02a).*

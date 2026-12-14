@@ -14,7 +14,6 @@
         "node_modules",
         "target",
         "/.scopic/dist",
-        "/.scop/dist",
         "devutils"
       ],
       "collapse_dirs": [

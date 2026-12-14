@@ -1102,7 +1102,6 @@ dependencies = [
  "clap",
  "scopic-bundle",
  "scopic-config",
- "scopic-drift",
  "scopic-engine",
  "scopic-ir",
  "scopic-plugin-api",
@@ -1128,10 +1127,6 @@ dependencies = [
 [[package]]
 name = "scopic-drift"
 version = "0.1.0"
-dependencies = [
- "scopic-ir",
- "thiserror",
-]
 
 [[package]]
 name = "scopic-engine"

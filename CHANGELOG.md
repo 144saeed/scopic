@@ -35,3 +35,7 @@ All notable changes to ScOpic will be documented in this file.
 - **Content-derived `BlockId` (M1 step 2, §5.4):** ids are now hashed from a span-free canonical form of the block (`Block::content_key`), so inserting lines elsewhere in a Port no longer changes untouched block ids (prerequisite for G-4 in-place updates). `make_block_id` moved to `scopic-plugin-api`; the fixed ids `b-teaser` / `b-admonition-body` are now content-derived.
 - Dependencies: `scopic-testkit` deps are dev-only and the crate is `publish = false`; removed unused `scopic-engine`→`scopic-drift`, `scopic-drift`→`scopic-config`/`scopic-source` (re-added in M3). CI actions bumped to `checkout@v5` / `setup-node@v5` (Node 20 deprecation).
 
+### Changed (M1 step 3)
+
+- **D-02a: map directory is `.scopic/`** (supersedes D-02 `.scop/`). `PRODUCT_BLUEPRINT.md` → v2.0 per §0.3, `CORE_ARCHITECTURE.md` → v1.1. File names `scop.toml` / `scop.lock` are unchanged. The code already used `.scopic/`; removed the leftover `.scop/` entries from `.gitignore` and `bundles.json`.
+- Removed the remaining unused dependencies flagged by cargo 1.100 (`scopic-cli`→`scopic-drift`; `scopic-drift`→`scopic-ir`, `thiserror`).

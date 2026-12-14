@@ -6,8 +6,7 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "ScOpic internal crate: scopic-drift"
+# Dependencies are added back in M3 when drift detection is implemented.
 [dependencies]
-scopic-ir.workspace = true
-thiserror.workspace = true
 [lints]
 workspace = true

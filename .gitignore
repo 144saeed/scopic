@@ -8,8 +8,6 @@ web/.vite/
 web/coverage/
 
 # ScOpic runtime artifacts
-.scop/dist/
-.scop/.cache/
 .scopic/dist/
 .scopic/.cache/
 

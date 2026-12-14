@@ -100,7 +100,7 @@ pub trait SourceProvider: Send + Sync {
     fn exists(&self, path: &RelPath) -> bool;
 }
 
-/// Read-only view of the map directory (`.scop/` or external map dir).
+/// Read-only view of the map directory (`.scopic/` or external map dir).
 pub trait MapFileSystem: Send + Sync {
     /// List all discovered `.md` files relative to the map directory, sorted deterministically.
     ///

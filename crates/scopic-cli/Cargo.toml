@@ -16,7 +16,6 @@ camino.workspace = true
     clap.workspace = true
     scopic-bundle.workspace = true
     scopic-config.workspace = true
-    scopic-drift.workspace = true
     scopic-engine.workspace = true
     scopic-ir.workspace = true
     scopic-plugin-api.workspace = true
