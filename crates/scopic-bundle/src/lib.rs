@@ -187,9 +187,9 @@ fn emit_single_file(
     let katex_block = if has_katex {
         let safe_katex_js = KATEX_JS.replace("</", r"<\/");
         format!(
-            r#"  <style>{KATEX_CSS}</style>
+            r"  <style>{KATEX_CSS}</style>
   <script>{safe_katex_js}</script>
-"#
+"
         )
     } else {
         String::new()

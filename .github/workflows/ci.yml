@@ -1,34 +1,70 @@
-    name: CI
+name: CI
 
-    on:
-      push:
-        branches: [main]
-      pull_request:
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
 
-    env:
-      CARGO_TERM_COLOR: always
+env:
+  CARGO_TERM_COLOR: always
 
-    jobs:
-      lint:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: actions/checkout@v4
-          - uses: dtolnay/rust-toolchain@master
-            with:
-              components: rustfmt, clippy
-          - uses: Swatinem/rust-cache@v2
-          - run: cargo fmt --check
-          - run: cargo clippy --workspace --all-targets -- -D warnings
-          - run: cargo xtask check-layers
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Reads channel + components from rust-toolchain.toml.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo xtask check-layers
 
-      test:
-        strategy:
-          matrix:
-            os: [ubuntu-latest, macos-latest, windows-latest]
-        runs-on: ${{ matrix.os }}
-        steps:
-          - uses: actions/checkout@v4
-          - uses: dtolnay/rust-toolchain@master
-          - uses: Swatinem/rust-cache@v2
-          - run: cargo test --workspace --locked
-    
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo test --workspace --locked
+
+  # IR-1: generated TS bindings and JSON Schema must match scopic-ir.
+  gen-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo xtask gen-ir
+      - name: Fail if generated files drifted
+        run: |
+          git status --porcelain web/src/ir/generated docs/ir
+          test -z "$(git status --porcelain web/src/ir/generated docs/ir)"
+
+  # §2.4 / ADR-0007: shell must type-check, pass unit tests, and the committed
+  # dist/ must equal a fresh build so `cargo install` never needs Node.js.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Fail if committed shell dist/ is stale
+        run: git diff --exit-code -- ../crates/scopic-shell/dist

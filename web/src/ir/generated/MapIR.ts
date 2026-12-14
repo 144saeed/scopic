@@ -14,4 +14,4 @@ import type { RuntimeRefIR } from "./RuntimeRefIR";
 import type { TargetIR } from "./TargetIR";
 import type { TrailIR } from "./TrailIR";
 
-export type MapIR = { ir_version: string, content_hash: string, generator: GeneratorIR, map: MapMetaIR, target: TargetIR, dev_rev: bigint | null, ports: Array<PortSummaryIR>, cross_links: Array<CrossLinkIR>, trails: Array<TrailIR>, labels: Array<LabelIR>, aliases: Array<AliasIR>, runtimes: Array<RuntimeRefIR>, diagnostics: DiagnosticCountsIR, map_diagnostics: Array<DiagnosticIR>, search: AssetRefIR | null, overlays: Array<OverlayRefIR> | null, federation: Array<FederatedMapRefIR> | null, };
+export type MapIR = { ir_version: string, content_hash: string, generator: GeneratorIR, map: MapMetaIR, target: TargetIR, dev_rev?: number, ports: Array<PortSummaryIR>, cross_links: Array<CrossLinkIR>, trails: Array<TrailIR>, labels: Array<LabelIR>, aliases: Array<AliasIR>, runtimes: Array<RuntimeRefIR>, diagnostics: DiagnosticCountsIR, map_diagnostics: Array<DiagnosticIR>, search?: AssetRefIR, overlays?: Array<OverlayRefIR>, federation?: Array<FederatedMapRefIR>, };

@@ -13,20 +13,42 @@
         ".ruff_cache",
         "node_modules",
         "target",
-        "dist",
+        "/.scopic/dist",
+        "/.scop/dist",
         "devutils"
       ],
-      "collapse_dirs": ["generated", "queries"]
+      "collapse_dirs": [
+        "generated",
+        "queries"
+      ]
     }
   },
   "repomix": {
     "all": {
-      "include": ["**/*"],
-      "ignore": ["*.pdf", "*.png", "*.jpg"]
+      "include": [
+        "**/*"
+      ],
+      "ignore": [
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "crates/scopic-shell/runtimes/**",
+        "web/src/ir/generated/**",
+        "crates/scopic-shell/dist/**"
+      ]
     },
     "arch": {
-      "include": ["README.md", "LICENSE-APACHE", "LICENSE-MIT", "docs/**/*"],
-      "ignore": ["*.pdf", "*.png", "*.jpg"],
+      "include": [
+        "README.md",
+        "LICENSE-APACHE",
+        "LICENSE-MIT",
+        "docs/**/*"
+      ],
+      "ignore": [
+        "*.pdf",
+        "*.png",
+        "*.jpg"
+      ],
       "output": {
         "splitOutput": "200kb"
       }
@@ -44,7 +66,9 @@
         "xtask/**/*",
         "crates/*/Cargo.toml"
       ],
-      "ignore": [".scopic/dist/**"]
+      "ignore": [
+        ".scopic/dist/**"
+      ]
     },
     "core-ir": {
       "include": [
@@ -65,7 +89,10 @@
       "ignore": []
     },
     "engine": {
-      "include": ["crates/scopic-engine/**/*", "crates/scopic-bundle/**/*"],
+      "include": [
+        "crates/scopic-engine/**/*",
+        "crates/scopic-bundle/**/*"
+      ],
       "ignore": []
     },
     "app": {
@@ -89,7 +116,9 @@
       "ignore": [
         "web/dist/**",
         "web/node_modules/**",
-        "crates/scopic-shell/dist/**"
+        "crates/scopic-shell/dist/**",
+        "crates/scopic-shell/runtimes/**",
+        "web/src/ir/generated/**"
       ]
     }
   }

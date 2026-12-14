@@ -84,5 +84,3 @@ panic = "unwind"
 [profile.dist]
 inherits = "release"
 lto = "fat"
-[workspace.lints.cargo]
-unused_dependencies = "allow"

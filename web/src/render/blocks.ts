@@ -310,7 +310,8 @@ function renderPortalCard(
 
   const badge = document.createElement("span");
   badge.className = "sc-portal-badge";
-  badge.textContent = isChild ? "Zoom in →" : `↗ ${card.kind.link_type}`;
+  badge.textContent =
+    card.kind.type === "teleport" ? `↗ ${card.kind.link_type}` : "Zoom in →";
   header.appendChild(badge);
   btn.appendChild(header);
 

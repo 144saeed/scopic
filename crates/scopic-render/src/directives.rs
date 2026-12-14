@@ -7,6 +7,7 @@ use scopic_myst::{DirectiveBody, DirectiveNode, Span};
 use scopic_plugin_api::{PendingEdge, RenderCtx, RenderError, Renderer};
 use std::path::Path;
 
+#[must_use]
 pub fn parse_line_ranges(spec: &str) -> Vec<u32> {
     let mut out = Vec::new();
     for part in spec.split(',') {
@@ -53,8 +54,7 @@ impl Renderer for MathDirectiveRenderer {
 
         let tex = match &node.body {
             DirectiveBody::Raw(s) => s.trim().to_owned(),
-            DirectiveBody::Empty => String::new(),
-            DirectiveBody::Parsed(_) => String::new(),
+            DirectiveBody::Empty | DirectiveBody::Parsed(_) => String::new(),
         };
 
         let mut label = node.target.clone();
@@ -223,7 +223,7 @@ impl Renderer for FigureRenderer {
 
         for (k, v, _) in &node.options {
             match k.as_str() {
-                "alt" => alt = v.clone(),
+                "alt" => alt.clone_from(v),
                 "width" if !v.is_empty() => width = Some(v.clone()),
                 "name" | "label" if !v.is_empty() => label = Some(v.clone()),
                 "caption" if !v.is_empty() => caption_opt = Some(v.clone()),

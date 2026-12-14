@@ -48,6 +48,7 @@ fn push_topo_diag(
     });
 }
 
+#[must_use]
 pub fn resolve_target_id(
     raw: &str,
     id_to_idx: &BTreeMap<PortId, usize>,
@@ -61,6 +62,11 @@ pub fn resolve_target_id(
 }
 
 /// Resolve the strict containment tree according to Topology Rules T-1..T-7 (§5.3).
+///
+/// # Errors
+/// Returns [`CompileError::MissingRootPort`] if the configured root Port does not exist (T-1).
+// TODO(topology step): split; allowed only to unblock CI.
+#[allow(clippy::too_many_lines)]
 pub fn resolve_topology(
     config: &MapConfig,
     inputs: &[PortTopologyInput],

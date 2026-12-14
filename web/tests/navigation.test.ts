@@ -43,7 +43,7 @@ describe("ScOpic Web Shell navigation", () => {
           group: null,
           tags: [],
           shard_hash: "11111111111111111111111111111111",
-          shard_bytes: 100n,
+          shard_bytes: 100,
           drift: { fresh: 0, moved: 0, changed: 0, broken: 0 },
           diagnostics: { error: 0, warning: 0, info: 0, hint: 0 },
           runtimes: [],
@@ -61,7 +61,7 @@ describe("ScOpic Web Shell navigation", () => {
           group: null,
           tags: [],
           shard_hash: "22222222222222222222222222222222",
-          shard_bytes: 100n,
+          shard_bytes: 100,
           drift: { fresh: 1, moved: 0, changed: 0, broken: 0 },
           diagnostics: { error: 0, warning: 0, info: 0, hint: 0 },
           runtimes: [],
@@ -75,10 +75,6 @@ describe("ScOpic Web Shell navigation", () => {
       runtimes: [],
       diagnostics: { error: 0, warning: 0, info: 0, hint: 0 },
       map_diagnostics: [],
-      dev_rev: null,
-      search: null,
-      overlays: null,
-      federation: null,
     };
 
     const ports: Record<string, PortIR> = {

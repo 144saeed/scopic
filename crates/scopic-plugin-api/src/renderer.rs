@@ -61,7 +61,15 @@ pub enum PendingEdge {
 pub trait RenderCtx {
     fn port_id(&self) -> &PortId;
     fn config(&self) -> &MapConfig;
+    /// Resolve an authored path against the map dir (`./`, `../`) or target root (§3.7).
+    ///
+    /// # Errors
+    /// Returns a reason string if the path is absolute, escapes its base, or is empty.
     fn resolve_path(&self, raw: &str) -> Result<ResolvedPath, String>;
+    /// Read a resolved file through the read-only map or source provider.
+    ///
+    /// # Errors
+    /// Returns a reason string if the file cannot be read.
     fn read_file(&self, path: &ResolvedPath) -> Result<Arc<[u8]>, String>;
     fn add_asset(&mut self, bytes: Arc<[u8]>, mime: &str, ext: &str) -> AssetRefIR;
     fn require_runtime(&mut self, kind: RuntimeKindIR);

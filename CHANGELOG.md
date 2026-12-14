@@ -14,3 +14,12 @@ All notable changes to ScOpic will be documented in this file.
   - Tree-sitter symbol extraction for Rust and Python with comment/docstring-insensitive body hashing (`scopic-symbols`).
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
+
+### Fixed
+
+- **CI & generated IR (M1 step 1):**
+  - `ci.yml` was invalid YAML (whole body indented) and never ran; rewritten with `lint`, `test` (Linux/macOS/Windows), `gen-sync` (IR-1) and `web` (typecheck, vitest, `dist/` sync) jobs. Toolchain is now read from `rust-toolchain.toml`.
+  - `ts-rs` bindings were exported to `crates/web/` instead of `web/src/ir/generated/` (path was relative to `TS_RS_EXPORT_DIR`, default `./bindings`). Export dir is now set in `.cargo/config.toml`; stray `crates/web/` removed; `web/` type-checks again.
+  - `u64` IR fields mapped to `bigint` in TypeScript although JSON carries numbers; now `number` (§4.8). Reserved skip-if-none fields (`dev_rev`, `search`, `overlays`, `federation`) are optional (`?:`) in TS.
+  - Committed shell `dist/` was stale relative to `web/src`; rebuilt.
+  - Workspace now passes `cargo fmt --check` and `clippy -D warnings`; removed invalid `[workspace.lints.cargo]` key. Temporary `#[allow(clippy::too_many_lines)]` on functions scheduled for refactor (marked `TODO`).

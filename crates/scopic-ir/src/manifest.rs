@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MapIR {
     pub ir_version: String,
@@ -13,6 +13,7 @@ pub struct MapIR {
     pub map: MapMetaIR,
     pub target: TargetIR,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
     pub dev_rev: Option<u64>,
     pub ports: Vec<PortSummaryIR>,
     pub cross_links: Vec<CrossLinkIR>,
@@ -23,16 +24,19 @@ pub struct MapIR {
     pub diagnostics: DiagnosticCountsIR,
     pub map_diagnostics: Vec<DiagnosticIR>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub search: Option<crate::port::AssetRefIR>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub overlays: Option<Vec<OverlayRefIR>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub federation: Option<Vec<FederatedMapRefIR>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GeneratorIR {
     pub name: String,
@@ -41,7 +45,7 @@ pub struct GeneratorIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MapMetaIR {
     pub title: String,
@@ -57,7 +61,7 @@ pub struct MapMetaIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NumberingIR {
     Map,
@@ -66,7 +70,7 @@ pub enum NumberingIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TargetIR {
     pub mode: TargetModeIR,
@@ -80,7 +84,7 @@ pub struct TargetIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TargetModeIR {
     InRepo,
@@ -89,7 +93,7 @@ pub enum TargetModeIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PortSummaryIR {
     pub id: PortId,
@@ -103,6 +107,7 @@ pub struct PortSummaryIR {
     pub group: Option<String>,
     pub tags: Vec<String>,
     pub shard_hash: Hash128,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub shard_bytes: u64,
     pub drift: DriftSummaryIR,
     pub diagnostics: DiagnosticCountsIR,
@@ -113,7 +118,7 @@ pub struct PortSummaryIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum EmphasisIR {
     Primary,
@@ -124,7 +129,7 @@ pub enum EmphasisIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CrossLinkIR {
     pub from: PortId,
@@ -137,7 +142,7 @@ pub struct CrossLinkIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LinkOriginIR {
     Frontmatter,
@@ -150,7 +155,7 @@ pub enum LinkOriginIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LinkTypeIR {
     SeeAlso,
@@ -162,7 +167,7 @@ pub enum LinkTypeIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TrailIR {
     pub id: String,
@@ -173,7 +178,7 @@ pub struct TrailIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TrailStepIR {
     pub port: PortId,
@@ -184,7 +189,7 @@ pub struct TrailStepIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FocusIR {
     Equation { label: LabelId, block: BlockId },
@@ -196,7 +201,7 @@ pub enum FocusIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LabelIR {
     pub label: LabelId,
@@ -209,7 +214,7 @@ pub struct LabelIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LabelKindIR {
     Equation,
@@ -220,7 +225,7 @@ pub enum LabelKindIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AliasIR {
     pub alias: String,
@@ -229,7 +234,7 @@ pub struct AliasIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RuntimeRefIR {
     pub kind: RuntimeKindIR,
@@ -239,7 +244,7 @@ pub struct RuntimeRefIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RuntimeKindIR {
     Katex,
@@ -252,7 +257,7 @@ pub enum RuntimeKindIR {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DriftSummaryIR {
     pub fresh: u32,
@@ -263,7 +268,7 @@ pub struct DriftSummaryIR {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DiagnosticCountsIR {
     pub error: u32,
@@ -275,7 +280,7 @@ pub struct DiagnosticCountsIR {
 /// Reserved v2 overlay reference (IR-9 / H-07).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OverlayRefIR {
     pub id: String,
@@ -285,7 +290,7 @@ pub struct OverlayRefIR {
 /// Reserved ecosystem federation reference (IR-9 / H-02).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FederatedMapRefIR {
     pub namespace: String,

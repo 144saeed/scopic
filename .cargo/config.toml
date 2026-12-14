@@ -1,2 +1,7 @@
 [alias]
 xtask = "run -p xtask --"
+
+[env]
+# ts-rs resolves `#[ts(export)]` relative to this directory (default: `./bindings`
+# inside each crate, which previously leaked bindings into `crates/web/`).
+TS_RS_EXPORT_DIR = { value = "web/src/ir/generated", relative = true }
