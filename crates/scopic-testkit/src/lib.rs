@@ -18,7 +18,7 @@ mod tests {
         let root = dir.path();
 
         // 1. Scaffold `.scopic/`
-        let map_dir = init_map(root, false).expect("init_map");
+        let map_dir = init_map(root).expect("init_map");
         assert!(map_dir.join("scop.toml").exists());
         assert!(map_dir.join("index.md").exists());
 
@@ -130,7 +130,7 @@ title: Euler Solver
     fn katex_runtime_ships_fonts_license_and_loads_lazily() {
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
-        let map_dir = init_map(root, false).expect("init_map");
+        let map_dir = init_map(root).expect("init_map");
         fs::write(
             map_dir.join("index.md"),
             "---\nid: index\n---\n# M\n\nInline $a^2$.\n",

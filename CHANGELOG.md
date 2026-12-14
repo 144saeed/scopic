@@ -96,3 +96,13 @@ All notable changes to ScOpic will be documented in this file.
 - Polite live-region announcements (§12.9); focus moves to the Port's `<h1>` or the focus target after each transition; unknown Port → root + "Port not found" toast.
 - A leading Markdown H1 that repeats the Port title is no longer rendered twice.
 - Removed `web/src/nav/` (superseded).
+
+### M1 step 8 — CLI (§13)
+
+- Exit codes per §13.3: `0` ok · `1` error diagnostics (or warnings with `--deny warnings`) · `2` usage/configuration (`SCOP-C*`, missing root `SCOP-T301`, existing map on `init`) · `3` internal (panics are caught, `SCOP-X900`).
+- Global `--map <DIR>` (default: search upward for `.scopic/scop.toml`) and `--repo <DIR>`; the target root now honours `[target].path` (default `..`, `SCOP-C004` if missing). The old `--root` still works but is hidden.
+- `build` no longer writes a bundle when there are errors; `--keep-going` writes it and exits 1, `--allow-errors` writes it and exits 0.
+- `check --format human|json|github` (`file:line:col: severity[CODE]: message`, one JSON document, or workflow annotations) and `--deny warnings`.
+- `serve` defaults to port 4747 (§13.1). New `scopic version` (scopic, IR and KaTeX versions).
+- `init` never overwrites: `--force` is gone; it writes `.scopic/.gitignore` (`dist/`, `.cache/`) and `[target] path = ".."`, and escapes the project name for TOML and YAML.
+- The repository's own map now checks clean: lateral parser ↔ symbols links are `{port}` cross-links (were ambiguous portals, `SCOP-T305`), and the symbols anchor points at an existing symbol (`SCOP-A501`).
