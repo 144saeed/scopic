@@ -10,6 +10,10 @@
     [dependencies]
     thiserror.workspace = true
 
+    [dev-dependencies]
+    scopic-config.workspace = true
+    tempfile.workspace = true
+
     [lints]
     workspace = true
     

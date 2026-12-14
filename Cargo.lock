@@ -1108,8 +1108,11 @@ dependencies = [
  "scopic-render",
  "scopic-scaffold",
  "scopic-server",
+ "scopic-shell",
  "scopic-source",
  "scopic-symbols",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1198,6 +1201,8 @@ dependencies = [
 name = "scopic-scaffold"
 version = "0.1.0"
 dependencies = [
+ "scopic-config",
+ "tempfile",
  "thiserror",
 ]
 

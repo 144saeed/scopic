@@ -10,10 +10,4 @@ This stage converts raw `.md` bytes into structured `PortAst` nodes.
 :caption: Entry point of the MyST parser
 ```
 
----
-**Next Step in Workflow (Adjacent Stage):**
-
-```{portal} symbols
-:title: → Next: Tree-sitter Symbol Extractor
-Jump laterally to the symbol extraction stage without returning to the parent.
-```
+**Next stage:** the symbols that anchors point at are resolved by the {port}`Tree-sitter Symbol Extractor <symbols>`.
