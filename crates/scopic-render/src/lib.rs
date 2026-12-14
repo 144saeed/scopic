@@ -28,6 +28,10 @@ impl Renderer for PortalRenderer {
         "portal"
     }
 
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&["title", "summary", "emphasis", "group"])
+    }
+
     fn version(&self) -> u32 {
         1
     }
@@ -47,13 +51,12 @@ impl Renderer for PortalRenderer {
                 directive: "portal",
             })?;
 
-        let target_id =
-            ctx.resolve_port(raw_target)
-                .ok_or_else(|| RenderError::InvalidArgument {
-                    directive: "portal",
-                    arg: raw_target.to_owned(),
-                    reason: format!("unknown target Port `{raw_target}`"),
-                })?;
+        let target_id = ctx
+            .resolve_port(raw_target)
+            .ok_or_else(|| RenderError::UnknownPort {
+                directive: "portal",
+                target: raw_target.to_owned(),
+            })?;
 
         let mut title_override: Option<String> = None;
         let mut summary_override: Option<String> = None;
@@ -127,6 +130,18 @@ impl Renderer for AnchorRenderer {
         "anchor"
     }
 
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&[
+            "name",
+            "implements",
+            "caption",
+            "emphasize-lines",
+            "collapse",
+            "lang",
+            "context",
+        ])
+    }
+
     fn version(&self) -> u32 {
         1
     }
@@ -165,12 +180,11 @@ impl Renderer for AnchorRenderer {
 
 fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderError> {
     if let Some((file_part, sym_part)) = raw.split_once('#') {
-        let norm_file =
-            normalize_rel_path(file_part).map_err(|e| RenderError::InvalidArgument {
-                directive: "anchor",
-                arg: raw.to_owned(),
-                reason: e.to_string(),
-            })?;
+        let norm_file = normalize_rel_path(file_part).map_err(|e| RenderError::InvalidPath {
+            directive: "anchor",
+            path: raw.to_owned(),
+            reason: e.to_string(),
+        })?;
         let sym = sym_part.trim();
         if sym.is_empty() {
             return Err(RenderError::InvalidArgument {
@@ -192,9 +206,9 @@ fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderErro
             default_name,
         ))
     } else {
-        let norm_file = normalize_rel_path(raw).map_err(|e| RenderError::InvalidArgument {
+        let norm_file = normalize_rel_path(raw).map_err(|e| RenderError::InvalidPath {
             directive: "anchor",
-            arg: raw.to_owned(),
+            path: raw.to_owned(),
             reason: e.to_string(),
         })?;
         let default_name = std::path::Path::new(&norm_file)

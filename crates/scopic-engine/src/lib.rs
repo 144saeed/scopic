@@ -60,7 +60,7 @@ pub fn compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scopic_ir::{BlockKindIR, InlineIR};
+    use scopic_ir::{BlockKindIR, DiagnosticIR, InlineIR, SeverityIR};
     use scopic_source::MemoryFiles;
 
     fn test_registry() -> Registry {
@@ -285,14 +285,11 @@ title: Solver
     }
 
     fn compile_files(files: &[(&str, &str)]) -> CompileOutput {
-        let cfg = MapConfig::from_toml_str(
-            r#"
-                format_version = 1
-                [map]
-                title = "T"
-                "#,
-        )
-        .expect("config");
+        compile_with_config("format_version = 1\n[map]\ntitle = \"T\"\n", files)
+    }
+
+    fn compile_with_config(toml: &str, files: &[(&str, &str)]) -> CompileOutput {
+        let cfg = MapConfig::from_toml_str(toml).expect("config");
         let mut map_fs = MemoryFiles::new();
         for (path, body) in files {
             map_fs.insert(path, body).expect("insert");
@@ -426,5 +423,108 @@ title: Solver
         let span = d.span.as_ref().expect("R402 must carry a span (G-5)");
         assert_eq!(span.file, "index.md");
         assert_eq!(span.line, 5);
+    }
+
+    fn diag<'a>(out: &'a CompileOutput, code: &str) -> Vec<&'a DiagnosticIR> {
+        out.diagnostics.iter().filter(|d| d.code == code).collect()
+    }
+
+    #[test]
+    fn unknown_directive_option_is_p103_with_its_line() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\n```{note}\n:title: T\n:colour: red\nBody.\n```\n",
+        )]);
+        let p103 = diag(&out, "SCOP-P103");
+        assert_eq!(p103.len(), 1, "{:?}", out.diagnostics);
+        assert!(p103[0].message.contains(":colour:"));
+        assert_eq!(p103[0].span.as_ref().map(|s| s.line), Some(5));
+        // The note itself still renders.
+        assert!(matches!(
+            out.ports["index"].blocks[0].kind,
+            BlockKindIR::Admonition { .. }
+        ));
+    }
+
+    #[test]
+    fn renderer_errors_carry_catalogue_codes_once() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\n```{portal} nowhere\n```\n\n```{figure} ./missing.png\n```\n",
+        )]);
+        let port = &out.ports["index"];
+        let codes_in_blocks: Vec<&str> = port
+            .blocks
+            .iter()
+            .filter_map(|b| match b.kind {
+                BlockKindIR::Error { diagnostic } => {
+                    Some(port.diagnostics[diagnostic as usize].code.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(codes_in_blocks, vec!["SCOP-R401", "SCOP-P107"]);
+        assert_eq!(diag(&out, "SCOP-P104").len(), 0, "{:?}", out.diagnostics);
+        assert_eq!(
+            diag(&out, "SCOP-P107").len(),
+            1,
+            "P107 must not be duplicated"
+        );
+    }
+
+    #[test]
+    fn unsupported_myst_is_p105_fallback_but_unknown_directive_is_p102() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\n```{include} other.md\nraw body\n```\n\n```{bogus}\n```\n\nAn {abbr}`HTML` role.\n",
+        )]);
+        let port = &out.ports["index"];
+        assert!(matches!(port.blocks[0].kind, BlockKindIR::Code { .. }));
+        assert!(matches!(port.blocks[1].kind, BlockKindIR::Error { .. }));
+        assert_eq!(diag(&out, "SCOP-P105").len(), 2, "{:?}", out.diagnostics);
+        assert_eq!(diag(&out, "SCOP-P102").len(), 1);
+        assert!(
+            diag(&out, "SCOP-P105")
+                .iter()
+                .all(|d| d.severity == SeverityIR::Warning)
+        );
+    }
+
+    #[test]
+    fn unknown_frontmatter_and_config_keys_warn() {
+        let out = compile_with_config(
+            "format_version = 1\n[map]\ntitle = \"T\"\n[serve]\nport = 1\n[mystery]\nx = 1\n",
+            &[(
+                "index.md",
+                "---\nid: index\ncolour: red\nexecution: {}\n---\n# R\n",
+            )],
+        );
+        let p108: Vec<&str> = diag(&out, "SCOP-P108")
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect();
+        assert_eq!(p108.len(), 2, "{p108:?}");
+        let c003 = diag(&out, "SCOP-C003");
+        assert_eq!(c003.len(), 1, "[serve] is spec-defined and must not warn");
+        assert!(c003[0].message.contains("mystery"));
+    }
+
+    #[test]
+    fn teleport_portal_and_parent_only_child_get_topology_hints() {
+        let out = compile_files(&[
+            (
+                "index.md",
+                "---\nid: index\n---\n\n```{portal} a\n```\n\n```{portal} b\n```\n",
+            ),
+            ("a.md", "---\nid: a\n---\n# A\n"),
+            ("b.md", "---\nid: b\nparent: a\n---\n# B\n"),
+        ]);
+        let t306 = diag(&out, "SCOP-T306");
+        assert_eq!(t306.len(), 1);
+        assert_eq!(t306[0].port.as_deref(), Some("index"));
+        let t307 = diag(&out, "SCOP-T307");
+        assert_eq!(t307.len(), 1);
+        assert_eq!(t307[0].port.as_deref(), Some("a"));
+        assert_eq!(t307[0].span.as_ref().map(|s| s.file.as_str()), Some("b.md"));
     }
 }

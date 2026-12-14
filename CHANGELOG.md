@@ -46,3 +46,11 @@ All notable changes to ScOpic will be documented in this file.
 - A duplicate Port id no longer aborts the compile: `SCOP-I201` (first path wins, the other file is linked in `related`). Added `SCOP-I202` (invalid explicit id → implicit id), `SCOP-I203` (implicit id hint), `SCOP-I204` (alias collides with an id or an earlier alias; alias dropped). Removed `CompileError::DuplicatePortId`.
 - `SCOP-R401`/`R410` (frontmatter `links:`) and `SCOP-R402` (`:implements:` unknown label) now carry source spans.
 - Removed the unused `scopic-drift` workspace dependency (re-added in M3).
+
+### Fixed (M1 step 4b — diagnostics catalogue)
+
+- Renderer failures use their catalogue code instead of always `SCOP-P104`: an unknown portal target is `SCOP-R401`, and a disallowed or unreadable path is `SCOP-P107`, reported once (`{figure}` used to emit both P107 and P104).
+- `SCOP-P103`: renderers declare `known_options()`; unknown directive options are reported with their line and never reach the renderer (§6.4).
+- `SCOP-P105`: MyST directives outside the declared subset (`{include}`, `{literalinclude}`, `{code-cell}`, `{toctree}`, …) and unknown roles are warnings with a raw/code fallback (§6.3, blueprint §8.1). Unknown non-MyST directives remain `SCOP-P102` errors.
+- `SCOP-P108` for unknown frontmatter keys (including the reserved `execution:`); `SCOP-C003` for unknown top-level `scop.toml` keys (`[bibliography]` and `[serve]` are spec-defined and accepted).
+- `SCOP-T306` (portal to a non-child → teleport card) and `SCOP-T307` (child placed only via `parent:` → auto card) hints (§5.3).

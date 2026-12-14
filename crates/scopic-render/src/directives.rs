@@ -1,8 +1,5 @@
 use crate::sanitize::sanitize_svg_bytes;
-use scopic_ir::{
-    AdmonitionKindIR, BlockKindIR, CollapseIR, DiagnosticIR, HlLineIR, InlineIR, RuntimeKindIR,
-    SeverityIR, SourceSpanIR, SpanOriginIR,
-};
+use scopic_ir::{AdmonitionKindIR, BlockKindIR, CollapseIR, HlLineIR, InlineIR, RuntimeKindIR};
 use scopic_myst::{DirectiveBody, DirectiveNode, Span};
 use scopic_plugin_api::{PendingEdge, RenderCtx, RenderError, Renderer};
 use std::path::Path;
@@ -38,6 +35,10 @@ pub struct MathDirectiveRenderer;
 impl Renderer for MathDirectiveRenderer {
     fn name(&self) -> &'static str {
         "math"
+    }
+
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&["label", "name", "tag"])
     }
 
     fn version(&self) -> u32 {
@@ -100,6 +101,10 @@ impl Renderer for AdmonitionRenderer {
         self.directive_name
     }
 
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&["title", "class"])
+    }
+
     fn version(&self) -> u32 {
         1
     }
@@ -151,6 +156,10 @@ impl Renderer for FigureRenderer {
         self.directive_name
     }
 
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&["alt", "width", "name", "label", "caption", "align"])
+    }
+
     fn version(&self) -> u32 {
         1
     }
@@ -159,7 +168,7 @@ impl Renderer for FigureRenderer {
         &self,
         ctx: &mut dyn RenderCtx,
         node: &DirectiveNode,
-        span: Span,
+        _span: Span,
     ) -> Result<BlockKindIR, RenderError> {
         let raw_path = node
             .argument
@@ -170,38 +179,21 @@ impl Renderer for FigureRenderer {
                 directive: self.directive_name,
             })?;
 
-        let resolved = ctx.resolve_path(raw_path).map_err(|reason| {
-            ctx.diag(DiagnosticIR {
-                code: "SCOP-P107".to_owned(),
-                severity: SeverityIR::Error,
-                message: format!("disallowed or escaping path `{raw_path}`: {reason}"),
-                port: Some(ctx.port_id().clone()),
-                block: None,
-                span: Some(SourceSpanIR {
-                    file: ctx.source_path().clone(),
-                    origin: SpanOriginIR::Map,
-                    line: span.line,
-                    col: span.col,
-                    end_line: span.end_line,
-                    end_col: span.end_col,
-                }),
-                help: None,
-                related: Vec::new(),
-            });
-            RenderError::InvalidArgument {
+        let resolved = ctx
+            .resolve_path(raw_path)
+            .map_err(|reason| RenderError::InvalidPath {
                 directive: self.directive_name,
-                arg: raw_path.to_owned(),
+                path: raw_path.to_owned(),
                 reason,
-            }
-        })?;
+            })?;
 
-        let raw_bytes =
-            ctx.read_file(&resolved)
-                .map_err(|reason| RenderError::InvalidArgument {
-                    directive: self.directive_name,
-                    arg: raw_path.to_owned(),
-                    reason,
-                })?;
+        let raw_bytes = ctx
+            .read_file(&resolved)
+            .map_err(|reason| RenderError::InvalidPath {
+                directive: self.directive_name,
+                path: raw_path.to_owned(),
+                reason,
+            })?;
 
         let ext = Path::new(&resolved.path)
             .extension()
@@ -270,6 +262,10 @@ pub struct CodeBlockRenderer {
 impl Renderer for CodeBlockRenderer {
     fn name(&self) -> &'static str {
         self.directive_name
+    }
+
+    fn known_options(&self) -> Option<&'static [&'static str]> {
+        Some(&["caption", "emphasize-lines", "linenos", "name"])
     }
 
     fn version(&self) -> u32 {

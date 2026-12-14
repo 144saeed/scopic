@@ -44,6 +44,22 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
     } = parse_all_ports(inputs)?;
 
     let mut map_diagnostics = identity_diagnostics;
+    // §3.2: unknown top-level keys are a forward-compatibility warning. Tables that the
+    // spec defines but this version does not implement yet are accepted silently.
+    for key in inputs.config.unknown.keys() {
+        if !matches!(key.as_str(), "bibliography" | "serve") {
+            map_diagnostics.push(DiagnosticIR {
+                code: "SCOP-C003".to_owned(),
+                severity: SeverityIR::Warning,
+                message: format!("unknown key or table `{key}` in scop.toml; ignored"),
+                port: None,
+                block: None,
+                span: Some(map_span(&"scop.toml".to_owned(), Span::default())),
+                help: None,
+                related: Vec::new(),
+            });
+        }
+    }
     let topo_inputs: Vec<PortTopologyInput> = parsed_list
         .iter()
         .map(|p| PortTopologyInput {
@@ -224,6 +240,17 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
         );
 
         let id = resolve_port_id(&fm, fm_span, &source_path, &mut ast);
+        for key in fm.unknown.keys() {
+            ast.diagnostics.push(identity_diag(
+                "SCOP-P108",
+                SeverityIR::Warning,
+                format!("unknown frontmatter key `{key}`; ignored"),
+                &id,
+                &source_path,
+                fm_span,
+                Some("known keys: id, title, summary, parent, order, emphasis, group, aliases, links, tags, kind"),
+            ));
+        }
 
         if let Some(&first_idx) = id_to_idx.get(&id) {
             let first: &ParsedPort = &parsed_list[first_idx];
@@ -446,7 +473,26 @@ fn compile_all_ports(
             }
         }
 
-        append_auto_child_portals(
+        // T-6: a portal whose target has another canonical parent renders as a teleport card.
+        for (raw, span) in &p.portal_targets {
+            if let Some(target) = resolve_target_id(raw, id_to_idx, alias_to_id)
+                && target != p.id
+                && !children_of_p.contains(&target)
+            {
+                ctx.report(
+                    "SCOP-T306",
+                    SeverityIR::Hint,
+                    format!(
+                        "portal to `{target}` is shown as a teleport card: its canonical parent is not `{}`",
+                        p.id
+                    ),
+                    *span,
+                    Some("use {port} or frontmatter `links:` for lateral relations"),
+                );
+            }
+        }
+
+        let auto_children = append_auto_child_portals(
             p,
             &children_of_p,
             &topo.orphans,
@@ -454,6 +500,25 @@ fn compile_all_ports(
             &summary_map,
             &mut blocks,
         );
+        // §5.3 step 8: a child placed only via `parent:` gets an auto card at the end.
+        for child_id in auto_children {
+            let child = &parsed_list[id_to_idx[&child_id]];
+            ctx.diagnostics.push(DiagnosticIR {
+                code: "SCOP-T307".to_owned(),
+                severity: SeverityIR::Hint,
+                message: format!(
+                    "child Port `{child_id}` has no `{{portal}}` in `{}`; an auto card is appended",
+                    p.id
+                ),
+                port: Some(p.id.clone()),
+                block: None,
+                span: Some(map_span(&child.source_path, child.frontmatter_span)),
+                help: Some(
+                    "place a `{portal}` in the parent to control where the card appears".to_owned(),
+                ),
+                related: Vec::new(),
+            });
+        }
         blocks = merge_adjacent_portal_grids(blocks);
 
         for d in &mut ctx.diagnostics {
@@ -491,7 +556,7 @@ fn append_auto_child_portals(
     title_map: &BTreeMap<PortId, String>,
     summary_map: &BTreeMap<PortId, Option<Vec<InlineIR>>>,
     blocks: &mut Vec<BlockIR>,
-) {
+) -> Vec<PortId> {
     let placed_targets: BTreeSet<PortId> = blocks
         .iter()
         .filter_map(|b| match &b.kind {
@@ -527,6 +592,11 @@ fn append_auto_child_portals(
             });
         }
     }
+    let placed_by_parent_only: Vec<PortId> = auto_cards
+        .iter()
+        .filter(|c| c.group.as_deref() != Some("Unplaced"))
+        .map(|c| c.target.clone())
+        .collect();
     if !auto_cards.is_empty() {
         let bid = make_block_id("portal_grid", &format!("auto:{}", p.id), 1);
         blocks.push(BlockIR {
@@ -534,6 +604,7 @@ fn append_auto_child_portals(
             kind: BlockKindIR::PortalGrid { cards: auto_cards },
         });
     }
+    placed_by_parent_only
 }
 
 // TODO(engine step): split; allowed only to unblock CI.
@@ -1032,6 +1103,35 @@ impl EngineRenderCtx<'_> {
     }
 }
 
+/// MyST directives outside the declared subset (§6.3): warn + raw fallback, not an error.
+const UNSUPPORTED_MYST_DIRECTIVES: &[(&str, &str)] = &[
+    (
+        "include",
+        "inline the content, or split it into its own Port",
+    ),
+    ("literalinclude", "use `{anchor}` to show live code"),
+    ("code-cell", "notebook cells are planned for v1.x"),
+    ("glue", "notebook outputs are planned for v1.x"),
+    (
+        "toctree",
+        "navigation in ScOpic comes from `{portal}` cards",
+    ),
+    ("list-table", "use a Markdown pipe table"),
+    ("csv-table", "use a Markdown pipe table"),
+    ("dropdown", "use an admonition such as `{note}`"),
+    ("tab-set", "not supported in v0.x"),
+    ("tab-item", "not supported in v0.x"),
+    ("card", "use `{portal}` for navigation cards"),
+    ("grid", "layout is computed (D-08)"),
+    ("margin", "not supported in v0.x"),
+    ("sidebar", "not supported in v0.x"),
+    ("epigraph", "use a block quote"),
+    (
+        "raw",
+        "raw HTML is sanitised; see `[content].allow_raw_html`",
+    ),
+];
+
 /// Link allowlist (§14.4, S-3): only `http://`, `https://`, `mailto:` and in-page
 /// `#` fragments (including `#/<port>` routes). Everything else — `javascript:`,
 /// `data:`, `vbscript:`, relative file paths — is rejected.
@@ -1424,20 +1524,7 @@ impl RenderCtx for EngineRenderCtx<'_> {
                         InlineIR::Text { text: alt.clone() }
                     }
                 }
-                Inline::Role { name, content } => {
-                    if let Some(role_ren) = self.registry.role(name) {
-                        match role_ren.compile(self, content, n.span) {
-                            Ok(ir) => ir,
-                            Err(_) => InlineIR::Code {
-                                text: content.clone(),
-                            },
-                        }
-                    } else {
-                        InlineIR::Code {
-                            text: content.clone(),
-                        }
-                    }
-                }
+                Inline::Role { name, content } => self.compile_role(name, content, n.span),
                 Inline::Cite { keys, bracketed } => InlineIR::Cite {
                     rendered: format!("[{}]", keys.join(", ")),
                     keys: keys.clone(),
@@ -1530,60 +1617,145 @@ const fn map_align_ir(a: Align) -> AlignIR {
 }
 
 impl EngineRenderCtx<'_> {
+    /// Compile an inline role; unknown roles are `SCOP-P105` (§6.3) and fall back to code.
+    fn compile_role(&mut self, name: &str, content: &str, span: Span) -> InlineIR {
+        if let Some(role_ren) = self.registry.role(name) {
+            match role_ren.compile(self, content, span) {
+                Ok(ir) => ir,
+                Err(err) => {
+                    let diagnostic =
+                        self.report(err.code(), SeverityIR::Error, err.to_string(), span, None);
+                    InlineIR::Unresolved {
+                        text: content.to_owned(),
+                        diagnostic,
+                    }
+                }
+            }
+        } else {
+            self.report(
+                "SCOP-P105",
+                SeverityIR::Warning,
+                format!("role `{{{name}}}` is not supported; shown as code"),
+                span,
+                Some("supported roles: eq, ref, port, sym, math, sub, sup"),
+            );
+            InlineIR::Code {
+                text: content.to_owned(),
+            }
+        }
+    }
+
+    /// Record a diagnostic on this Port at `span` and return its index.
+    fn report(
+        &mut self,
+        code: &str,
+        severity: SeverityIR,
+        message: String,
+        span: Span,
+        help: Option<&str>,
+    ) -> u32 {
+        let idx = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
+        self.diagnostics.push(DiagnosticIR {
+            code: code.to_owned(),
+            severity,
+            message,
+            port: Some(self.port_id.clone()),
+            block: None,
+            span: Some(map_span(self.source_path, span)),
+            help: help.map(str::to_owned),
+            related: Vec::new(),
+        });
+        idx
+    }
+
     fn compile_directive_block(
         &mut self,
         dir: &scopic_myst::DirectiveNode,
         span: Span,
     ) -> BlockKindIR {
-        if let Some(renderer) = self.registry.renderer(&dir.name) {
-            match renderer.compile(self, dir, span) {
-                Ok(k) => k,
-                Err(err) => {
-                    let diag_idx = u32::try_from(self.diagnostics.len()).unwrap_or(0);
-                    self.diagnostics.push(DiagnosticIR {
-                        code: "SCOP-P104".to_owned(),
-                        severity: SeverityIR::Error,
-                        message: err.to_string(),
-                        port: Some(self.port_id.clone()),
-                        block: None,
-                        span: Some(SourceSpanIR {
-                            file: self.source_path.clone(),
-                            origin: SpanOriginIR::Map,
-                            line: span.line,
-                            col: span.col,
-                            end_line: span.end_line,
-                            end_col: span.end_col,
-                        }),
-                        help: None,
-                        related: Vec::new(),
-                    });
-                    BlockKindIR::Error {
-                        diagnostic: diag_idx,
-                    }
-                }
+        let Some(renderer) = self.registry.renderer(&dir.name) else {
+            return self.compile_unknown_directive(dir, span);
+        };
+
+        // §6.4: unknown options are reported once and never reach the renderer.
+        let filtered;
+        let node = if let Some(known) = renderer.known_options() {
+            let (keep, unknown): (Vec<_>, Vec<_>) = dir
+                .options
+                .iter()
+                .cloned()
+                .partition(|(k, _, _)| known.contains(&k.as_str()));
+            for (k, _, opt_span) in &unknown {
+                self.report(
+                    "SCOP-P103",
+                    SeverityIR::Warning,
+                    format!("unknown option `:{k}:` for `{{{}}}`; ignored", dir.name),
+                    *opt_span,
+                    Some(&format!("valid options: {}", known.join(", "))),
+                );
             }
+            filtered = scopic_myst::DirectiveNode {
+                options: keep,
+                ..dir.clone()
+            };
+            &filtered
         } else {
-            let diag_idx = u32::try_from(self.diagnostics.len()).unwrap_or(0);
-            self.diagnostics.push(DiagnosticIR {
-                code: "SCOP-P102".to_owned(),
-                severity: SeverityIR::Error,
-                message: format!("unknown directive `{{{}}}`", dir.name),
-                port: Some(self.port_id.clone()),
-                block: None,
-                span: Some(SourceSpanIR {
-                    file: self.source_path.clone(),
-                    origin: SpanOriginIR::Map,
-                    line: span.line,
-                    col: span.col,
-                    end_line: span.end_line,
-                    end_col: span.end_col,
-                }),
-                help: None,
-                related: Vec::new(),
-            });
-            BlockKindIR::Error {
-                diagnostic: diag_idx,
+            dir
+        };
+
+        match renderer.compile(self, node, span) {
+            Ok(kind) => kind,
+            Err(err) => {
+                let diagnostic =
+                    self.report(err.code(), SeverityIR::Error, err.to_string(), span, None);
+                BlockKindIR::Error { diagnostic }
             }
         }
+    }
+
+    /// `SCOP-P105` (MyST construct outside the declared subset → raw fallback) or
+    /// `SCOP-P102` (not a known MyST directive at all → error placeholder), §6.3.
+    fn compile_unknown_directive(
+        &mut self,
+        dir: &scopic_myst::DirectiveNode,
+        span: Span,
+    ) -> BlockKindIR {
+        if let Some((_, help)) = UNSUPPORTED_MYST_DIRECTIVES
+            .iter()
+            .find(|(name, _)| *name == dir.name)
+        {
+            self.report(
+                "SCOP-P105",
+                SeverityIR::Warning,
+                format!(
+                    "MyST directive `{{{}}}` is not in ScOpic's supported subset; shown as raw text",
+                    dir.name
+                ),
+                span,
+                Some(help),
+            );
+            let raw = match &dir.body {
+                scopic_myst::DirectiveBody::Raw(text) => text.as_str(),
+                _ => "",
+            };
+            return BlockKindIR::Code {
+                lang: None,
+                lines: raw
+                    .lines()
+                    .map(|l| HlLineIR(vec![(0, l.to_owned())]))
+                    .collect(),
+                emphasize: Vec::new(),
+                caption: None,
+                outputs: Vec::new(),
+            };
+        }
+        let diagnostic = self.report(
+            "SCOP-P102",
+            SeverityIR::Error,
+            format!("unknown directive `{{{}}}`", dir.name),
+            span,
+            None,
+        );
+        BlockKindIR::Error { diagnostic }
     }
 }
