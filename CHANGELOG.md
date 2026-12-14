@@ -23,3 +23,5 @@ All notable changes to ScOpic will be documented in this file.
   - `u64` IR fields mapped to `bigint` in TypeScript although JSON carries numbers; now `number` (§4.8). Reserved skip-if-none fields (`dev_rev`, `search`, `overlays`, `federation`) are optional (`?:`) in TS.
   - Committed shell `dist/` was stale relative to `web/src`; rebuilt.
   - Workspace now passes `cargo fmt --check` and `clippy -D warnings`; removed invalid `[workspace.lints.cargo]` key. Temporary `#[allow(clippy::too_many_lines)]` on functions scheduled for refactor (marked `TODO`).
+  - Follow-up for Rust 1.100 clippy (`map_unwrap_or`); removed unused dependencies flagged by cargo 1.100 (`scopic-drift`→`scopic-plugin-api`, `scopic-plugin-api`→`scopic-source`, `scopic-scaffold`→`scopic-config`).
+  - Web dev toolchain: `vitest` 3 → 5.1, `esbuild` 0.25 → 0.28 (§2.6 pins); clears `npm audit` advisories in `tinypool`/`@vitest/mocker` (dev-only, not shipped in Bundles).

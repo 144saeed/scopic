@@ -8,7 +8,6 @@
     description = "ScOpic internal crate: scopic-scaffold"
 
     [dependencies]
-    scopic-config.workspace = true
     thiserror.workspace = true
 
     [lints]

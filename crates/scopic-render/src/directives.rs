@@ -74,10 +74,11 @@ impl Renderer for MathDirectiveRenderer {
             ctx.claim_label_number(label.as_deref())
         };
 
-        let implemented_by = label
-            .as_deref()
-            .map(|lbl| ctx.implementations_for(lbl))
-            .unwrap_or_default();
+        let implemented_by = if let Some(lbl) = label.as_deref() {
+            ctx.implementations_for(lbl)
+        } else {
+            Vec::new()
+        };
 
         Ok(BlockKindIR::Math {
             tex,

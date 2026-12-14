@@ -1161,10 +1161,11 @@ impl RenderCtx for EngineRenderCtx<'_> {
                 Block::Math { tex, label } => {
                     self.used_runtimes.insert(RuntimeKindIR::Katex);
                     let number = self.claim_label_number(label.as_deref());
-                    let implemented_by = label
-                        .as_deref()
-                        .map(|l| self.implementations_for(l))
-                        .unwrap_or_default();
+                    let implemented_by = if let Some(l) = label.as_deref() {
+                        self.implementations_for(l)
+                    } else {
+                        Vec::new()
+                    };
                     BlockKindIR::Math {
                         tex: tex.clone(),
                         label: label.clone(),
