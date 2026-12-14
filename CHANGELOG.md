@@ -126,3 +126,8 @@ All notable changes to ScOpic will be documented in this file.
 - KaTeX upgraded 0.16.21 → **0.19.1** as pinned by §2.6 (resolves the known gap above). Same UMD global and font set; ScOpic does not target KaTeX-internal CSS classes (0.18.0 breaking change). Verified in Chrome: single-file over `file://` and the directory bundle over HTTP.
 - An undefined footnote reference `[^x]` was silently shown as text; it is now `SCOP-R402` at its position, and it takes no number, so the visible footnote numbering has no gaps.
 - `{ref}` without explicit text follows MyST/Sphinx: the heading text or the figure caption, else `Figure n` / `(n)`.
+
+### M1 follow-up 10b — wheel/pinch zoom-out, smoothness budget (§12.6.6, MG-7)
+
+- Pinch-in (trackpad `ctrlKey` wheel, positive `deltaY` > 40 within 250 ms) and wheel **overscroll** at the top of a Port (cumulative < −120 within 250 ms) go Up, with a 300 ms cool-down. Deliberate reading of §12.6.6: scrolling up inside a page never zooms out, momentum that reaches the top does not either (the layer must have been at rest at the top for 250 ms), and pinch-*out* (zoom in) is never Up. Inside the stage, Ctrl+wheel-down is Up rather than browser page zoom (Ctrl+− still zooms the page).
+- MG-7: frame pacing is sampled during zooms; a zoom with more than 3 frames over 32 ms switches the session to crossfade (`console.info`). Devices with ≤ 2 cores and ≤ 2 GB memory start in crossfade.

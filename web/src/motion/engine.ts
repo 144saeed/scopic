@@ -150,9 +150,42 @@ export function systemMotionPrefs(): MotionPrefs {
   return { reduced };
 }
 
+/** MG-7: a single transition with more than this many slow frames is "janky". */
+export const JANK_FRAMES = 3;
+/** A frame slower than this (ms) counts as slow. */
+export const SLOW_FRAME_MS = 32;
+
+/** MG-7: weak devices start in crossfade mode. */
+export function startsDegraded(nav: {
+  hardwareConcurrency?: number;
+  deviceMemory?: number;
+}): boolean {
+  return (
+    nav.hardwareConcurrency !== undefined &&
+    nav.hardwareConcurrency <= 2 &&
+    nav.deviceMemory !== undefined &&
+    nav.deviceMemory <= 2
+  );
+}
+
+/** Count frames slower than {@link SLOW_FRAME_MS} in a list of rAF timestamps. */
+export function slowFrames(timestamps: readonly number[]): number {
+  let n = 0;
+  for (let i = 1; i < timestamps.length; i++) {
+    if (timestamps[i]! - timestamps[i - 1]! > SLOW_FRAME_MS) n++;
+  }
+  return n;
+}
+
 export class MotionEngine {
   private running: Animation[] = [];
   private pending: (() => void) | null = null;
+  /** Session switched to crossfade after janky zooms (MG-7). */
+  degraded: boolean;
+
+  constructor(degraded = false) {
+    this.degraded = degraded;
+  }
 
   get busy(): boolean {
     return this.pending !== null;
@@ -177,9 +210,16 @@ export class MotionEngine {
       return;
     }
     let kind = t;
-    if (prefs.reduced || countElements(out) > DOM_BUDGET || countElements(inn) > DOM_BUDGET) {
+    if (
+      prefs.reduced ||
+      this.degraded ||
+      countElements(out) > DOM_BUDGET ||
+      countElements(inn) > DOM_BUDGET
+    ) {
       kind = { kind: "crossfade" };
     }
+    const frames: number[] = [];
+    const watch = kind.kind === "zoom-in" || kind.kind === "zoom-out";
     const steps = plan(kind, out, inn, rect, stage.width, stage.height);
     for (const el of [out, inn]) {
       el.style.willChange = "transform, opacity";
@@ -187,6 +227,12 @@ export class MotionEngine {
     }
     out.style.pointerEvents = "none";
     let finished = false;
+    // MG-7: sample frame pacing while a zoom runs.
+    const tick = (ts: number): void => {
+      frames.push(ts);
+      if (!finished) requestAnimationFrame(tick);
+    };
+    if (watch && typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
     const finish = (): void => {
       if (finished) return;
       finished = true;
@@ -196,6 +242,10 @@ export class MotionEngine {
       }
       this.running = [];
       this.pending = null;
+      if (watch && !this.degraded && slowFrames(frames) > JANK_FRAMES) {
+        this.degraded = true;
+        console.info("ScOpic: slow frames during zoom; using crossfade transitions for this session (MG-7).");
+      }
       done();
     };
     this.pending = finish;
