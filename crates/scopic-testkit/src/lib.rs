@@ -125,4 +125,81 @@ title: Euler Solver
         assert!(single_html.contains("window.__SCOPIC_BUNDLE__"));
         assert!(single_html.contains("EulerSolver.advance"));
     }
+
+    #[test]
+    fn katex_runtime_ships_fonts_license_and_loads_lazily() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path();
+        let map_dir = init_map(root, false).expect("init_map");
+        fs::write(
+            map_dir.join("index.md"),
+            "---\nid: index\n---\n# M\n\nInline $a^2$.\n",
+        )
+        .expect("write index");
+
+        let cfg = MapConfig::from_toml_str(
+            &fs::read_to_string(map_dir.join("scop.toml")).expect("read toml"),
+        )
+        .expect("cfg");
+        let map_fs = DiskMapFs::new(Utf8PathBuf::from_path_buf(map_dir.clone()).expect("utf8"));
+        let src_fs =
+            WorktreeSource::new(Utf8PathBuf::from_path_buf(root.to_path_buf()).expect("utf8"));
+        let mut rb = Registry::builder();
+        scopic_symbols::register_builtins(&mut rb);
+        scopic_render::register_builtins(&mut rb);
+        let reg = rb.build();
+        let out = compile(&CompileInputs {
+            config: &cfg,
+            map_files: &map_fs,
+            source: &src_fs,
+            registry: &reg,
+            mode: CompileMode::Build,
+        })
+        .expect("compile");
+
+        let n_fonts = scopic_shell_font_count();
+
+        let single = map_dir.join("single");
+        emit_bundle(
+            &single,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::SingleFile,
+        )
+        .expect("emit single");
+        let html = fs::read_to_string(single.join("index.html")).expect("read");
+        assert_eq!(html.matches("data:font/woff2;base64,").count(), n_fonts);
+        assert!(html.contains(r#"<script type="text/plain" id="scopic-rt-katex">"#));
+        assert!(
+            html.contains("KaTeX 0.16.21 (MIT)"),
+            "licence notice missing"
+        );
+        assert!(!html.contains("url(fonts/"), "unresolved font URL");
+
+        let dist = map_dir.join("dist");
+        emit_bundle(
+            &dist,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::Directory,
+        )
+        .expect("emit dir");
+        let idx = fs::read_to_string(dist.join("index.html")).expect("read");
+        assert!(idx.contains(r#"data-src="./rt/katex.min.js""#));
+        assert!(
+            !idx.contains(r#"<script src="./rt/katex.min.js""#),
+            "KaTeX must load lazily"
+        );
+        assert_eq!(
+            fs::read_dir(dist.join("rt/fonts")).expect("fonts").count(),
+            n_fonts
+        );
+        assert!(dist.join("THIRD_PARTY_LICENSES.txt").exists());
+    }
+
+    fn scopic_shell_font_count() -> usize {
+        scopic_shell::KATEX_FONTS.len()
+    }
 }

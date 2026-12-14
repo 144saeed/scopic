@@ -1257,6 +1257,7 @@ dependencies = [
  "scopic-plugin-api",
  "scopic-render",
  "scopic-scaffold",
+ "scopic-shell",
  "scopic-source",
  "scopic-symbols",
  "tempfile",

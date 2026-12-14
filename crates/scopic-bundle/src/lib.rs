@@ -4,7 +4,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scopic_engine::AssetTable;
 use scopic_ir::{Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
-use scopic_shell::{KATEX_CSS, KATEX_JS, SHELL_CSS, SHELL_JS};
+use scopic_shell::{
+    KATEX_FONTS, KATEX_JS, KATEX_LICENSE, KATEX_VERSION, SHELL_CSS, SHELL_JS,
+    katex_css_with_font_urls,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -82,9 +85,11 @@ fn emit_directory(
     let title = escape_html(&manifest.map.title);
     let has_katex = uses_katex(manifest);
 
+    // KaTeX JS is loaded lazily by the shell on first math render (§11.4); the inert
+    // placeholder tells it where the runtime lives.
     let katex_head = if has_katex {
         r#"  <link rel="stylesheet" href="./rt/katex.min.css">
-  <script src="./rt/katex.min.js" defer></script>
+  <script type="text/plain" id="scopic-rt-katex" data-src="./rt/katex.min.js"></script>
 "#
     } else {
         ""
@@ -96,6 +101,7 @@ fn emit_directory(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="./app.css">
 {katex_head}</head>
@@ -117,8 +123,21 @@ fn emit_directory(
             path: rt_dir.clone(),
             source,
         })?;
-        write_bytes(&rt_dir.join("katex.min.css"), KATEX_CSS.as_bytes())?;
+        let css = katex_css_with_font_urls(|f| format!("fonts/{f}"));
+        write_bytes(&rt_dir.join("katex.min.css"), css.as_bytes())?;
         write_bytes(&rt_dir.join("katex.min.js"), KATEX_JS.as_bytes())?;
+        let fonts_dir = rt_dir.join("fonts");
+        fs::create_dir_all(&fonts_dir).map_err(|source| BundleError::Io {
+            path: fonts_dir.clone(),
+            source,
+        })?;
+        for (file, bytes) in KATEX_FONTS {
+            write_bytes(&fonts_dir.join(file), bytes)?;
+        }
+        write_bytes(
+            &out_dir.join("THIRD_PARTY_LICENSES.txt"),
+            third_party_licenses().as_bytes(),
+        )?;
     }
 
     let manifest_json = serde_json::to_vec_pretty(manifest)?;
@@ -184,13 +203,26 @@ fn emit_single_file(
     let safe_json = payload_json.replace("</", r"<\/");
     let safe_js = SHELL_JS.replace("</", r"<\/");
 
+    // Fonts are inlined as data URIs; the JS sits in an inert `text/plain` element and is
+    // only executed by the shell when the first formula is rendered (§11.4, §11.5).
     let katex_block = if has_katex {
+        let css =
+            katex_css_with_font_urls(|file| match KATEX_FONTS.iter().find(|(f, _)| *f == file) {
+                Some((_, bytes)) => format!("data:font/woff2;base64,{}", BASE64.encode(bytes)),
+                None => String::new(),
+            });
         let safe_katex_js = KATEX_JS.replace("</", r"<\/");
         format!(
-            r"  <style>{KATEX_CSS}</style>
-  <script>{safe_katex_js}</script>
-"
+            r#"  <style>{css}</style>
+  <script type="text/plain" id="scopic-rt-katex">{safe_katex_js}</script>
+"#
         )
+    } else {
+        String::new()
+    };
+
+    let license_comment = if has_katex {
+        format!("<!--\n{}-->\n", third_party_licenses().replace("--", "- -"))
     } else {
         String::new()
     };
@@ -201,6 +233,7 @@ fn emit_single_file(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <style>{SHELL_CSS}</style>
 {katex_block}</head>
@@ -210,10 +243,17 @@ fn emit_single_file(
   <script>{safe_js}</script>
 </body>
 </html>
-"#
+{license_comment}"#
     );
 
     write_bytes(&out_dir.join("index.html"), html.as_bytes())
+}
+
+/// Licences of runtimes embedded in a Bundle (§11.2, §16.6).
+fn third_party_licenses() -> String {
+    format!(
+        "ScOpic Bundle - third-party runtimes\n\n== KaTeX {KATEX_VERSION} (MIT) ==\n{KATEX_LICENSE}"
+    )
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), BundleError> {

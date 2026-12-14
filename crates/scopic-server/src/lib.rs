@@ -6,7 +6,8 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use scopic_engine::CompileOutput;
-use scopic_shell::{SHELL_CSS, SHELL_JS};
+use scopic_ir::RuntimeKindIR;
+use scopic_shell::{KATEX_FONTS, KATEX_JS, SHELL_CSS, SHELL_JS, katex_css_with_font_urls};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use thiserror::Error;
@@ -38,6 +39,10 @@ pub fn build_router(compiled: CompileOutput) -> Router {
         .route("/app.css", get(serve_css))
         .route("/manifest.json", get(serve_manifest))
         .route("/ports/{file}", get(serve_port))
+        .route("/assets/{file}", get(serve_asset))
+        .route("/rt/katex.min.css", get(serve_katex_css))
+        .route("/rt/katex.min.js", get(serve_katex_js))
+        .route("/rt/fonts/{file}", get(serve_katex_font))
         .with_state(state)
 }
 
@@ -74,16 +79,28 @@ pub async fn serve_map(compiled: CompileOutput, port: u16) -> Result<(), ServerE
 }
 
 async fn serve_index(State(state): State<Arc<AppState>>) -> Html<String> {
-    let title = &state.compiled.manifest.map.title;
+    let title = escape_html(&state.compiled.manifest.map.title);
+    let katex_head = if state
+        .compiled
+        .manifest
+        .runtimes
+        .iter()
+        .any(|r| r.kind == RuntimeKindIR::Katex)
+    {
+        "  <link rel=\"stylesheet\" href=\"/rt/katex.min.css\">\n  <script type=\"text/plain\" id=\"scopic-rt-katex\" data-src=\"/rt/katex.min.js\"></script>\n"
+    } else {
+        ""
+    };
     Html(format!(
         r#"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="/app.css">
-</head>
+{katex_head}</head>
 <body>
   <div id="scopic-app"></div>
   <script src="/app.js" defer></script>
@@ -129,4 +146,51 @@ async fn serve_port(
         Ok(bytes) => ([(header::CONTENT_TYPE, "application/json")], bytes).into_response(),
         Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
     }
+}
+
+async fn serve_katex_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        katex_css_with_font_urls(|f| format!("fonts/{f}")),
+    )
+}
+
+async fn serve_katex_js() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        KATEX_JS,
+    )
+}
+
+async fn serve_katex_font(AxumPath(file): AxumPath<String>) -> Response {
+    match KATEX_FONTS.iter().find(|(name, _)| *name == file) {
+        Some((_, bytes)) => ([(header::CONTENT_TYPE, "font/woff2")], *bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "unknown font").into_response(),
+    }
+}
+
+/// Content-addressed assets only (`<hash>.<ext>`); no path-based file serving (§14.2).
+async fn serve_asset(
+    State(state): State<Arc<AppState>>,
+    AxumPath(file): AxumPath<String>,
+) -> Response {
+    let hash = file.split_once('.').map_or(file.as_str(), |(h, _)| h);
+    match state.compiled.assets.entries.get(hash) {
+        Some(entry) => (
+            [(header::CONTENT_TYPE, entry.mime.clone())],
+            entry.bytes.to_vec(),
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "unknown asset").into_response(),
+    }
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
