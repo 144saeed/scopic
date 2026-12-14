@@ -17,6 +17,13 @@ check-web:
     @cd web && npm ci && npm run typecheck && npm test && npm run build
     @git diff --quiet -- crates/scopic-shell/dist || { echo "✗ committed shell dist/ differs from a fresh build"; exit 1; }
 
+# Build the showcase example (examples/showcase) into one HTML file and open it
+demo:
+    @cargo run -q -p scopic-cli -- check --map examples/showcase
+    @cargo run -q -p scopic-cli -- build --map examples/showcase --single-file -o examples/showcase/.scopic/dist
+    @echo "→ examples/showcase/.scopic/dist/index.html"
+    @(xdg-open examples/showcase/.scopic/dist/index.html || open examples/showcase/.scopic/dist/index.html) >/dev/null 2>&1 || true
+
 # Regenerate golden IR snapshots and the MyST conformance subset (review the diff before committing)
 bless:
     @SCOPIC_BLESS=1 cargo test -q -p scopic-testkit --test fixtures

@@ -27,7 +27,11 @@ fn registry() -> Registry {
 }
 
 fn compile_map(name: &str) -> CompileOutput {
-    let map_dir = fixtures_dir().join("maps").join(name);
+    compile_map_dir(&fixtures_dir().join("maps").join(name))
+}
+
+fn compile_map_dir(map_dir: &camino::Utf8Path) -> CompileOutput {
+    let map_dir = map_dir.to_owned();
     let raw = fs::read_to_string(map_dir.join("scop.toml")).expect("scop.toml");
     let config = MapConfig::from_toml_str(&raw).expect("valid scop.toml");
     let target = map_dir.join(&config.target.path);
@@ -218,4 +222,21 @@ fn pathological_map_degrades_to_diagnostics() {
             .all(|s| s.line >= 1 && s.col >= 1),
         "every diagnostic span is 1-based"
     );
+}
+
+/// The showcase (`examples/showcase`, `just demo`) must stay clean and valid.
+#[test]
+fn showcase_example_is_clean() {
+    let map = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/showcase/.scopic");
+    let out = compile_map_dir(&map);
+    let problems: Vec<_> = out
+        .diagnostics
+        .iter()
+        .filter(|d| matches!(d.severity, SeverityIR::Error | SeverityIR::Warning))
+        .collect();
+    assert!(problems.is_empty(), "showcase has problems: {problems:?}");
+    if let Err(v) = validate(&out.manifest, &out.ports, true) {
+        panic!("showcase IR invariants violated: {v:?}");
+    }
+    assert_eq!(out.manifest.ports.len(), 7);
 }
