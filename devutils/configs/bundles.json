@@ -1,0 +1,29 @@
+{
+  "bundle_devutils": false,
+  "trees": {
+    "full": {
+      "root": ".",
+      "max_depth": 8,
+      "ignore": [
+        ".git",
+        ".obsidian",
+        ".vscode",
+        ".venv",
+        "__pycache__",
+        ".ruff_cache",
+        "node_modules",
+        "dist",
+        "target",
+        ".angular",
+        "devutils"
+      ],
+      "collapse_dirs": ["results", "data"]
+    }
+  },
+  "repomix": {
+    "all": {
+      "include": ["**/*"],
+      "ignore": ["*.pdf", "*.png", "*.jpg"]
+    }
+  }
+}

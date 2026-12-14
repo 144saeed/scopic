@@ -1,0 +1,27 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / Web
+node_modules/
+web/.vite/
+web/coverage/
+
+# ScOpic runtime artifacts
+.scop/dist/
+.scop/.cache/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Editor & DevUtils
+.obsidian/
+devutils/reports/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
