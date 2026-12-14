@@ -81,3 +81,8 @@ All notable changes to ScOpic will be documented in this file.
 - Auto cards and `children` are ordered by `(group, order, title, id)`; auto cards carry the child's `group` (orphans: `Unplaced`).
 - `TeleportCard` cross-links are emitted after portal grids are merged, so their `block` always exists in the shard.
 - `resolve_topology` split into step functions (no more `too_many_lines` allow).
+
+### M1 step 7a — shell core (§12.3, §12.4, §12.7)
+
+- `web/src/core/`: `MapIndex` (Euler-tour `isAncestor`, `childOnPath`, aliases, labels), `classify`, the pure navigation reducer (Up reads the tree, Back/Forward read history; deep links seed ancestor entries; history bounded to 200) and §12.9 announcement texts.
+- Deep-link routes per §12.7: `#/<id>[?trail=…&step=…][&focus=<kind>:<value>]`; the legacy `#/port/<id>/<block>` form and aliases are accepted and rewritten.
