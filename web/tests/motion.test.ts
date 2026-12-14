@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { zoomDuration, zoomGeometry } from "../src/motion/engine";
+import {
+  JANK_FRAMES,
+  MotionEngine,
+  slowFrames,
+  startsDegraded,
+  zoomDuration,
+  zoomGeometry,
+} from "../src/motion/engine";
 
 /** Apply `translate(tx,ty) scale(s)` (origin 0 0) to a point. */
 const apply = (p: [number, number], tx: number, ty: number, s: number): [number, number] => [
@@ -45,5 +52,58 @@ describe("zoom FLIP math (§12.6.2)", () => {
     expect(zoomDuration(1)).toBe(200);
     expect(zoomDuration(16)).toBe(300);
     expect(zoomDuration(4)).toBe(250);
+  });
+});
+
+describe("smoothness budget (MG-7)", () => {
+  it("counts frames slower than 32 ms", () => {
+    expect(slowFrames([0, 16, 33, 80, 96, 140])).toBe(2);
+    expect(slowFrames([])).toBe(0);
+  });
+
+  it("starts in crossfade only on weak devices", () => {
+    expect(startsDegraded({ hardwareConcurrency: 2, deviceMemory: 2 })).toBe(true);
+    expect(startsDegraded({ hardwareConcurrency: 2 })).toBe(false);
+    expect(startsDegraded({ hardwareConcurrency: 8, deviceMemory: 1 })).toBe(false);
+  });
+
+  it("switches the session to crossfade after a janky zoom", async () => {
+    // Fake layers whose animations finish on the next task; rAF delivers 60 ms frames.
+    let clock = 0;
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) =>
+      setTimeout(() => cb((clock += 60)), 0)) as typeof requestAnimationFrame;
+    const animations: Keyframe[][] = [];
+    const layer = () =>
+      ({
+        style: {},
+        getElementsByTagName: () => [],
+        animate: (k: Keyframe[]) => {
+          animations.push(k);
+          return {
+            finished: new Promise((r) => setTimeout(r, 40)),
+            finish() {},
+            cancel() {},
+          };
+        },
+      }) as unknown as HTMLElement;
+    try {
+      const m = new MotionEngine();
+      const rect = { x: 10, y: 10, w: 100, h: 50 };
+      await new Promise<void>((done) =>
+        m.run({ kind: "zoom-in", via: "a", levels: 1 }, layer(), layer(), rect, { width: 800, height: 600 }, { reduced: false }, done),
+      );
+      expect(m.degraded).toBe(true);
+      expect(JANK_FRAMES).toBe(3);
+
+      animations.length = 0;
+      await new Promise<void>((done) =>
+        m.run({ kind: "zoom-in", via: "a", levels: 1 }, layer(), layer(), rect, { width: 800, height: 600 }, { reduced: false }, done),
+      );
+      // Crossfade keyframes animate opacity only.
+      expect(animations.every((k) => k.every((f) => f.transform === undefined))).toBe(true);
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+    }
   });
 });

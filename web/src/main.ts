@@ -25,10 +25,12 @@ import type {
 } from "./ir/generated";
 import type { PortId } from "./ir/loader";
 import { createDataSource, type MapDataSource } from "./ir/loader";
+import { GESTURE, ZoomOutGesture } from "./nav/gesture";
 import {
   MotionEngine,
   type MotionPrefs,
   type Rect,
+  startsDegraded,
   systemMotionPrefs,
 } from "./motion/engine";
 import { renderBlocks, TELEPORT_DESC_ID } from "./render/blocks";
@@ -50,7 +52,13 @@ export interface ShellOptions {
 export class ScopicApp {
   private index!: MapIndex;
   private state: NavState = initialNavState();
-  private readonly motion = new MotionEngine();
+  private readonly motion = new MotionEngine(
+    typeof navigator !== "undefined" &&
+      startsDegraded(navigator as Navigator & { deviceMemory?: number }),
+  );
+  private readonly gesture = new ZoomOutGesture();
+  /** `timeStamp` of the last scroll in the active layer (momentum guard for overscroll). */
+  private lastScrollAt = -Infinity;
   private readonly scrollMemo = new Map<PortId, number>();
   private generation = 0;
 
@@ -84,6 +92,15 @@ export class ScopicApp {
     });
     window.addEventListener("keydown", (ev) => this.onKey(ev));
     this.rootEl.addEventListener("click", (ev) => this.onClick(ev));
+    this.stage.addEventListener("wheel", (ev) => this.onWheel(ev), { passive: false });
+    // `scroll` does not bubble; capture it from the layers.
+    this.stage.addEventListener(
+      "scroll",
+      (ev) => {
+        this.lastScrollAt = ev.timeStamp;
+      },
+      { capture: true, passive: true },
+    );
 
     const route = resolveRoute(window.location.hash, this.index);
     if (route.notFound) this.showToast("Port not found");
@@ -340,6 +357,26 @@ export class ScopicApp {
           linkType: asLinkType(a.dataset.linkType),
           focus: route.focus,
         });
+    }
+  }
+
+  private onWheel(ev: WheelEvent): void {
+    const up = this.gesture.feed({
+      deltaY: ev.deltaY,
+      deltaMode: ev.deltaMode,
+      ctrlKey: ev.ctrlKey,
+      time: ev.timeStamp,
+      // At the top, and settled there: momentum from scrolling up must not zoom out.
+      atTop:
+        (this.layer?.scrollTop ?? 0) <= 0 &&
+        ev.timeStamp - this.lastScrollAt > GESTURE.windowMs,
+    });
+    if (up) {
+      ev.preventDefault();
+      void this.dispatch({ type: "UP" });
+    } else if (ev.ctrlKey && ev.deltaY > 0) {
+      // A pinch-in in progress is ours, not the browser's page zoom.
+      ev.preventDefault();
     }
   }
 
