@@ -527,4 +527,86 @@ title: Solver
         assert_eq!(t307[0].port.as_deref(), Some("a"));
         assert_eq!(t307[0].span.as_ref().map(|s| s.file.as_str()), Some("b.md"));
     }
+
+    #[test]
+    fn footnotes_are_numbered_by_first_reference() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\nSee[^b] and[^a] and again[^b].\n\n[^a]: Alpha.\n[^b]: Beta.\n[^c]: Unused.\n",
+        )]);
+        let port = &out.ports["index"];
+        let BlockKindIR::Paragraph { inlines } = &port.blocks[0].kind else {
+            panic!("expected paragraph");
+        };
+        let refs: Vec<u32> = inlines
+            .iter()
+            .filter_map(|i| match i {
+                InlineIR::FootnoteRef { n } => Some(*n),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(refs, vec![1, 2, 1], "b is cited first, so b = 1");
+        let defs: Vec<(u32, String)> = port
+            .footnotes
+            .iter()
+            .map(|f| {
+                let BlockKindIR::Paragraph { inlines } = &f.blocks[0].kind else {
+                    panic!("footnote paragraph");
+                };
+                let InlineIR::Text { text } = &inlines[0] else {
+                    panic!("text");
+                };
+                (f.n, text.clone())
+            })
+            .collect();
+        assert_eq!(
+            defs,
+            vec![
+                (1, "Beta.".to_owned()),
+                (2, "Alpha.".to_owned()),
+                (3, "Unused.".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn html_block_is_sanitised_as_one_unit() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\n<div>\n<p>Hello <b>there</b></p>\n</div>\n",
+        )]);
+        let port = &out.ports["index"];
+        assert_eq!(port.blocks.len(), 1, "{:?}", port.blocks);
+        let BlockKindIR::Html { sanitized } = &port.blocks[0].kind else {
+            panic!("expected one html block");
+        };
+        assert!(sanitized.starts_with("<div>") && sanitized.trim_end().ends_with("</div>"));
+        assert!(sanitized.contains("<p>Hello <b>there</b></p>"));
+        assert_eq!(diag(&out, "SCOP-P106").len(), 0, "nothing was removed");
+    }
+
+    #[test]
+    fn inline_html_keeps_its_content_and_reports_only_real_removals() {
+        let out = compile_files(&[(
+            "index.md",
+            "---\nid: index\n---\n\nA <abbr title=\"Rust\">rs *x*</abbr> and <b onclick=\"evil()\">bold</b>.\n",
+        )]);
+        let port = &out.ports["index"];
+        let BlockKindIR::Paragraph { inlines } = &port.blocks[0].kind else {
+            panic!("expected paragraph");
+        };
+        let html: Vec<&str> = inlines
+            .iter()
+            .filter_map(|i| match i {
+                InlineIR::Html { sanitized } => Some(sanitized.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            html,
+            vec![r#"<abbr title="Rust">rs <em>x</em></abbr>"#, "<b>bold</b>"]
+        );
+        let p106 = diag(&out, "SCOP-P106");
+        assert_eq!(p106.len(), 1, "only the onclick removal is reported");
+    }
 }

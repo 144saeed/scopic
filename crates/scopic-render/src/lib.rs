@@ -12,7 +12,7 @@ use roles::{
     EqRoleRenderer, MathRoleRenderer, PortRoleRenderer, RefRoleRenderer, SubSupRoleRenderer,
     SymRoleRenderer,
 };
-pub use sanitize::{sanitize_html_fragment, sanitize_svg_bytes};
+pub use sanitize::sanitize_svg_bytes;
 use scopic_ir::{
     AdmonitionKindIR, AnchorTargetIR, BlockKindIR, EmphasisIR, InlineIR, LinkTypeIR, PortalIR,
     PortalKindIR,

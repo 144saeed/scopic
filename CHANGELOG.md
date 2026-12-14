@@ -67,3 +67,10 @@ All notable changes to ScOpic will be documented in this file.
 ### Known gap
 
 - The vendored KaTeX is 0.16.21; `CORE_ARCHITECTURE.md` §2.6 pins 0.19.1 (available on npm). Upgrading is a separate, deliberate step.
+
+### M1 step 5b — footnotes & raw HTML
+
+- Footnotes are numbered by first reference (§4.4); unreferenced definitions follow. `[^x]` refs resolve to the same number everywhere.
+- HTML blocks are kept whole and sanitised as one fragment; inline HTML runs (`<abbr>…</abbr>`) are sanitised with their content instead of tag-by-tag.
+- `SCOP-P106` is emitted only when sanitising actually removed an element or attribute (no more noise from re-serialisation).
+- Removed the unused duplicate `scopic_render::sanitize_html_fragment`.
