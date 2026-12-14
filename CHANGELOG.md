@@ -74,3 +74,10 @@ All notable changes to ScOpic will be documented in this file.
 - HTML blocks are kept whole and sanitised as one fragment; inline HTML runs (`<abbr>…</abbr>`) are sanitised with their content instead of tag-by-tag.
 - `SCOP-P106` is emitted only when sanitising actually removed an element or attribute (no more noise from re-serialisation).
 - Removed the unused duplicate `scopic_render::sanitize_html_fragment`.
+
+### M1 step 6 — topology (§5.3)
+
+- Cycle cut (T-3) now picks the smallest id **on the cycle**, not on the path leading into it; `SCOP-T303` shows the cycle path.
+- Auto cards and `children` are ordered by `(group, order, title, id)`; auto cards carry the child's `group` (orphans: `Unplaced`).
+- `TeleportCard` cross-links are emitted after portal grids are merged, so their `block` always exists in the shard.
+- `resolve_topology` split into step functions (no more `too_many_lines` allow).
