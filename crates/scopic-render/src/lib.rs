@@ -95,7 +95,7 @@ impl Renderer for PortalRenderer {
         let teaser = match &node.body {
             DirectiveBody::Empty => None,
             DirectiveBody::Raw(txt) => Some(vec![scopic_ir::BlockIR {
-                id: "b-teaser".to_owned(),
+                id: scopic_plugin_api::make_block_id("teaser", txt, 1),
                 kind: BlockKindIR::Paragraph {
                     inlines: vec![InlineIR::Text { text: txt.clone() }],
                 },

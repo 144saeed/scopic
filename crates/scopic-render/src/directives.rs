@@ -126,7 +126,7 @@ impl Renderer for AdmonitionRenderer {
         let children = match &node.body {
             DirectiveBody::Empty => Vec::new(),
             DirectiveBody::Raw(txt) => vec![scopic_ir::BlockIR {
-                id: "b-admonition-body".to_owned(),
+                id: scopic_plugin_api::make_block_id("admonition_body", txt, 1),
                 kind: BlockKindIR::Paragraph {
                     inlines: vec![InlineIR::Text { text: txt.clone() }],
                 },

@@ -1129,9 +1129,7 @@ dependencies = [
 name = "scopic-drift"
 version = "0.1.0"
 dependencies = [
- "scopic-config",
  "scopic-ir",
- "scopic-source",
  "thiserror",
 ]
 
@@ -1143,7 +1141,6 @@ dependencies = [
  "blake3",
  "rayon",
  "scopic-config",
- "scopic-drift",
  "scopic-ir",
  "scopic-myst",
  "scopic-plugin-api",

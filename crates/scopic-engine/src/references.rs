@@ -111,7 +111,7 @@ fn scan_blocks_for_refs(
     let mut seen_block_ids: BTreeMap<String, usize> = BTreeMap::new();
 
     for node in blocks {
-        let seed = format!("{:?}", node.value);
+        let seed = node.value.content_key();
         let base_id = make_block_id("blk", &seed, 1);
         let occ = seen_block_ids.entry(base_id).or_insert(0);
         *occ += 1;
@@ -364,20 +364,7 @@ fn inlines_have_math(inlines: &[Node<scopic_myst::Inline>]) -> bool {
     })
 }
 
-#[must_use]
-pub fn make_block_id(tag: &str, seed: &str, occurrence: usize) -> String {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(tag.as_bytes());
-    hasher.update(b":");
-    hasher.update(seed.as_bytes());
-    let hex = hasher.finalize().to_hex();
-    let short = &hex.as_str()[..8];
-    if occurrence <= 1 {
-        format!("b-{short}")
-    } else {
-        format!("b-{short}~{occurrence}")
-    }
-}
+pub use scopic_plugin_api::make_block_id;
 
 impl ReferenceIndex {
     #[must_use]

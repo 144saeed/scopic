@@ -118,3 +118,102 @@ pub enum Inline {
     HardBreak,
     Html(String),
 }
+
+impl Block {
+    /// Canonical, span-free content key used to derive stable `BlockId`s (§5.4).
+    ///
+    /// Two blocks with identical kind and content yield identical keys regardless of
+    /// where they appear in the file, so inserting or deleting lines elsewhere in a
+    /// Port never changes the id of an untouched block.
+    #[must_use]
+    pub fn content_key(&self) -> String {
+        format!("{:?}", strip_block(self))
+    }
+}
+
+fn strip_nodes<T>(nodes: &[Node<T>], f: fn(&T) -> T) -> Vec<Node<T>> {
+    nodes
+        .iter()
+        .map(|n| Node {
+            value: f(&n.value),
+            span: Span::default(),
+        })
+        .collect()
+}
+
+fn strip_block(b: &Block) -> Block {
+    match b {
+        Block::Heading {
+            level,
+            inlines,
+            target,
+        } => Block::Heading {
+            level: *level,
+            inlines: strip_nodes(inlines, strip_inline),
+            target: target.clone(),
+        },
+        Block::Paragraph(inl) => Block::Paragraph(strip_nodes(inl, strip_inline)),
+        Block::List {
+            ordered,
+            start,
+            items,
+        } => Block::List {
+            ordered: *ordered,
+            start: *start,
+            items: items
+                .iter()
+                .map(|it| strip_nodes(it, strip_block))
+                .collect(),
+        },
+        Block::Table { align, head, rows } => Block::Table {
+            align: align.clone(),
+            head: head.iter().map(|c| strip_nodes(c, strip_inline)).collect(),
+            rows: rows
+                .iter()
+                .map(|r| r.iter().map(|c| strip_nodes(c, strip_inline)).collect())
+                .collect(),
+        },
+        Block::BlockQuote(ch) => Block::BlockQuote(strip_nodes(ch, strip_block)),
+        Block::Directive(d) => Block::Directive(DirectiveNode {
+            name: d.name.clone(),
+            argument: d.argument.clone(),
+            options: d
+                .options
+                .iter()
+                .map(|(k, v, _)| (k.clone(), v.clone(), Span::default()))
+                .collect(),
+            body: match &d.body {
+                DirectiveBody::Parsed(blocks) => {
+                    DirectiveBody::Parsed(strip_nodes(blocks, strip_block))
+                }
+                other => other.clone(),
+            },
+            target: d.target.clone(),
+        }),
+        Block::FootnoteDef { label, blocks } => Block::FootnoteDef {
+            label: label.clone(),
+            blocks: strip_nodes(blocks, strip_block),
+        },
+        Block::ThematicBreak | Block::Code { .. } | Block::Math { .. } | Block::Html(_) => {
+            b.clone()
+        }
+    }
+}
+
+fn strip_inline(i: &Inline) -> Inline {
+    match i {
+        Inline::Emph(c) => Inline::Emph(strip_nodes(c, strip_inline)),
+        Inline::Strong(c) => Inline::Strong(strip_nodes(c, strip_inline)),
+        Inline::Strike(c) => Inline::Strike(strip_nodes(c, strip_inline)),
+        Inline::Link {
+            href,
+            title,
+            children,
+        } => Inline::Link {
+            href: href.clone(),
+            title: title.clone(),
+            children: strip_nodes(children, strip_inline),
+        },
+        other => other.clone(),
+    }
+}

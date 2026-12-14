@@ -892,6 +892,33 @@ impl EngineRenderCtx<'_> {
         )
     }
 
+    /// Record a `SCOP-P107` warning for a link whose scheme is not allowed (§14.4)
+    /// and return its index into this Port's diagnostics.
+    fn push_disallowed_link(&mut self, href: &str, span: Span) -> u32 {
+        let idx = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
+        self.diagnostics.push(DiagnosticIR {
+            code: "SCOP-P107".to_owned(),
+            severity: SeverityIR::Warning,
+            message: format!("link target `{href}` is not allowed; rendered as plain text"),
+            port: Some(self.port_id.clone()),
+            block: None,
+            span: Some(SourceSpanIR {
+                file: self.source_path.clone(),
+                origin: SpanOriginIR::Map,
+                line: span.line,
+                col: span.col,
+                end_line: span.end_line,
+                end_col: span.end_col,
+            }),
+            help: Some(
+                "only http(s)://, mailto: and #fragment links are allowed; use {port} for Port links"
+                    .to_owned(),
+            ),
+            related: Vec::new(),
+        });
+        idx
+    }
+
     fn push_anchor_error(&mut self, code: &str, message: String, span: Span) {
         self.diagnostics.push(DiagnosticIR {
             code: code.to_owned(),
@@ -911,6 +938,22 @@ impl EngineRenderCtx<'_> {
             related: Vec::new(),
         });
     }
+}
+
+/// Link allowlist (§14.4, S-3): only `http://`, `https://`, `mailto:` and in-page
+/// `#` fragments (including `#/<port>` routes). Everything else — `javascript:`,
+/// `data:`, `vbscript:`, relative file paths — is rejected.
+#[must_use]
+pub fn is_allowed_link_href(href: &str) -> bool {
+    let h = href.trim();
+    if h.is_empty() || h.chars().any(char::is_control) {
+        return false;
+    }
+    let lower = h.to_ascii_lowercase();
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("mailto:")
+        || h.starts_with('#')
 }
 
 fn fresh_anchor(key: String, name: &str, target: AnchorTargetIR, slice: CodeSliceIR) -> AnchorIR {
@@ -1094,7 +1137,7 @@ impl RenderCtx for EngineRenderCtx<'_> {
         let mut seen_slugs: BTreeMap<String, usize> = BTreeMap::new();
 
         for node in blocks {
-            let seed = format!("{:?}", node.value);
+            let seed = node.value.content_key();
             let base_id = make_block_id("blk", &seed, 1);
             let occ = seen_ids.entry(base_id).or_insert(0);
             *occ += 1;
@@ -1223,11 +1266,21 @@ impl RenderCtx for EngineRenderCtx<'_> {
                     href,
                     title,
                     children,
-                } => InlineIR::Link {
-                    href: href.clone(),
-                    title: title.clone(),
-                    children: self.compile_inlines(children),
-                },
+                } => {
+                    if is_allowed_link_href(href) {
+                        InlineIR::Link {
+                            href: href.trim().to_owned(),
+                            title: title.clone(),
+                            children: self.compile_inlines(children),
+                        }
+                    } else {
+                        let diagnostic = self.push_disallowed_link(href, n.span);
+                        InlineIR::Unresolved {
+                            text: flatten_ast_inlines(children),
+                            diagnostic,
+                        }
+                    }
+                }
                 Inline::Image { src, alt } => {
                     if let Ok(resolved) = self.resolve_path(src)
                         && let Ok(bytes) = self.read_file(&resolved)

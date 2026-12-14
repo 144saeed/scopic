@@ -25,3 +25,13 @@ All notable changes to ScOpic will be documented in this file.
   - Workspace now passes `cargo fmt --check` and `clippy -D warnings`; removed invalid `[workspace.lints.cargo]` key. Temporary `#[allow(clippy::too_many_lines)]` on functions scheduled for refactor (marked `TODO`).
   - Follow-up for Rust 1.100 clippy (`map_unwrap_or`); removed unused dependencies flagged by cargo 1.100 (`scopic-drift`→`scopic-plugin-api`, `scopic-plugin-api`→`scopic-source`, `scopic-scaffold`→`scopic-config`).
   - Web dev toolchain: `vitest` 3 → 5.1, `esbuild` 0.25 → 0.28 (§2.6 pins); clears `npm audit` advisories in `tinypool`/`@vitest/mocker` (dev-only, not shipped in Bundles).
+
+### Security
+
+- **Link scheme allowlist (M1 step 2, §14.4 / S-3):** Markdown links are restricted to `http(s)://`, `mailto:` and `#` fragments. Anything else (`javascript:`, `data:`, relative file paths) compiles to `InlineIR::Unresolved` with a `SCOP-P107` warning; the shell re-checks the scheme before creating an `<a>` (defence in depth).
+
+### Changed
+
+- **Content-derived `BlockId` (M1 step 2, §5.4):** ids are now hashed from a span-free canonical form of the block (`Block::content_key`), so inserting lines elsewhere in a Port no longer changes untouched block ids (prerequisite for G-4 in-place updates). `make_block_id` moved to `scopic-plugin-api`; the fixed ids `b-teaser` / `b-admonition-body` are now content-derived.
+- Dependencies: `scopic-testkit` deps are dev-only and the crate is `publish = false`; removed unused `scopic-engine`→`scopic-drift`, `scopic-drift`→`scopic-config`/`scopic-source` (re-added in M3). CI actions bumped to `checkout@v5` / `setup-node@v5` (Node 20 deprecation).
+

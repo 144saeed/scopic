@@ -7,6 +7,13 @@ export interface InlineRenderContext {
   macros?: Record<string, string>;
 }
 
+/** Link allowlist mirrored from the engine (§14.4): http(s), mailto, `#` fragments. */
+export function isSafeHref(href: string): boolean {
+  const h = href.trim();
+  if (h === "" || /[\u0000-\u001f\u007f]/.test(h)) return false;
+  return /^(https?:\/\/|mailto:|#)/i.test(h);
+}
+
 export function renderTexInto(
   tex: string,
   el: HTMLElement,
@@ -79,6 +86,14 @@ export function renderInlines(
         break;
       }
       case "link": {
+        if (!isSafeHref(item.href)) {
+          // Defence in depth (§14.4): the engine already rejects these.
+          const span = document.createElement("span");
+          span.className = "sc-unresolved";
+          renderInlines(item.children, span, ctx);
+          parent.appendChild(span);
+          break;
+        }
         const a = document.createElement("a");
         a.className = "sc-ext-link";
         a.href = item.href;
