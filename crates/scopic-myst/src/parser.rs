@@ -376,6 +376,23 @@ where
                 };
                 blocks.push(Node { value: block, span });
             }
+            // An HTML block arrives as one `Html` event per line; keep it whole so it is
+            // sanitised as a unit (§6.7) instead of line by line.
+            Event::Start(Tag::HtmlBlock) => {
+                let span = lines.span(range);
+                let mut buf = String::new();
+                for (ev, _) in events.by_ref() {
+                    match ev {
+                        Event::End(TagEnd::HtmlBlock) => break,
+                        Event::Html(t) | Event::Text(t) => buf.push_str(&t),
+                        _ => {}
+                    }
+                }
+                blocks.push(Node {
+                    value: Block::Html(buf),
+                    span,
+                });
+            }
             Event::Html(raw) | Event::InlineHtml(raw) => {
                 blocks.push(Node {
                     value: Block::Html(raw.into_string()),

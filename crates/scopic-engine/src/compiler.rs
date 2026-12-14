@@ -335,6 +335,7 @@ fn compile_all_ports(
 
     for p in parsed_list {
         let children_of_p = topo.children.get(&p.id).cloned().unwrap_or_default();
+        let (footnote_numbers, footnote_defs) = number_footnotes(&p.ast.blocks);
         let mut ctx = EngineRenderCtx {
             port_id: &p.id,
             source_path: &p.source_path,
@@ -352,6 +353,8 @@ fn compile_all_ports(
             used_runtimes: BTreeSet::new(),
             pending_edges: Vec::new(),
             footnotes: Vec::new(),
+            footnote_numbers,
+            footnote_defs,
             diagnostics: p.ast.diagnostics.clone(),
         };
 
@@ -538,7 +541,11 @@ fn compile_all_ports(
             title: p.title_inlines.clone(),
             blocks,
             bibliography: Vec::new(),
-            footnotes: ctx.footnotes,
+            footnotes: {
+                let mut f = ctx.footnotes;
+                f.sort_by_key(|f| f.n);
+                f
+            },
             diagnostics: ctx.diagnostics,
             source_path: p.source_path.clone(),
         };
@@ -904,6 +911,9 @@ struct EngineRenderCtx<'a> {
     used_runtimes: BTreeSet<RuntimeKindIR>,
     pending_edges: Vec<(String, PendingEdge)>,
     footnotes: Vec<FootnoteIR>,
+    /// Footnote label → display number, in order of first reference (§4.4 `FootnoteIR`).
+    footnote_numbers: BTreeMap<String, u32>,
+    footnote_defs: BTreeSet<String>,
     diagnostics: Vec<DiagnosticIR>,
 }
 
@@ -1101,6 +1111,173 @@ impl EngineRenderCtx<'_> {
             related: Vec::new(),
         });
     }
+}
+
+/// Assign footnote numbers: referenced labels in order of first reference, then
+/// unreferenced definitions in document order. Returns `(label → n, defined labels)`.
+fn number_footnotes(blocks: &[Node<Block>]) -> (BTreeMap<String, u32>, BTreeSet<String>) {
+    fn walk_inlines(inl: &[Node<Inline>], refs: &mut Vec<String>) {
+        for n in inl {
+            match &n.value {
+                Inline::FootnoteRef(l) => refs.push(l.clone()),
+                Inline::Emph(c) | Inline::Strong(c) | Inline::Strike(c) => walk_inlines(c, refs),
+                Inline::Link { children, .. } => walk_inlines(children, refs),
+                _ => {}
+            }
+        }
+    }
+    fn walk(blocks: &[Node<Block>], refs: &mut Vec<String>, defs: &mut Vec<String>) {
+        for b in blocks {
+            match &b.value {
+                Block::Heading { inlines, .. } | Block::Paragraph(inlines) => {
+                    walk_inlines(inlines, refs);
+                }
+                Block::List { items, .. } => {
+                    for it in items {
+                        walk(it, refs, defs);
+                    }
+                }
+                Block::Table { head, rows, .. } => {
+                    for c in head.iter().chain(rows.iter().flatten()) {
+                        walk_inlines(c, refs);
+                    }
+                }
+                Block::BlockQuote(ch) => walk(ch, refs, defs),
+                Block::Directive(d) => {
+                    if let scopic_myst::DirectiveBody::Parsed(ch) = &d.body {
+                        walk(ch, refs, defs);
+                    }
+                }
+                Block::FootnoteDef { label, blocks } => {
+                    defs.push(label.clone());
+                    walk(blocks, refs, defs);
+                }
+                _ => {}
+            }
+        }
+    }
+    let (mut refs, mut defs) = (Vec::new(), Vec::new());
+    walk(blocks, &mut refs, &mut defs);
+    let mut numbers = BTreeMap::new();
+    for label in refs.into_iter().chain(defs.iter().cloned()) {
+        let next = u32::try_from(numbers.len() + 1).unwrap_or(u32::MAX);
+        numbers.entry(label).or_insert(next);
+    }
+    (numbers, defs.into_iter().collect())
+}
+
+/// End (exclusive) of the inline HTML run starting at `start`: an opening tag plus
+/// everything up to its matching close. Stray, void or self-closing tags stand alone.
+fn html_run_end(inlines: &[Node<Inline>], start: usize) -> usize {
+    let mut depth: i32 = 0;
+    for (i, n) in inlines.iter().enumerate().skip(start) {
+        if let Inline::Html(raw) = &n.value {
+            depth += html_tag_depth_delta(raw);
+        }
+        if depth <= 0 {
+            return i + 1;
+        }
+    }
+    inlines.len()
+}
+
+fn html_tag_depth_delta(raw: &str) -> i32 {
+    const VOID: &[&str] = &[
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+        "track", "wbr",
+    ];
+    let t = raw.trim();
+    if t.starts_with("<!--") || t.ends_with("/>") {
+        return 0;
+    }
+    if t.starts_with("</") {
+        return -1;
+    }
+    let name = t
+        .trim_start_matches('<')
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    i32::from(!name.is_empty() && !VOID.contains(&name.as_str()))
+}
+
+/// Re-serialise an inline run to HTML so it can be sanitised as one fragment.
+/// Markdown inside the run keeps its basic formatting; other constructs become text.
+fn serialize_inline_run(nodes: &[Node<Inline>]) -> String {
+    fn esc(t: &str) -> String {
+        t.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    }
+    let mut out = String::new();
+    for n in nodes {
+        match &n.value {
+            Inline::Html(raw) => out.push_str(raw),
+            Inline::Text(t) => out.push_str(&esc(t)),
+            Inline::Code(c) => {
+                out.push_str("<code>");
+                out.push_str(&esc(c));
+                out.push_str("</code>");
+            }
+            Inline::Emph(c) => {
+                out.push_str("<em>");
+                out.push_str(&serialize_inline_run(c));
+                out.push_str("</em>");
+            }
+            Inline::Strong(c) => {
+                out.push_str("<strong>");
+                out.push_str(&serialize_inline_run(c));
+                out.push_str("</strong>");
+            }
+            Inline::Strike(c) => {
+                out.push_str("<del>");
+                out.push_str(&serialize_inline_run(c));
+                out.push_str("</del>");
+            }
+            Inline::SoftBreak => out.push('\n'),
+            Inline::HardBreak => out.push_str("<br>"),
+            _ => out.push_str(&esc(&flatten_ast_inlines(std::slice::from_ref(n)))),
+        }
+    }
+    out
+}
+
+/// True if sanitising dropped an element or attribute (`SCOP-P106`), as opposed to
+/// merely re-serialising the same markup (quoting, explicit closing tags).
+fn removed_markup(raw: &str, sanitized: &str) -> bool {
+    let after = markup_names(sanitized);
+    markup_names(raw).iter().any(|name| !after.contains(name))
+}
+
+/// Element (`<name`) and attribute (`@name`) names that occur in an HTML fragment.
+fn markup_names(html: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let mut rest = html;
+    while let Some(lt) = rest.find('<') {
+        rest = &rest[lt + 1..];
+        let Some(gt) = rest.find('>') else { break };
+        let tag = rest[..gt].trim_start_matches('/');
+        rest = &rest[gt + 1..];
+        if tag.starts_with('!') {
+            continue;
+        }
+        let mut parts = tag.split(|c: char| c.is_whitespace() || c == '/');
+        if let Some(el) = parts.next().filter(|n| !n.is_empty()) {
+            names.insert(format!("<{}", el.to_ascii_lowercase()));
+        }
+        for attr in parts {
+            let key = attr.split('=').next().unwrap_or("").trim();
+            if !key.is_empty()
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ':')
+            {
+                names.insert(format!("@{}", key.to_ascii_lowercase()));
+            }
+        }
+    }
+    names
 }
 
 /// MyST directives outside the declared subset (§6.3): warn + raw fallback, not an error.
@@ -1448,9 +1625,10 @@ impl RenderCtx for EngineRenderCtx<'_> {
                     sanitized: self.sanitize_html(raw, node.span),
                 },
                 Block::FootnoteDef {
-                    blocks: fn_blks, ..
+                    label,
+                    blocks: fn_blks,
                 } => {
-                    let n = u32::try_from(self.footnotes.len() + 1).unwrap_or(1);
+                    let n = self.footnote_numbers.get(label).copied().unwrap_or(0);
                     let compiled = self.compile_blocks(fn_blks);
                     self.footnotes.push(FootnoteIR {
                         n,
@@ -1470,81 +1648,23 @@ impl RenderCtx for EngineRenderCtx<'_> {
     }
 
     fn compile_inlines(&mut self, inlines: &[Node<Inline>]) -> Vec<InlineIR> {
-        inlines
-            .iter()
-            .map(|n| match &n.value {
-                Inline::Text(t) => InlineIR::Text { text: t.clone() },
-                Inline::Emph(inner) => InlineIR::Emph {
-                    children: self.compile_inlines(inner),
-                },
-                Inline::Strong(inner) => InlineIR::Strong {
-                    children: self.compile_inlines(inner),
-                },
-                Inline::Strike(inner) => InlineIR::Strike {
-                    children: self.compile_inlines(inner),
-                },
-                Inline::Code(c) => InlineIR::Code { text: c.clone() },
-                Inline::Math(tex) => {
-                    self.used_runtimes.insert(RuntimeKindIR::Katex);
-                    InlineIR::Math { tex: tex.clone() }
-                }
-                Inline::Link {
-                    href,
-                    title,
-                    children,
-                } => {
-                    if is_allowed_link_href(href) {
-                        InlineIR::Link {
-                            href: href.trim().to_owned(),
-                            title: title.clone(),
-                            children: self.compile_inlines(children),
-                        }
-                    } else {
-                        let diagnostic = self.push_disallowed_link(href, n.span);
-                        InlineIR::Unresolved {
-                            text: flatten_ast_inlines(children),
-                            diagnostic,
-                        }
-                    }
-                }
-                Inline::Image { src, alt } => {
-                    if let Ok(resolved) = self.resolve_path(src)
-                        && let Ok(bytes) = self.read_file(&resolved)
-                    {
-                        let ext = Path::new(&resolved.path)
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .map_or_else(|| "bin".to_owned(), str::to_ascii_lowercase);
-                        let asset = self.add_asset(bytes, "application/octet-stream", &ext);
-                        InlineIR::Image {
-                            asset,
-                            alt: alt.clone(),
-                        }
-                    } else {
-                        InlineIR::Text { text: alt.clone() }
-                    }
-                }
-                Inline::Role { name, content } => self.compile_role(name, content, n.span),
-                Inline::Cite { keys, bracketed } => InlineIR::Cite {
-                    rendered: format!("[{}]", keys.join(", ")),
-                    keys: keys.clone(),
-                    mode: if *bracketed {
-                        scopic_ir::CiteModeIR::Parenthetical
-                    } else {
-                        scopic_ir::CiteModeIR::Narrative
-                    },
-                },
-                Inline::FootnoteRef(label) => {
-                    let n = label.parse::<u32>().unwrap_or(1);
-                    InlineIR::FootnoteRef { n }
-                }
-                Inline::SoftBreak => InlineIR::SoftBreak,
-                Inline::HardBreak => InlineIR::HardBreak,
-                Inline::Html(raw) => InlineIR::Html {
-                    sanitized: self.sanitize_html(raw, n.span),
-                },
-            })
-            .collect()
+        let mut out = Vec::with_capacity(inlines.len());
+        let mut i = 0;
+        while i < inlines.len() {
+            if matches!(inlines[i].value, Inline::Html(_)) {
+                // Sanitise an inline element together with its content and closing tag;
+                // tag-by-tag sanitising would drop or auto-close them (§6.7).
+                let end = html_run_end(inlines, i);
+                let html = serialize_inline_run(&inlines[i..end]);
+                let sanitized = self.sanitize_html(&html, inlines[i].span);
+                out.push(InlineIR::Html { sanitized });
+                i = end;
+                continue;
+            }
+            out.push(self.compile_inline(&inlines[i]));
+            i += 1;
+        }
+        out
     }
 
     fn sanitize_html(&mut self, raw: &str, span: Span) -> String {
@@ -1574,7 +1694,7 @@ impl RenderCtx for EngineRenderCtx<'_> {
         } else {
             ammonia::clean(raw)
         };
-        if sanitized != raw {
+        if removed_markup(raw, &sanitized) {
             self.diagnostics.push(DiagnosticIR {
                 code: "SCOP-P106".to_owned(),
                 severity: SeverityIR::Info,
@@ -1617,6 +1737,98 @@ const fn map_align_ir(a: Align) -> AlignIR {
 }
 
 impl EngineRenderCtx<'_> {
+    fn compile_inline(&mut self, n: &Node<Inline>) -> InlineIR {
+        match &n.value {
+            Inline::Text(t) => InlineIR::Text { text: t.clone() },
+            Inline::Emph(inner) => InlineIR::Emph {
+                children: self.compile_inlines(inner),
+            },
+            Inline::Strong(inner) => InlineIR::Strong {
+                children: self.compile_inlines(inner),
+            },
+            Inline::Strike(inner) => InlineIR::Strike {
+                children: self.compile_inlines(inner),
+            },
+            Inline::Code(c) => InlineIR::Code { text: c.clone() },
+            Inline::Math(tex) => {
+                self.used_runtimes.insert(RuntimeKindIR::Katex);
+                InlineIR::Math { tex: tex.clone() }
+            }
+            Inline::Link {
+                href,
+                title,
+                children,
+            } => {
+                if is_allowed_link_href(href) {
+                    InlineIR::Link {
+                        href: href.trim().to_owned(),
+                        title: title.clone(),
+                        children: self.compile_inlines(children),
+                    }
+                } else {
+                    let diagnostic = self.push_disallowed_link(href, n.span);
+                    InlineIR::Unresolved {
+                        text: flatten_ast_inlines(children),
+                        diagnostic,
+                    }
+                }
+            }
+            Inline::Image { src, alt } => {
+                if let Ok(resolved) = self.resolve_path(src)
+                    && let Ok(bytes) = self.read_file(&resolved)
+                {
+                    let ext = Path::new(&resolved.path)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map_or_else(|| "bin".to_owned(), str::to_ascii_lowercase);
+                    let asset = self.add_asset(bytes, "application/octet-stream", &ext);
+                    InlineIR::Image {
+                        asset,
+                        alt: alt.clone(),
+                    }
+                } else {
+                    InlineIR::Text { text: alt.clone() }
+                }
+            }
+            Inline::Role { name, content } => self.compile_role(name, content, n.span),
+            Inline::Cite { keys, bracketed } => InlineIR::Cite {
+                rendered: format!("[{}]", keys.join(", ")),
+                keys: keys.clone(),
+                mode: if *bracketed {
+                    scopic_ir::CiteModeIR::Parenthetical
+                } else {
+                    scopic_ir::CiteModeIR::Narrative
+                },
+            },
+            Inline::FootnoteRef(label) => self.compile_footnote_ref(label, n.span),
+            Inline::SoftBreak => InlineIR::SoftBreak,
+            Inline::HardBreak => InlineIR::HardBreak,
+            Inline::Html(raw) => InlineIR::Html {
+                sanitized: self.sanitize_html(raw, n.span),
+            },
+        }
+    }
+
+    /// `[^label]` → the number assigned by first reference (see `number_footnotes`).
+    fn compile_footnote_ref(&mut self, label: &str, span: Span) -> InlineIR {
+        if self.footnote_defs.contains(label)
+            && let Some(&n) = self.footnote_numbers.get(label)
+        {
+            return InlineIR::FootnoteRef { n };
+        }
+        let diagnostic = self.report(
+            "SCOP-R402",
+            SeverityIR::Error,
+            format!("footnote `[^{label}]` has no definition"),
+            span,
+            Some("add a matching `[^label]: text` definition in this Port"),
+        );
+        InlineIR::Unresolved {
+            text: format!("[^{label}]"),
+            diagnostic,
+        }
+    }
+
     /// Compile an inline role; unknown roles are `SCOP-P105` (§6.3) and fall back to code.
     fn compile_role(&mut self, name: &str, content: &str, span: Span) -> InlineIR {
         if let Some(role_ren) = self.registry.role(name) {
