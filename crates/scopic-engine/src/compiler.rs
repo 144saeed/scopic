@@ -1,34 +1,38 @@
 use crate::error::CompileError;
+use crate::references::{
+    AssetTable, PortAstRef, ReferenceIndex, build_reference_index, make_block_id,
+};
+use crate::topology::{PortTopologyInput, Topology, resolve_target_id, resolve_topology};
 use crate::{CompileInputs, CompileOutput};
 use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id, is_valid_port_id};
 use scopic_ir::{
-    AnchorIR, AnchorTargetIR, BlockIR, BlockKindIR, CodeSliceIR, CollapseIR, DiagnosticCountsIR,
-    DiagnosticIR, DriftIR, DriftStateIR, DriftSummaryIR, EmphasisIR, GeneratorIR, Hash128,
-    HlLineIR, IR_VERSION, InlineIR, MapIR, MapMetaIR, PortIR, PortId, PortSummaryIR, PortalIR,
-    PortalKindIR, RelPath, SeverityIR, SourceSpanIR, SpanOriginIR, TargetIR, TargetModeIR,
+    AlignIR, AnchorIR, AnchorRefIR, AnchorTargetIR, AssetRefIR, BlockIR, BlockKindIR, CodeSliceIR,
+    CollapseIR, CrossLinkIR, DiagnosticCountsIR, DiagnosticIR, DriftIR, DriftStateIR,
+    DriftSummaryIR, EmphasisIR, FootnoteIR, GeneratorIR, Hash128, HlLineIR, IR_VERSION, InlineIR,
+    LabelRefIR, LinkOriginIR, LinkTypeIR, MapIR, MapMetaIR, PortIR, PortId, PortSummaryIR,
+    PortalIR, PortalKindIR, RelPath, RuntimeKindIR, RuntimeRefIR, SeverityIR, SourceSpanIR,
+    SpanOriginIR, SymbolLocIR, TargetIR, TargetModeIR,
 };
-use scopic_myst::{Block, Inline, Node, PortAst, Span, parse_port};
-use scopic_plugin_api::{NormalizeOpts, RenderCtx, SourceFile};
-use scopic_source::{SourceProvider, hash128};
+use scopic_myst::{Align, Block, Inline, Node, PortAst, Span, parse_port};
+use scopic_plugin_api::{
+    NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile,
+};
+use scopic_source::{SourceProvider, hash128, normalize_rel_path};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::Arc;
 
 struct ParsedPort {
     id: PortId,
     source_path: RelPath,
     frontmatter: PortFrontmatter,
+    frontmatter_span: Span,
     ast: PortAst,
     title_text: String,
     title_inlines: Vec<InlineIR>,
     summary_inlines: Option<Vec<InlineIR>>,
-    portal_targets: Vec<String>,
-}
-
-struct Topology {
-    parent: BTreeMap<PortId, Option<PortId>>,
-    children: BTreeMap<PortId, Vec<PortId>>,
-    preorder: Vec<PortId>,
-    depth: BTreeMap<PortId, u32>,
+    portal_targets: Vec<(String, Span)>,
 }
 
 pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError> {
@@ -37,21 +41,81 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         id_to_idx,
         alias_to_id,
     } = parse_all_ports(inputs)?;
-    let topo = resolve_topology(inputs.config, &parsed_list, &id_to_idx, &alias_to_id)?;
-    let (compiled_ports, diagnostics) =
-        compile_all_ports(inputs, &parsed_list, &id_to_idx, &alias_to_id, &topo)?;
+
+    let mut map_diagnostics = Vec::new();
+    let topo_inputs: Vec<PortTopologyInput> = parsed_list
+        .iter()
+        .map(|p| PortTopologyInput {
+            id: p.id.clone(),
+            source_path: p.source_path.clone(),
+            explicit_parent: p.frontmatter.parent.clone(),
+            explicit_parent_span: p.frontmatter_span,
+            portal_targets: p.portal_targets.clone(),
+        })
+        .collect();
+    let topo = resolve_topology(
+        inputs.config,
+        &topo_inputs,
+        &id_to_idx,
+        &alias_to_id,
+        &mut map_diagnostics,
+    )?;
+
+    let ports_by_id: BTreeMap<PortId, PortAstRef<'_>> = parsed_list
+        .iter()
+        .map(|p| {
+            (
+                p.id.clone(),
+                PortAstRef {
+                    id: &p.id,
+                    source_path: &p.source_path,
+                    ast: &p.ast,
+                },
+            )
+        })
+        .collect();
+
+    let ref_index = build_reference_index(
+        &topo,
+        &ports_by_id,
+        inputs.config.math.numbering,
+        &mut map_diagnostics,
+    );
+
+    let mut assets = AssetTable::default();
+    let mut cross_links = Vec::new();
+    let mut port_runtimes: BTreeMap<PortId, Vec<RuntimeKindIR>> = BTreeMap::new();
+
+    let (compiled_ports, mut diagnostics) = compile_all_ports(
+        inputs,
+        &parsed_list,
+        &id_to_idx,
+        &alias_to_id,
+        &topo,
+        &ref_index,
+        &mut assets,
+        &mut cross_links,
+        &mut port_runtimes,
+    )?;
+    diagnostics.extend(map_diagnostics.iter().cloned());
+
     let manifest = assemble_manifest(
         inputs,
         &parsed_list,
         &id_to_idx,
         alias_to_id,
         &topo,
+        &ref_index,
         &compiled_ports,
+        cross_links,
+        &port_runtimes,
+        map_diagnostics,
     )?;
 
     Ok(CompileOutput {
         manifest,
         ports: compiled_ports,
+        assets,
         diagnostics,
     })
 }
@@ -78,7 +142,10 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
 
     for item in raw_asts {
         let (source_path, ast) = item?;
-        let fm = ast.frontmatter.as_ref().map_or_default(|(f, _)| f.clone());
+        let (fm, fm_span) = ast.frontmatter.as_ref().map_or_else(
+            || (PortFrontmatter::default(), Span::default()),
+            |(f, s)| (f.clone(), *s),
+        );
 
         let implicit = derive_implicit_id(&source_path);
         let id = match &fm.id {
@@ -109,6 +176,7 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
             id,
             source_path,
             frontmatter: fm,
+            frontmatter_span: fm_span,
             ast,
             title_text,
             title_inlines,
@@ -124,12 +192,17 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compile_all_ports(
     inputs: &CompileInputs<'_>,
     parsed_list: &[ParsedPort],
     id_to_idx: &BTreeMap<PortId, usize>,
     alias_to_id: &BTreeMap<String, PortId>,
     topo: &Topology,
+    ref_index: &ReferenceIndex,
+    assets: &mut AssetTable,
+    cross_links: &mut Vec<CrossLinkIR>,
+    port_runtimes: &mut BTreeMap<PortId, Vec<RuntimeKindIR>>,
 ) -> Result<(BTreeMap<PortId, PortIR>, Vec<DiagnosticIR>), CompileError> {
     let title_map: BTreeMap<PortId, String> = parsed_list
         .iter()
@@ -149,6 +222,7 @@ fn compile_all_ports(
             port_id: &p.id,
             source_path: &p.source_path,
             config: inputs.config,
+            map_files: inputs.map_files,
             source: inputs.source,
             registry: inputs.registry,
             id_to_idx,
@@ -156,11 +230,136 @@ fn compile_all_ports(
             title_map: &title_map,
             summary_map: &summary_map,
             canonical_children: &children_of_p,
+            ref_index,
+            assets,
+            used_runtimes: BTreeSet::new(),
+            pending_edges: Vec::new(),
+            footnotes: Vec::new(),
             diagnostics: p.ast.diagnostics.clone(),
         };
 
+        // Frontmatter cross-links (T-5)
+        for link in &p.frontmatter.links {
+            if let Some(target_id) = resolve_target_id(&link.to, id_to_idx, alias_to_id) {
+                if target_id == p.id {
+                    ctx.diagnostics.push(DiagnosticIR {
+                        code: "SCOP-R410".to_owned(),
+                        severity: SeverityIR::Hint,
+                        message: format!("self-link on Port `{}` dropped", p.id),
+                        port: Some(p.id.clone()),
+                        block: None,
+                        span: None,
+                        help: None,
+                        related: Vec::new(),
+                    });
+                } else {
+                    cross_links.push(CrossLinkIR {
+                        from: p.id.clone(),
+                        to: target_id,
+                        link_type: link.link_type.into(),
+                        label: link.label.clone(),
+                        origin: LinkOriginIR::Frontmatter,
+                    });
+                }
+            } else {
+                ctx.diagnostics.push(DiagnosticIR {
+                    code: "SCOP-R401".to_owned(),
+                    severity: SeverityIR::Error,
+                    message: format!("frontmatter link references unknown Port `{}`", link.to),
+                    port: Some(p.id.clone()),
+                    block: None,
+                    span: None,
+                    help: None,
+                    related: Vec::new(),
+                });
+            }
+        }
+
         let mut blocks = ctx.compile_blocks(&p.ast.blocks);
-        append_auto_child_portals(p, &children_of_p, &title_map, &summary_map, &mut blocks);
+
+        // Emit TeleportCard cross-links (T-6)
+        for blk in &blocks {
+            if let BlockKindIR::PortalGrid { cards } = &blk.kind {
+                for card in cards {
+                    if let PortalKindIR::Teleport { link_type } = card.kind {
+                        cross_links.push(CrossLinkIR {
+                            from: p.id.clone(),
+                            to: card.target.clone(),
+                            link_type,
+                            label: None,
+                            origin: LinkOriginIR::TeleportCard {
+                                block: blk.id.clone(),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        // Emit edges collected from inline roles & anchor `:implements:`
+        for (block_id, edge) in &ctx.pending_edges {
+            match edge {
+                PendingEdge::CrossLink {
+                    to,
+                    link_type,
+                    label,
+                    is_inline_role,
+                } => {
+                    let origin = if *is_inline_role {
+                        LinkOriginIR::InlineRole {
+                            block: block_id.clone(),
+                        }
+                    } else {
+                        LinkOriginIR::Frontmatter
+                    };
+                    cross_links.push(CrossLinkIR {
+                        from: p.id.clone(),
+                        to: to.clone(),
+                        link_type: *link_type,
+                        label: label.clone(),
+                        origin,
+                    });
+                }
+                PendingEdge::Implements { anchor_key, label } => {
+                    if let Some(lbl_ir) = ref_index.labels.get(label) {
+                        if lbl_ir.port != p.id {
+                            cross_links.push(CrossLinkIR {
+                                from: p.id.clone(),
+                                to: lbl_ir.port.clone(),
+                                link_type: LinkTypeIR::Implements,
+                                label: Some(label.clone()),
+                                origin: LinkOriginIR::Implements {
+                                    anchor: anchor_key.clone(),
+                                    label: label.clone(),
+                                },
+                            });
+                        }
+                    } else {
+                        ctx.diagnostics.push(DiagnosticIR {
+                            code: "SCOP-R402".to_owned(),
+                            severity: SeverityIR::Error,
+                            message: format!(
+                                "anchor `{anchor_key}` `:implements:` unknown label `{label}`"
+                            ),
+                            port: Some(p.id.clone()),
+                            block: Some(block_id.clone()),
+                            span: None,
+                            help: None,
+                            related: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
+
+        append_auto_child_portals(
+            p,
+            &children_of_p,
+            &topo.orphans,
+            &title_map,
+            &summary_map,
+            &mut blocks,
+        );
         blocks = merge_adjacent_portal_grids(blocks);
 
         for d in &mut ctx.diagnostics {
@@ -170,6 +369,9 @@ fn compile_all_ports(
         }
         all_diagnostics.extend(ctx.diagnostics.iter().cloned());
 
+        let rts: Vec<RuntimeKindIR> = ctx.used_runtimes.into_iter().collect();
+        port_runtimes.insert(p.id.clone(), rts);
+
         let mut shard = PortIR {
             ir_version: IR_VERSION.to_owned(),
             id: p.id.clone(),
@@ -177,7 +379,7 @@ fn compile_all_ports(
             title: p.title_inlines.clone(),
             blocks,
             bibliography: Vec::new(),
-            footnotes: Vec::new(),
+            footnotes: ctx.footnotes,
             diagnostics: ctx.diagnostics,
             source_path: p.source_path.clone(),
         };
@@ -191,6 +393,7 @@ fn compile_all_ports(
 fn append_auto_child_portals(
     p: &ParsedPort,
     children_of_p: &[PortId],
+    orphans: &BTreeSet<PortId>,
     title_map: &BTreeMap<PortId, String>,
     summary_map: &BTreeMap<PortId, Option<Vec<InlineIR>>>,
     blocks: &mut Vec<BlockIR>,
@@ -213,6 +416,11 @@ fn append_auto_child_portals(
                 .cloned()
                 .unwrap_or_else(|| child_id.clone());
             let c_summary = summary_map.get(child_id).cloned().flatten();
+            let group = if orphans.contains(child_id) {
+                Some("Unplaced".to_owned())
+            } else {
+                None
+            };
             auto_cards.push(PortalIR {
                 target: child_id.clone(),
                 kind: PortalKindIR::Child,
@@ -220,7 +428,7 @@ fn append_auto_child_portals(
                 summary: c_summary,
                 teaser: None,
                 emphasis: EmphasisIR::Normal,
-                group: None,
+                group,
                 auto: true,
             });
         }
@@ -234,16 +442,31 @@ fn append_auto_child_portals(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn assemble_manifest(
     inputs: &CompileInputs<'_>,
     parsed_list: &[ParsedPort],
     id_to_idx: &BTreeMap<PortId, usize>,
     alias_to_id: BTreeMap<String, PortId>,
     topo: &Topology,
+    ref_index: &ReferenceIndex,
     compiled_ports: &BTreeMap<PortId, PortIR>,
+    mut cross_links: Vec<CrossLinkIR>,
+    port_runtimes: &BTreeMap<PortId, Vec<RuntimeKindIR>>,
+    map_diagnostics: Vec<DiagnosticIR>,
 ) -> Result<MapIR, CompileError> {
     let mut port_summaries = Vec::with_capacity(topo.preorder.len());
     let mut total_diag_counts = DiagnosticCountsIR::default();
+    let mut all_used_runtimes = BTreeSet::new();
+
+    for d in &map_diagnostics {
+        match d.severity {
+            SeverityIR::Error => total_diag_counts.error += 1,
+            SeverityIR::Warning => total_diag_counts.warning += 1,
+            SeverityIR::Info => total_diag_counts.info += 1,
+            SeverityIR::Hint => total_diag_counts.hint += 1,
+        }
+    }
 
     for (preorder_idx, pid) in topo.preorder.iter().enumerate() {
         let p = &parsed_list[id_to_idx[pid]];
@@ -254,6 +477,9 @@ fn assemble_manifest(
         total_diag_counts.warning += dcounts.warning;
         total_diag_counts.info += dcounts.info;
         total_diag_counts.hint += dcounts.hint;
+
+        let rts = port_runtimes.get(pid).cloned().unwrap_or_default();
+        all_used_runtimes.extend(rts.iter().copied());
 
         port_summaries.push(PortSummaryIR {
             id: pid.clone(),
@@ -273,10 +499,30 @@ fn assemble_manifest(
             shard_bytes: u64::try_from(shard_json.len()).unwrap_or(u64::MAX),
             drift: summarize_port_drift(shard),
             diagnostics: dcounts,
-            runtimes: Vec::new(),
+            runtimes: rts,
             source_path: p.source_path.clone(),
         });
     }
+
+    let preorder_lookup: BTreeMap<&str, usize> = topo
+        .preorder
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
+    cross_links.sort_by_key(|cl| {
+        (
+            preorder_lookup
+                .get(cl.from.as_str())
+                .copied()
+                .unwrap_or(usize::MAX),
+            preorder_lookup
+                .get(cl.to.as_str())
+                .copied()
+                .unwrap_or(usize::MAX),
+            cl.link_type,
+        )
+    });
 
     let mut aliases: Vec<scopic_ir::AliasIR> = alias_to_id
         .into_iter()
@@ -284,6 +530,14 @@ fn assemble_manifest(
         .map(|(alias, port)| scopic_ir::AliasIR { alias, port })
         .collect();
     aliases.sort_by(|a, b| a.alias.cmp(&b.alias));
+
+    let runtimes: Vec<RuntimeRefIR> = all_used_runtimes
+        .into_iter()
+        .map(|kind| RuntimeRefIR {
+            kind,
+            assets: Vec::new(),
+        })
+        .collect();
 
     let mut manifest = MapIR {
         ir_version: IR_VERSION.to_owned(),
@@ -318,13 +572,13 @@ fn assemble_manifest(
         },
         dev_rev: None,
         ports: port_summaries,
-        cross_links: Vec::new(),
+        cross_links,
         trails: Vec::new(),
-        labels: Vec::new(),
+        labels: ref_index.label_list.clone(),
         aliases,
-        runtimes: Vec::new(),
+        runtimes,
         diagnostics: total_diag_counts,
-        map_diagnostics: Vec::new(),
+        map_diagnostics,
         search: None,
         overlays: None,
         federation: None,
@@ -357,17 +611,23 @@ fn flatten_ast_inlines(inlines: &[Node<Inline>]) -> String {
     let mut out = String::new();
     for node in inlines {
         match &node.value {
-            Inline::Text(t) | Inline::Code(t) => out.push_str(t),
-            Inline::Emph(inner) | Inline::Strong(inner) => {
+            Inline::Text(t) | Inline::Code(t) | Inline::Math(t) => out.push_str(t),
+            Inline::Emph(inner)
+            | Inline::Strong(inner)
+            | Inline::Strike(inner)
+            | Inline::Link {
+                children: inner, ..
+            } => {
                 out.push_str(&flatten_ast_inlines(inner));
             }
             Inline::SoftBreak | Inline::HardBreak => out.push(' '),
+            _ => {}
         }
     }
     out
 }
 
-fn collect_portal_targets(blocks: &[Node<Block>]) -> Vec<String> {
+fn collect_portal_targets(blocks: &[Node<Block>]) -> Vec<(String, Span)> {
     let mut targets = Vec::new();
     for b in blocks {
         if let Block::Directive(d) = &b.value
@@ -376,117 +636,11 @@ fn collect_portal_targets(blocks: &[Node<Block>]) -> Vec<String> {
         {
             let trimmed = arg.trim();
             if !trimmed.is_empty() {
-                targets.push(trimmed.to_owned());
+                targets.push((trimmed.to_owned(), b.span));
             }
         }
     }
     targets
-}
-
-fn resolve_target_id(
-    raw: &str,
-    id_to_idx: &BTreeMap<PortId, usize>,
-    alias_to_id: &BTreeMap<String, PortId>,
-) -> Option<PortId> {
-    if id_to_idx.contains_key(raw) {
-        Some(raw.to_owned())
-    } else {
-        alias_to_id.get(raw).cloned()
-    }
-}
-
-fn resolve_topology(
-    config: &MapConfig,
-    parsed: &[ParsedPort],
-    id_to_idx: &BTreeMap<PortId, usize>,
-    alias_to_id: &BTreeMap<String, PortId>,
-) -> Result<Topology, CompileError> {
-    let root_id = &config.map.root;
-    if !id_to_idx.contains_key(root_id) {
-        return Err(CompileError::MissingRootPort(root_id.clone()));
-    }
-
-    let mut portal_sources: BTreeMap<PortId, BTreeSet<PortId>> = BTreeMap::new();
-    for p in parsed {
-        for raw_t in &p.portal_targets {
-            if let Some(tid) = resolve_target_id(raw_t, id_to_idx, alias_to_id)
-                && tid != p.id
-            {
-                portal_sources.entry(tid).or_default().insert(p.id.clone());
-            }
-        }
-    }
-
-    let mut parent: BTreeMap<PortId, Option<PortId>> = BTreeMap::new();
-    let mut children: BTreeMap<PortId, Vec<PortId>> = BTreeMap::new();
-    for p in parsed {
-        children.insert(p.id.clone(), Vec::new());
-    }
-    parent.insert(root_id.clone(), None);
-
-    for p in parsed {
-        if &p.id == root_id {
-            continue;
-        }
-        let chosen = if let Some(exp) = &p.frontmatter.parent
-            && let Some(pid) = resolve_target_id(exp, id_to_idx, alias_to_id)
-            && pid != p.id
-        {
-            Some(pid)
-        } else if let Some(srcs) = portal_sources.get(&p.id) {
-            srcs.iter().next().cloned()
-        } else {
-            Some(root_id.clone())
-        };
-        parent.insert(p.id.clone(), chosen);
-    }
-
-    for p in parsed {
-        let mut ordered = Vec::new();
-        let mut seen = BTreeSet::new();
-        for raw_t in &p.portal_targets {
-            if let Some(tid) = resolve_target_id(raw_t, id_to_idx, alias_to_id)
-                && parent.get(&tid).and_then(Option::as_ref) == Some(&p.id)
-                && seen.insert(tid.clone())
-            {
-                ordered.push(tid);
-            }
-        }
-        let mut rest: Vec<PortId> = parsed
-            .iter()
-            .filter(|cand| {
-                parent.get(&cand.id).and_then(Option::as_ref) == Some(&p.id)
-                    && !seen.contains(&cand.id)
-            })
-            .map(|cand| cand.id.clone())
-            .collect();
-        rest.sort();
-        ordered.extend(rest);
-        children.insert(p.id.clone(), ordered);
-    }
-
-    let mut preorder = Vec::with_capacity(parsed.len());
-    let mut depth = BTreeMap::new();
-    let mut stack = vec![(root_id.clone(), 0u32)];
-    while let Some((curr, d)) = stack.pop() {
-        if depth.contains_key(&curr) {
-            continue;
-        }
-        depth.insert(curr.clone(), d);
-        preorder.push(curr.clone());
-        if let Some(ch) = children.get(&curr) {
-            for c in ch.iter().rev() {
-                stack.push((c.clone(), d + 1));
-            }
-        }
-    }
-
-    Ok(Topology {
-        parent,
-        children,
-        preorder,
-        depth,
-    })
 }
 
 fn merge_adjacent_portal_grids(blocks: Vec<BlockIR>) -> Vec<BlockIR> {
@@ -508,20 +662,6 @@ fn merge_adjacent_portal_grids(blocks: Vec<BlockIR>) -> Vec<BlockIR> {
         }
     }
     out
-}
-
-fn make_block_id(tag: &str, seed: &str, occurrence: usize) -> String {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(tag.as_bytes());
-    hasher.update(b":");
-    hasher.update(seed.as_bytes());
-    let hex = hasher.finalize().to_hex();
-    let short = &hex.as_str()[..8];
-    if occurrence <= 1 {
-        format!("b-{short}")
-    } else {
-        format!("b-{short}~{occurrence}")
-    }
 }
 
 fn slugify(text: &str) -> String {
@@ -584,6 +724,7 @@ struct EngineRenderCtx<'a> {
     port_id: &'a PortId,
     source_path: &'a RelPath,
     config: &'a MapConfig,
+    map_files: &'a dyn scopic_source::MapFileSystem,
     source: &'a dyn SourceProvider,
     registry: &'a scopic_plugin_api::Registry,
     id_to_idx: &'a BTreeMap<PortId, usize>,
@@ -591,6 +732,11 @@ struct EngineRenderCtx<'a> {
     title_map: &'a BTreeMap<PortId, String>,
     summary_map: &'a BTreeMap<PortId, Option<Vec<InlineIR>>>,
     canonical_children: &'a [PortId],
+    ref_index: &'a ReferenceIndex,
+    assets: &'a mut AssetTable,
+    used_runtimes: BTreeSet<RuntimeKindIR>,
+    pending_edges: Vec<(String, PendingEdge)>,
+    footnotes: Vec<FootnoteIR>,
     diagnostics: Vec<DiagnosticIR>,
 }
 
@@ -808,6 +954,47 @@ impl RenderCtx for EngineRenderCtx<'_> {
         self.config
     }
 
+    fn resolve_path(&self, raw: &str) -> Result<ResolvedPath, String> {
+        let trimmed = raw.trim();
+        if trimmed.starts_with("./") || trimmed.starts_with("../") {
+            let parent_dir = Path::new(self.source_path)
+                .parent()
+                .and_then(|p| p.to_str())
+                .unwrap_or("");
+            let combined = if parent_dir.is_empty() {
+                trimmed.to_owned()
+            } else {
+                format!("{parent_dir}/{trimmed}")
+            };
+            let norm = normalize_rel_path(&combined).map_err(|e| e.to_string())?;
+            Ok(ResolvedPath {
+                base: PathBase::MapDir,
+                path: norm,
+            })
+        } else {
+            let norm = normalize_rel_path(trimmed).map_err(|e| e.to_string())?;
+            Ok(ResolvedPath {
+                base: PathBase::TargetRoot,
+                path: norm,
+            })
+        }
+    }
+
+    fn read_file(&self, path: &ResolvedPath) -> Result<Arc<[u8]>, String> {
+        match path.base {
+            PathBase::MapDir => self.map_files.read(&path.path).map_err(|e| e.to_string()),
+            PathBase::TargetRoot => self.source.read(&path.path).map_err(|e| e.to_string()),
+        }
+    }
+
+    fn add_asset(&mut self, bytes: Arc<[u8]>, mime: &str, ext: &str) -> AssetRefIR {
+        self.assets.insert(bytes, mime, ext)
+    }
+
+    fn require_runtime(&mut self, kind: RuntimeKindIR) {
+        self.used_runtimes.insert(kind);
+    }
+
     fn resolve_port(&self, id_or_alias: &str) -> Option<PortId> {
         resolve_target_id(id_or_alias, self.id_to_idx, self.alias_to_id)
     }
@@ -824,8 +1011,75 @@ impl RenderCtx for EngineRenderCtx<'_> {
         self.canonical_children.contains(child)
     }
 
+    fn resolve_label(&self, label: &str) -> Option<LabelRefIR> {
+        self.ref_index.to_label_ref(label)
+    }
+
+    fn claim_label_number(&mut self, label: Option<&str>) -> Option<String> {
+        label.and_then(|l| {
+            self.ref_index
+                .labels
+                .get(l)
+                .and_then(|ir| ir.number.clone())
+        })
+    }
+
+    fn implementations_for(&self, label: &str) -> Vec<AnchorRefIR> {
+        self.ref_index
+            .implementations
+            .get(label)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn resolve_symbol(&self, raw_target: &str) -> (Option<SymbolLocIR>, Option<AnchorRefIR>) {
+        let Some((file_part, sym_part)) = raw_target.split_once('#') else {
+            return (None, None);
+        };
+        let Ok(norm_file) = normalize_rel_path(file_part) else {
+            return (None, None);
+        };
+        let Ok(bytes) = self.source.read(&norm_file) else {
+            return (None, None);
+        };
+        let Some(ext) = self
+            .registry
+            .extractor_for(&norm_file, &self.config.sources.languages)
+        else {
+            return (None, None);
+        };
+        let src_file = SourceFile {
+            path: norm_file.clone(),
+            content_hash: hash128(&bytes),
+            bytes,
+        };
+        let opts = NormalizeOpts {
+            ignore_comments: self.config.drift.ignore_comments,
+        };
+        let Ok(file_syms) = ext.extract(&src_file, &opts) else {
+            return (None, None);
+        };
+        let norm_query = ext.split_path(sym_part).join(".");
+        let matched = file_syms.symbols.iter().find(|s| {
+            s.qualified == norm_query
+                || s.qualified
+                    .strip_suffix(&norm_query)
+                    .is_some_and(|prefix| prefix.ends_with('.'))
+        });
+        let loc = matched.map(|rec| SymbolLocIR {
+            file: norm_file,
+            path: rec.qualified.clone(),
+            start_line: rec.lines.0,
+        });
+        (loc, None)
+    }
+
     fn resolve_anchor(&mut self, target: &AnchorTargetIR, name: &str, span: Span) -> AnchorIR {
         self.resolve_s1_anchor(target, name, span)
+    }
+
+    fn register_edge(&mut self, edge: PendingEdge) {
+        self.pending_edges.push((String::new(), edge));
     }
 
     fn compile_blocks(&mut self, blocks: &[Node<Block>]) -> Vec<BlockIR> {
@@ -834,8 +1088,20 @@ impl RenderCtx for EngineRenderCtx<'_> {
         let mut seen_slugs: BTreeMap<String, usize> = BTreeMap::new();
 
         for node in blocks {
+            let seed = format!("{:?}", node.value);
+            let base_id = make_block_id("blk", &seed, 1);
+            let occ = seen_ids.entry(base_id).or_insert(0);
+            *occ += 1;
+            let id = make_block_id("blk", &seed, *occ);
+
+            let edge_start = self.pending_edges.len();
+
             let kind = match &node.value {
-                Block::Heading { level, inlines, .. } => {
+                Block::Heading {
+                    level,
+                    inlines,
+                    target,
+                } => {
                     let plain = flatten_ast_inlines(inlines);
                     let base_slug = slugify(&plain);
                     let count = seen_slugs.entry(base_slug.clone()).or_insert(0);
@@ -849,21 +1115,78 @@ impl RenderCtx for EngineRenderCtx<'_> {
                         level: *level,
                         slug,
                         inlines: self.compile_inlines(inlines),
-                        label: None,
+                        label: target.clone(),
                     }
                 }
                 Block::Paragraph(inlines) => BlockKindIR::Paragraph {
                     inlines: self.compile_inlines(inlines),
                 },
+                Block::List {
+                    ordered,
+                    start,
+                    items,
+                } => BlockKindIR::List {
+                    ordered: *ordered,
+                    start: *start,
+                    items: items.iter().map(|it| self.compile_blocks(it)).collect(),
+                },
+                Block::Table { align, head, rows } => BlockKindIR::Table {
+                    align: align.iter().copied().map(map_align_ir).collect(),
+                    head: head.iter().map(|c| self.compile_inlines(c)).collect(),
+                    rows: rows
+                        .iter()
+                        .map(|r| r.iter().map(|c| self.compile_inlines(c)).collect())
+                        .collect(),
+                },
+                Block::BlockQuote(children) => BlockKindIR::BlockQuote {
+                    children: self.compile_blocks(children),
+                },
+                Block::ThematicBreak => BlockKindIR::ThematicBreak,
+                Block::Code { lang, text } => BlockKindIR::Code {
+                    lang: lang.clone(),
+                    lines: text
+                        .lines()
+                        .map(|l| HlLineIR(vec![(0, l.to_owned())]))
+                        .collect(),
+                    emphasize: Vec::new(),
+                    caption: None,
+                    outputs: Vec::new(),
+                },
+                Block::Math { tex, label } => {
+                    self.used_runtimes.insert(RuntimeKindIR::Katex);
+                    let number = self.claim_label_number(label.as_deref());
+                    let implemented_by = label
+                        .as_deref()
+                        .map(|l| self.implementations_for(l))
+                        .unwrap_or_default();
+                    BlockKindIR::Math {
+                        tex: tex.clone(),
+                        label: label.clone(),
+                        number,
+                        implemented_by,
+                        terms: Vec::new(),
+                    }
+                }
                 Block::Directive(dir) => self.compile_directive_block(dir, node.span),
-                Block::Code { .. } | Block::ThematicBreak => continue,
+                Block::Html(raw) => BlockKindIR::Html {
+                    sanitized: self.sanitize_html(raw, node.span),
+                },
+                Block::FootnoteDef {
+                    blocks: fn_blks, ..
+                } => {
+                    let n = u32::try_from(self.footnotes.len() + 1).unwrap_or(1);
+                    let compiled = self.compile_blocks(fn_blks);
+                    self.footnotes.push(FootnoteIR {
+                        n,
+                        blocks: compiled,
+                    });
+                    continue;
+                }
             };
 
-            let seed = format!("{:?}", node.value);
-            let base_id = make_block_id("blk", &seed, 1);
-            let occ = seen_ids.entry(base_id).or_insert(0);
-            *occ += 1;
-            let id = make_block_id("blk", &seed, *occ);
+            for (bid, _) in &mut self.pending_edges[edge_start..] {
+                bid.clone_from(&id);
+            }
 
             out.push(BlockIR { id, kind });
         }
@@ -875,18 +1198,129 @@ impl RenderCtx for EngineRenderCtx<'_> {
             .iter()
             .map(|n| match &n.value {
                 Inline::Text(t) => InlineIR::Text { text: t.clone() },
-                Inline::Code(c) => InlineIR::Code { text: c.clone() },
                 Inline::Emph(inner) => InlineIR::Emph {
                     children: self.compile_inlines(inner),
                 },
                 Inline::Strong(inner) => InlineIR::Strong {
                     children: self.compile_inlines(inner),
                 },
-                Inline::SoftBreak | Inline::HardBreak => InlineIR::Text {
-                    text: " ".to_owned(),
+                Inline::Strike(inner) => InlineIR::Strike {
+                    children: self.compile_inlines(inner),
+                },
+                Inline::Code(c) => InlineIR::Code { text: c.clone() },
+                Inline::Math(tex) => {
+                    self.used_runtimes.insert(RuntimeKindIR::Katex);
+                    InlineIR::Math { tex: tex.clone() }
+                }
+                Inline::Link {
+                    href,
+                    title,
+                    children,
+                } => InlineIR::Link {
+                    href: href.clone(),
+                    title: title.clone(),
+                    children: self.compile_inlines(children),
+                },
+                Inline::Image { src, alt } => {
+                    if let Ok(resolved) = self.resolve_path(src)
+                        && let Ok(bytes) = self.read_file(&resolved)
+                    {
+                        let ext = Path::new(&resolved.path)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map_or_else(|| "bin".to_owned(), str::to_ascii_lowercase);
+                        let asset = self.add_asset(bytes, "application/octet-stream", &ext);
+                        InlineIR::Image {
+                            asset,
+                            alt: alt.clone(),
+                        }
+                    } else {
+                        InlineIR::Text { text: alt.clone() }
+                    }
+                }
+                Inline::Role { name, content } => {
+                    if let Some(role_ren) = self.registry.role(name) {
+                        match role_ren.compile(self, content, n.span) {
+                            Ok(ir) => ir,
+                            Err(_) => InlineIR::Code {
+                                text: content.clone(),
+                            },
+                        }
+                    } else {
+                        InlineIR::Code {
+                            text: content.clone(),
+                        }
+                    }
+                }
+                Inline::Cite { keys, bracketed } => InlineIR::Cite {
+                    rendered: format!("[{}]", keys.join(", ")),
+                    keys: keys.clone(),
+                    mode: if *bracketed {
+                        scopic_ir::CiteModeIR::Parenthetical
+                    } else {
+                        scopic_ir::CiteModeIR::Narrative
+                    },
+                },
+                Inline::FootnoteRef(label) => {
+                    let n = label.parse::<u32>().unwrap_or(1);
+                    InlineIR::FootnoteRef { n }
+                }
+                Inline::SoftBreak => InlineIR::SoftBreak,
+                Inline::HardBreak => InlineIR::HardBreak,
+                Inline::Html(raw) => InlineIR::Html {
+                    sanitized: self.sanitize_html(raw, n.span),
                 },
             })
             .collect()
+    }
+
+    fn sanitize_html(&mut self, raw: &str, span: Span) -> String {
+        let sanitized = if self.config.content.allow_raw_html {
+            let mut builder = ammonia::Builder::default();
+            builder.add_tags(&[
+                "div",
+                "span",
+                "section",
+                "article",
+                "header",
+                "footer",
+                "figure",
+                "figcaption",
+                "details",
+                "summary",
+                "svg",
+                "path",
+                "g",
+                "circle",
+                "rect",
+                "line",
+                "text",
+            ]);
+            builder.add_generic_attributes(&["class", "id", "style", "role", "aria-label"]);
+            builder.clean(raw).to_string()
+        } else {
+            ammonia::clean(raw)
+        };
+        if sanitized != raw {
+            self.diagnostics.push(DiagnosticIR {
+                code: "SCOP-P106".to_owned(),
+                severity: SeverityIR::Info,
+                message: "raw HTML sanitized".to_owned(),
+                port: Some(self.port_id.clone()),
+                block: None,
+                span: Some(SourceSpanIR {
+                    file: self.source_path.clone(),
+                    origin: SpanOriginIR::Map,
+                    line: span.line,
+                    col: span.col,
+                    end_line: span.end_line,
+                    end_col: span.end_col,
+                }),
+                help: None,
+                related: Vec::new(),
+            });
+        }
+        sanitized
     }
 
     fn diag(&mut self, diagnostic: DiagnosticIR) {
@@ -895,6 +1329,15 @@ impl RenderCtx for EngineRenderCtx<'_> {
 
     fn source_path(&self) -> &RelPath {
         self.source_path
+    }
+}
+
+const fn map_align_ir(a: Align) -> AlignIR {
+    match a {
+        Align::None => AlignIR::None,
+        Align::Left => AlignIR::Left,
+        Align::Center => AlignIR::Center,
+        Align::Right => AlignIR::Right,
     }
 }
 

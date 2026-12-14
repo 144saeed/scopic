@@ -58,6 +58,31 @@
     "source_path"
   ],
   "$defs": {
+    "AdmonitionKindIR": {
+      "type": "string",
+      "enum": [
+        "note",
+        "tip",
+        "important",
+        "warning",
+        "caution",
+        "danger",
+        "attention",
+        "hint",
+        "error",
+        "seealso",
+        "generic"
+      ]
+    },
+    "AlignIR": {
+      "type": "string",
+      "enum": [
+        "none",
+        "left",
+        "center",
+        "right"
+      ]
+    },
     "AnchorIR": {
       "type": "object",
       "properties": {
@@ -109,6 +134,25 @@
         "implements",
         "collapse",
         "drift"
+      ]
+    },
+    "AnchorRefIR": {
+      "type": "object",
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "port": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "port",
+        "key",
+        "block"
       ]
     },
     "AnchorTargetIR": {
@@ -177,6 +221,31 @@
             "file"
           ]
         }
+      ]
+    },
+    "AssetRefIR": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "ext": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash",
+        "mime",
+        "bytes",
+        "ext"
       ]
     },
     "BibEntryIR": {
@@ -275,6 +344,284 @@
         {
           "type": "object",
           "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/BlockIR"
+                }
+              }
+            },
+            "ordered": {
+              "type": "boolean"
+            },
+            "start": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "list"
+            }
+          },
+          "required": [
+            "type",
+            "ordered",
+            "items"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "align": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AlignIR"
+              }
+            },
+            "head": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/InlineIR"
+                }
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/InlineIR"
+                  }
+                }
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "table"
+            }
+          },
+          "required": [
+            "type",
+            "align",
+            "head",
+            "rows"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BlockIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "block_quote"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thematic_break"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "caption": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "emphasize": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            },
+            "lang": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/HlLineIR"
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OutputIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "code"
+            }
+          },
+          "required": [
+            "type",
+            "lines",
+            "emphasize",
+            "outputs"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "implemented_by": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AnchorRefIR"
+              }
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "number": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "terms": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TermLinkIR"
+              }
+            },
+            "tex": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "math"
+            }
+          },
+          "required": [
+            "type",
+            "tex",
+            "implemented_by",
+            "terms"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BlockIR"
+              }
+            },
+            "kind": {
+              "$ref": "#/$defs/AdmonitionKindIR"
+            },
+            "title": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "admonition"
+            }
+          },
+          "required": [
+            "type",
+            "kind",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "alt": {
+              "type": "string"
+            },
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "caption": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "number": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "figure"
+            },
+            "width": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "asset",
+            "alt"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "cards": {
               "type": "array",
               "items": {
@@ -300,6 +647,144 @@
             }
           },
           "$ref": "#/$defs/AnchorIR",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "caption": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "height": {
+              "type": "string"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "plot_kind": {
+              "$ref": "#/$defs/PlotKindIR"
+            },
+            "runtime": {
+              "$ref": "#/$defs/RuntimeKindIR"
+            },
+            "type": {
+              "type": "string",
+              "const": "plot"
+            }
+          },
+          "required": [
+            "type",
+            "asset",
+            "plot_kind",
+            "runtime",
+            "height"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "caption": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "height": {
+              "type": "string"
+            },
+            "sandbox": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SandboxTokenIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "embed"
+            }
+          },
+          "required": [
+            "type",
+            "asset",
+            "height",
+            "sandbox"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "caption": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "$ref": "#/$defs/DiagramSourceIR"
+            },
+            "type": {
+              "type": "string",
+              "const": "diagram"
+            }
+          },
+          "required": [
+            "type",
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sanitized": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "html"
+            }
+          },
+          "required": [
+            "type",
+            "sanitized"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bibliography"
+            }
+          },
           "required": [
             "type"
           ]
@@ -343,6 +828,13 @@
       ],
       "required": [
         "id"
+      ]
+    },
+    "CiteModeIR": {
+      "type": "string",
+      "enum": [
+        "parenthetical",
+        "narrative"
       ]
     },
     "CodeSliceIR": {
@@ -477,6 +969,42 @@
         "severity",
         "message",
         "related"
+      ]
+    },
+    "DiagramSourceIR": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "type": {
+              "type": "string",
+              "const": "svg"
+            }
+          },
+          "required": [
+            "type",
+            "asset"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "mermaid"
+            }
+          },
+          "required": [
+            "type",
+            "code"
+          ]
+        }
       ]
     },
     "DriftIR": {
@@ -627,6 +1155,63 @@
         {
           "type": "object",
           "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "strike"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "sub"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "sup"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "text": {
               "type": "string"
             },
@@ -638,6 +1223,287 @@
           "required": [
             "type",
             "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tex": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "math"
+            }
+          },
+          "required": [
+            "type",
+            "tex"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "href": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "link"
+            }
+          },
+          "required": [
+            "type",
+            "href",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "link_type": {
+              "$ref": "#/$defs/LinkTypeIR"
+            },
+            "target": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "port_ref"
+            }
+          },
+          "required": [
+            "type",
+            "target",
+            "link_type",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AnchorRefIR"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "resolved": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SymbolLocIR"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "target": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "sym_ref"
+            }
+          },
+          "required": [
+            "type",
+            "target",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "block": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "number": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "port": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "eq_ref"
+            }
+          },
+          "required": [
+            "type",
+            "label",
+            "port",
+            "block"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "block": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InlineIR"
+              }
+            },
+            "label": {
+              "type": "string"
+            },
+            "port": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "ref"
+            }
+          },
+          "required": [
+            "type",
+            "label",
+            "port",
+            "block",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "$ref": "#/$defs/CiteModeIR"
+            },
+            "rendered": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "cite"
+            }
+          },
+          "required": [
+            "type",
+            "keys",
+            "mode",
+            "rendered"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "alt": {
+              "type": "string"
+            },
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "type": {
+              "type": "string",
+              "const": "image"
+            }
+          },
+          "required": [
+            "type",
+            "asset",
+            "alt"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "footnote_ref"
+            }
+          },
+          "required": [
+            "type",
+            "n"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "soft_break"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hard_break"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sanitized": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "html"
+            }
+          },
+          "required": [
+            "type",
+            "sanitized"
           ]
         },
         {
@@ -697,6 +1563,66 @@
         "derives-from",
         "uses",
         "validates"
+      ]
+    },
+    "OutputIR": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "asset": {
+              "$ref": "#/$defs/AssetRefIR"
+            },
+            "type": {
+              "type": "string",
+              "const": "image"
+            }
+          },
+          "required": [
+            "type",
+            "asset"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sanitized": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "html"
+            }
+          },
+          "required": [
+            "type",
+            "sanitized"
+          ]
+        }
+      ]
+    },
+    "PlotKindIR": {
+      "type": "string",
+      "enum": [
+        "plotly",
+        "vega_lite",
+        "vega"
       ]
     },
     "PortalIR": {
@@ -783,6 +1709,25 @@
             "link_type"
           ]
         }
+      ]
+    },
+    "RuntimeKindIR": {
+      "type": "string",
+      "enum": [
+        "katex",
+        "plotly-basic",
+        "plotly-cartesian",
+        "plotly-full",
+        "vega",
+        "mermaid"
+      ]
+    },
+    "SandboxTokenIR": {
+      "type": "string",
+      "enum": [
+        "allow-scripts",
+        "allow-popups",
+        "allow-downloads"
       ]
     },
     "SeverityIR": {
@@ -877,6 +1822,53 @@
         "file",
         "path",
         "start_line"
+      ]
+    },
+    "TermLinkIR": {
+      "type": "object",
+      "properties": {
+        "anchor": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          ]
+        },
+        "tex_span": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          ]
+        }
+      },
+      "required": [
+        "tex_span",
+        "anchor",
+        "lines"
       ]
     }
   }

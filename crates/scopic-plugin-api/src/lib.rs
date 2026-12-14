@@ -8,4 +8,6 @@ pub use extractor::{
     ExtractError, Extractor, FileSymbols, LanguageSpec, NormalizeOpts, SourceFile, SymbolRecord,
 };
 pub use registry::{Registry, RegistryBuilder};
-pub use renderer::{RenderCtx, RenderError, Renderer};
+pub use renderer::{
+    PathBase, PendingEdge, RenderCtx, RenderError, Renderer, ResolvedPath, RoleRenderer,
+};

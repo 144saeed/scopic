@@ -1,7 +1,21 @@
 //! `scopic-render` — Built-in directive and role renderers (§8.3).
 
+pub mod directives;
+pub mod roles;
+pub mod sanitize;
+
+use directives::{
+    AdmonitionRenderer, CodeBlockRenderer, FigureRenderer, MathDirectiveRenderer,
+    apply_anchor_options,
+};
+use roles::{
+    EqRoleRenderer, MathRoleRenderer, PortRoleRenderer, RefRoleRenderer, SubSupRoleRenderer,
+    SymRoleRenderer,
+};
+pub use sanitize::{sanitize_html_fragment, sanitize_svg_bytes};
 use scopic_ir::{
-    AnchorTargetIR, BlockKindIR, EmphasisIR, InlineIR, LinkTypeIR, PortalIR, PortalKindIR,
+    AdmonitionKindIR, AnchorTargetIR, BlockKindIR, EmphasisIR, InlineIR, LinkTypeIR, PortalIR,
+    PortalKindIR,
 };
 use scopic_myst::{DirectiveBody, DirectiveNode, Span};
 use scopic_plugin_api::{RegistryBuilder, RenderCtx, RenderError, Renderer};
@@ -143,12 +157,7 @@ impl Renderer for AnchorRenderer {
 
         let name = explicit_name.unwrap_or(default_name);
         let mut anchor_ir = ctx.resolve_anchor(&target, &name, span);
-
-        for (k, v, _) in &node.options {
-            if k == "caption" && !v.is_empty() {
-                anchor_ir.caption = Some(vec![InlineIR::Text { text: v.clone() }]);
-            }
-        }
+        apply_anchor_options(ctx, node, &mut anchor_ir);
 
         Ok(BlockKindIR::Anchor(Box::new(anchor_ir)))
     }
@@ -197,9 +206,73 @@ fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderErro
     }
 }
 
-/// Register all built-in directive renderers into a [`RegistryBuilder`].
+/// Register all built-in directive and role renderers into a [`RegistryBuilder`] (§8.4).
 pub fn register_builtins(builder: &mut RegistryBuilder) {
     builder
         .register_renderer(PortalRenderer)
-        .register_renderer(AnchorRenderer);
+        .register_renderer(AnchorRenderer)
+        .register_renderer(MathDirectiveRenderer)
+        .register_renderer(FigureRenderer {
+            directive_name: "figure",
+        })
+        .register_renderer(FigureRenderer {
+            directive_name: "image",
+        })
+        .register_renderer(CodeBlockRenderer {
+            directive_name: "code-block",
+        })
+        .register_renderer(CodeBlockRenderer {
+            directive_name: "code",
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "note",
+            kind: AdmonitionKindIR::Note,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "tip",
+            kind: AdmonitionKindIR::Tip,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "important",
+            kind: AdmonitionKindIR::Important,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "warning",
+            kind: AdmonitionKindIR::Warning,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "caution",
+            kind: AdmonitionKindIR::Caution,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "danger",
+            kind: AdmonitionKindIR::Danger,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "attention",
+            kind: AdmonitionKindIR::Attention,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "hint",
+            kind: AdmonitionKindIR::Hint,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "error",
+            kind: AdmonitionKindIR::Error,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "seealso",
+            kind: AdmonitionKindIR::Seealso,
+        })
+        .register_renderer(AdmonitionRenderer {
+            directive_name: "admonition",
+            kind: AdmonitionKindIR::Generic,
+        })
+        .register_role(PortRoleRenderer)
+        .register_role(EqRoleRenderer)
+        .register_role(RefRoleRenderer)
+        .register_role(SymRoleRenderer)
+        .register_role(MathRoleRenderer)
+        .register_role(SubSupRoleRenderer { is_sup: false })
+        .register_role(SubSupRoleRenderer { is_sup: true });
 }

@@ -64,6 +64,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 rayon = "1.12"
 ts-rs = "12"
 schemars = "1.2"
+ammonia = "4.0"
+base64 = "0.22"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

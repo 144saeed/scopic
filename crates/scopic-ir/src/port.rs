@@ -4,10 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PortIR {
     pub ir_version: String,
@@ -23,10 +20,7 @@ pub struct PortIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BlockIR {
     pub id: BlockId,
@@ -37,10 +31,7 @@ pub struct BlockIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BlockKindIR {
     Heading {
@@ -52,10 +43,74 @@ pub enum BlockKindIR {
     Paragraph {
         inlines: Vec<InlineIR>,
     },
+    List {
+        ordered: bool,
+        start: Option<u64>,
+        items: Vec<Vec<BlockIR>>,
+    },
+    Table {
+        align: Vec<AlignIR>,
+        head: Vec<Vec<InlineIR>>,
+        rows: Vec<Vec<Vec<InlineIR>>>,
+    },
+    BlockQuote {
+        children: Vec<BlockIR>,
+    },
+    ThematicBreak,
+    Code {
+        lang: Option<String>,
+        lines: Vec<HlLineIR>,
+        emphasize: Vec<u32>,
+        caption: Option<Vec<InlineIR>>,
+        outputs: Vec<OutputIR>,
+    },
+    Math {
+        tex: String,
+        label: Option<LabelId>,
+        number: Option<String>,
+        implemented_by: Vec<AnchorRefIR>,
+        terms: Vec<TermLinkIR>,
+    },
+    Admonition {
+        kind: AdmonitionKindIR,
+        title: Option<Vec<InlineIR>>,
+        children: Vec<BlockIR>,
+    },
+    Figure {
+        asset: AssetRefIR,
+        alt: String,
+        caption: Option<Vec<InlineIR>>,
+        label: Option<LabelId>,
+        number: Option<String>,
+        width: Option<String>,
+    },
     PortalGrid {
         cards: Vec<PortalIR>,
     },
     Anchor(Box<AnchorIR>),
+    Plot {
+        asset: AssetRefIR,
+        plot_kind: PlotKindIR,
+        runtime: crate::manifest::RuntimeKindIR,
+        height: String,
+        caption: Option<Vec<InlineIR>>,
+        label: Option<LabelId>,
+    },
+    Embed {
+        asset: AssetRefIR,
+        height: String,
+        caption: Option<Vec<InlineIR>>,
+        sandbox: Vec<SandboxTokenIR>,
+    },
+    Diagram {
+        source: DiagramSourceIR,
+        caption: Option<Vec<InlineIR>>,
+        label: Option<LabelId>,
+    },
+    Html {
+        sanitized: String,
+    },
+    Bibliography,
     Error {
         diagnostic: u32,
     },
@@ -68,10 +123,7 @@ pub enum BlockKindIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PortalIR {
     pub target: PortId,
@@ -87,10 +139,7 @@ pub struct PortalIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum PortalKindIR {
     Child,
@@ -99,10 +148,7 @@ pub enum PortalKindIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AnchorIR {
     pub key: AnchorKey,
@@ -118,10 +164,7 @@ pub struct AnchorIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AnchorTargetIR {
     Symbol { file: RelPath, path: String },
@@ -131,10 +174,7 @@ pub enum AnchorTargetIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeSliceIR {
     pub file: RelPath,
@@ -151,10 +191,7 @@ pub struct CodeSliceIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DriftIR {
     pub state: DriftStateIR,
@@ -166,10 +203,7 @@ pub struct DriftIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DriftStateIR {
     Fresh,
@@ -180,10 +214,7 @@ pub enum DriftStateIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SymbolLocIR {
     pub file: RelPath,
@@ -194,19 +225,13 @@ pub struct SymbolLocIR {
 /// Highlighted line: tuples of `(class index, text)`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HlLineIR(pub Vec<(u8, String)>);
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AnchorRefIR {
     pub port: PortId,
@@ -216,10 +241,7 @@ pub struct AnchorRefIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LabelRefIR {
     pub label: LabelId,
@@ -230,10 +252,7 @@ pub struct LabelRefIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AssetRefIR {
     pub hash: Hash128,
@@ -245,10 +264,7 @@ pub struct AssetRefIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CollapseIR {
     #[default]
@@ -259,10 +275,7 @@ pub enum CollapseIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SymbolKindIR {
     Function,
@@ -283,25 +296,181 @@ pub enum SymbolKindIR {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InlineIR {
+pub enum DiagramSourceIR {
+    Svg { asset: AssetRefIR },
+    Mermaid { code: String },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum SandboxTokenIR {
+    AllowScripts,
+    AllowPopups,
+    AllowDownloads,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PlotKindIR {
+    Plotly,
+    VegaLite,
+    Vega,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum AlignIR {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum AdmonitionKindIR {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+    Danger,
+    Attention,
+    Hint,
+    Error,
+    Seealso,
+    Generic,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum OutputIR {
     Text { text: String },
-    Emph { children: Vec<InlineIR> },
-    Strong { children: Vec<InlineIR> },
-    Code { text: String },
-    Unresolved { text: String, diagnostic: u32 },
+    Image { asset: AssetRefIR },
+    Html { sanitized: String },
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TermLinkIR {
+    pub tex_span: (u32, u32),
+    pub anchor: AnchorKey,
+    pub lines: (u32, u32),
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum CiteModeIR {
+    Parenthetical,
+    Narrative,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum InlineIR {
+    Text {
+        text: String,
+    },
+    Emph {
+        children: Vec<InlineIR>,
+    },
+    Strong {
+        children: Vec<InlineIR>,
+    },
+    Strike {
+        children: Vec<InlineIR>,
+    },
+    Sub {
+        children: Vec<InlineIR>,
+    },
+    Sup {
+        children: Vec<InlineIR>,
+    },
+    Code {
+        text: String,
+    },
+    Math {
+        tex: String,
+    },
+    Link {
+        href: String,
+        title: Option<String>,
+        children: Vec<InlineIR>,
+    },
+    PortRef {
+        target: PortId,
+        link_type: LinkTypeIR,
+        children: Vec<InlineIR>,
+    },
+    SymRef {
+        target: String,
+        resolved: Option<SymbolLocIR>,
+        anchor: Option<AnchorRefIR>,
+        children: Vec<InlineIR>,
+    },
+    EqRef {
+        label: LabelId,
+        port: PortId,
+        block: BlockId,
+        number: Option<String>,
+    },
+    Ref {
+        label: LabelId,
+        port: PortId,
+        block: BlockId,
+        children: Vec<InlineIR>,
+    },
+    Cite {
+        keys: Vec<String>,
+        mode: CiteModeIR,
+        rendered: String,
+    },
+    Image {
+        asset: AssetRefIR,
+        alt: String,
+    },
+    FootnoteRef {
+        n: u32,
+    },
+    SoftBreak,
+    HardBreak,
+    Html {
+        sanitized: String,
+    },
+    Unresolved {
+        text: String,
+        diagnostic: u32,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BibEntryIR {
     pub key: String,
@@ -312,10 +481,7 @@ pub struct BibEntryIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FootnoteIR {
     pub n: u32,
@@ -324,10 +490,7 @@ pub struct FootnoteIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DiagnosticIR {
     pub code: String,
@@ -343,10 +506,7 @@ pub struct DiagnosticIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SeverityIR {
     Error,
@@ -357,10 +517,7 @@ pub enum SeverityIR {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SourceSpanIR {
     pub file: RelPath,
@@ -374,10 +531,7 @@ pub struct SourceSpanIR {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(
-    feature = "ts",
-    ts(export, export_to = "../../../web/src/ir/generated/")
-)]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/ir/generated/"))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SpanOriginIR {
     Map,

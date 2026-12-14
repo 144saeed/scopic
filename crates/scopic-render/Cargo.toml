@@ -8,6 +8,7 @@
     description = "ScOpic internal crate: scopic-render"
 
     [dependencies]
+    ammonia.workspace = true
     scopic-config.workspace = true
     scopic-ir.workspace = true
     scopic-myst.workspace = true

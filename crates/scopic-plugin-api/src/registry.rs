@@ -1,5 +1,5 @@
 use crate::extractor::Extractor;
-use crate::renderer::Renderer;
+use crate::renderer::{Renderer, RoleRenderer};
 use scopic_ir::{Hash128, RelPath};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -12,6 +12,7 @@ pub struct Registry {
     by_extension: BTreeMap<String, usize>,
     by_lang_name: BTreeMap<String, usize>,
     renderers: BTreeMap<&'static str, Arc<dyn Renderer>>,
+    roles: BTreeMap<&'static str, Arc<dyn RoleRenderer>>,
 }
 
 impl Registry {
@@ -48,6 +49,11 @@ impl Registry {
     }
 
     #[must_use]
+    pub fn role(&self, name: &str) -> Option<&dyn RoleRenderer> {
+        self.roles.get(name).map(AsRef::as_ref)
+    }
+
+    #[must_use]
     pub fn fingerprint(&self) -> Hash128 {
         let mut hasher = blake3::Hasher::new();
         for ext in &self.extractors {
@@ -59,6 +65,10 @@ impl Registry {
             hasher.update(b"ren:");
             hasher.update(name.as_bytes());
             hasher.update(&ren.version().to_le_bytes());
+        }
+        for name in self.roles.keys() {
+            hasher.update(b"role:");
+            hasher.update(name.as_bytes());
         }
         let hex = hasher.finalize().to_hex();
         hex.as_str()[..32].to_owned()
@@ -103,6 +113,17 @@ impl RegistryBuilder {
         let name = renderer.name();
         let prev = self.reg.renderers.insert(name, Arc::new(renderer));
         assert!(prev.is_none(), "duplicate renderer registered: {name}");
+        self
+    }
+
+    /// Register an inline [`RoleRenderer`].
+    ///
+    /// # Panics
+    /// Panics if a role with the same name is registered twice.
+    pub fn register_role<R: RoleRenderer>(&mut self, role: R) -> &mut Self {
+        let name = role.name();
+        let prev = self.reg.roles.insert(name, Arc::new(role));
+        assert!(prev.is_none(), "duplicate role registered: {name}");
         self
     }
 

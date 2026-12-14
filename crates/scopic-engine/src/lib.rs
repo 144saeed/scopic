@@ -2,8 +2,11 @@
 
 pub mod compiler;
 pub mod error;
+pub mod references;
+pub mod topology;
 
 pub use error::CompileError;
+pub use references::{AssetEntry, AssetTable};
 
 use scopic_config::MapConfig;
 use scopic_ir::{DiagnosticIR, MapIR, PortIR, PortId};
@@ -30,6 +33,7 @@ pub struct CompileInputs<'a> {
 pub struct CompileOutput {
     pub manifest: MapIR,
     pub ports: BTreeMap<PortId, PortIR>,
+    pub assets: AssetTable,
     pub diagnostics: Vec<DiagnosticIR>,
 }
 

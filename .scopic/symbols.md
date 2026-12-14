@@ -14,6 +14,6 @@ This stage resolves `#symbol` anchors against live Rust and Python source files.
 **Previous Step in Workflow (Adjacent Stage):**
 
 ```{portal} parser
-:label: ← Prev: MyST & Directive Parser
+:title: ← Prev: MyST & Directive Parser
 Jump back laterally to the Markdown parsing stage.
 ```

@@ -8,6 +8,8 @@
     description = "ScOpic internal crate: scopic-bundle"
 
     [dependencies]
+    base64.workspace = true
+    scopic-engine.workspace = true
     scopic-ir.workspace = true
     scopic-shell.workspace = true
     serde.workspace = true

@@ -14,6 +14,6 @@ This stage converts raw `.md` bytes into structured `PortAst` nodes.
 **Next Step in Workflow (Adjacent Stage):**
 
 ```{portal} symbols
-:label: → Next: Tree-sitter Symbol Extractor
+:title: → Next: Tree-sitter Symbol Extractor
 Jump laterally to the symbol extraction stage without returning to the parent.
 ```

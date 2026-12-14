@@ -28,6 +28,7 @@ pub fn validate(
     let mut errors = Vec::new();
     validate_ids_and_root(manifest, &mut errors);
     validate_tree_bijection(manifest, &mut errors);
+    validate_references(manifest, &mut errors);
     validate_order_and_shards(manifest, ports, is_build_mode, &mut errors);
 
     if errors.is_empty() {
@@ -157,5 +158,43 @@ fn validate_order_and_shards(
             rule: "IR-INV-8",
             message: "dev_rev must be None in Build mode".to_owned(),
         });
+    }
+}
+
+fn validate_references(manifest: &MapIR, errors: &mut Vec<InvariantViolation>) {
+    let valid_ports: BTreeSet<&str> = manifest.ports.iter().map(|p| p.id.as_str()).collect();
+
+    for link in &manifest.cross_links {
+        if !valid_ports.contains(link.from.as_str()) {
+            errors.push(InvariantViolation {
+                rule: "IR-INV-5",
+                message: format!("cross_link references unknown source port '{}'", link.from),
+            });
+        }
+        if !valid_ports.contains(link.to.as_str()) {
+            errors.push(InvariantViolation {
+                rule: "IR-INV-5",
+                message: format!("cross_link references unknown target port '{}'", link.to),
+            });
+        }
+    }
+
+    let mut seen_labels = BTreeSet::new();
+    for lbl in &manifest.labels {
+        if !seen_labels.insert(lbl.label.as_str()) {
+            errors.push(InvariantViolation {
+                rule: "IR-INV-5",
+                message: format!("duplicate label '{}' in manifest", lbl.label),
+            });
+        }
+        if !valid_ports.contains(lbl.port.as_str()) {
+            errors.push(InvariantViolation {
+                rule: "IR-INV-5",
+                message: format!(
+                    "label '{}' references unknown port '{}'",
+                    lbl.label, lbl.port
+                ),
+            });
+        }
     }
 }

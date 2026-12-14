@@ -1,7 +1,10 @@
 //! `scopic-bundle` — Static bundle emitter (directory & single-file HTML, §9.1–9.2, H-03).
 
-use scopic_ir::{MapIR, PortIR, PortId};
-use scopic_shell::{SHELL_CSS, SHELL_JS};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use scopic_engine::AssetTable;
+use scopic_ir::{Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
+use scopic_shell::{KATEX_CSS, KATEX_JS, SHELL_CSS, SHELL_JS};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,12 +31,20 @@ pub enum EmitMode {
 }
 
 #[derive(Serialize)]
+struct EmbeddedAsset<'a> {
+    mime: &'a str,
+    ext: &'a str,
+    base64: String,
+}
+
+#[derive(Serialize)]
 struct EmbeddedPayload<'a> {
     manifest: &'a MapIR,
     ports: &'a BTreeMap<PortId, PortIR>,
+    assets: BTreeMap<&'a Hash128, EmbeddedAsset<'a>>,
 }
 
-/// Emit compiled Map IR and Web Shell assets to `out_dir` (H-03).
+/// Emit compiled Map IR, content-addressed assets, and Web Shell assets to `out_dir` (§11).
 ///
 /// # Errors
 /// Returns [`BundleError`] if writing files or serializing JSON fails.
@@ -41,6 +52,7 @@ pub fn emit_bundle(
     out_dir: &Path,
     manifest: &MapIR,
     ports: &BTreeMap<PortId, PortIR>,
+    assets: &AssetTable,
     mode: &EmitMode,
 ) -> Result<(), BundleError> {
     fs::create_dir_all(out_dir).map_err(|source| BundleError::Io {
@@ -49,17 +61,35 @@ pub fn emit_bundle(
     })?;
 
     match mode {
-        EmitMode::Directory => emit_directory(out_dir, manifest, ports),
-        EmitMode::SingleFile => emit_single_file(out_dir, manifest, ports),
+        EmitMode::Directory => emit_directory(out_dir, manifest, ports, assets),
+        EmitMode::SingleFile => emit_single_file(out_dir, manifest, ports, assets),
     }
+}
+
+fn uses_katex(manifest: &MapIR) -> bool {
+    manifest
+        .runtimes
+        .iter()
+        .any(|r| r.kind == RuntimeKindIR::Katex)
 }
 
 fn emit_directory(
     out_dir: &Path,
     manifest: &MapIR,
     ports: &BTreeMap<PortId, PortIR>,
+    assets: &AssetTable,
 ) -> Result<(), BundleError> {
     let title = escape_html(&manifest.map.title);
+    let has_katex = uses_katex(manifest);
+
+    let katex_head = if has_katex {
+        r#"  <link rel="stylesheet" href="./rt/katex.min.css">
+  <script src="./rt/katex.min.js" defer></script>
+"#
+    } else {
+        ""
+    };
+
     let index_html = format!(
         r#"<!doctype html>
 <html lang="en">
@@ -68,7 +98,7 @@ fn emit_directory(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="./app.css">
-</head>
+{katex_head}</head>
 <body>
   <div id="scopic-app"></div>
   <script src="./app.js" defer></script>
@@ -80,6 +110,16 @@ fn emit_directory(
     write_bytes(&out_dir.join("index.html"), index_html.as_bytes())?;
     write_bytes(&out_dir.join("app.css"), SHELL_CSS.as_bytes())?;
     write_bytes(&out_dir.join("app.js"), SHELL_JS.as_bytes())?;
+
+    if has_katex {
+        let rt_dir = out_dir.join("rt");
+        fs::create_dir_all(&rt_dir).map_err(|source| BundleError::Io {
+            path: rt_dir.clone(),
+            source,
+        })?;
+        write_bytes(&rt_dir.join("katex.min.css"), KATEX_CSS.as_bytes())?;
+        write_bytes(&rt_dir.join("katex.min.js"), KATEX_JS.as_bytes())?;
+    }
 
     let manifest_json = serde_json::to_vec_pretty(manifest)?;
     write_bytes(&out_dir.join("manifest.json"), &manifest_json)?;
@@ -95,6 +135,20 @@ fn emit_directory(
         write_bytes(&ports_dir.join(format!("{id}.json")), &shard_json)?;
     }
 
+    if !assets.entries.is_empty() {
+        let assets_dir = out_dir.join("assets");
+        fs::create_dir_all(&assets_dir).map_err(|source| BundleError::Io {
+            path: assets_dir.clone(),
+            source,
+        })?;
+        for (hash, entry) in &assets.entries {
+            write_bytes(
+                &assets_dir.join(format!("{hash}.{}", entry.ext)),
+                &entry.bytes,
+            )?;
+        }
+    }
+
     Ok(())
 }
 
@@ -102,11 +156,44 @@ fn emit_single_file(
     out_dir: &Path,
     manifest: &MapIR,
     ports: &BTreeMap<PortId, PortIR>,
+    assets: &AssetTable,
 ) -> Result<(), BundleError> {
     let title = escape_html(&manifest.map.title);
-    let payload_json = serde_json::to_string(&EmbeddedPayload { manifest, ports })?;
+    let has_katex = uses_katex(manifest);
+
+    let embedded_assets: BTreeMap<&Hash128, EmbeddedAsset<'_>> = assets
+        .entries
+        .iter()
+        .map(|(h, entry)| {
+            (
+                h,
+                EmbeddedAsset {
+                    mime: &entry.mime,
+                    ext: &entry.ext,
+                    base64: BASE64.encode(&entry.bytes),
+                },
+            )
+        })
+        .collect();
+
+    let payload_json = serde_json::to_string(&EmbeddedPayload {
+        manifest,
+        ports,
+        assets: embedded_assets,
+    })?;
     let safe_json = payload_json.replace("</", r"<\/");
     let safe_js = SHELL_JS.replace("</", r"<\/");
+
+    let katex_block = if has_katex {
+        let safe_katex_js = KATEX_JS.replace("</", r"<\/");
+        format!(
+            r#"  <style>{KATEX_CSS}</style>
+  <script>{safe_katex_js}</script>
+"#
+        )
+    } else {
+        String::new()
+    };
 
     let html = format!(
         r#"<!doctype html>
@@ -116,7 +203,7 @@ fn emit_single_file(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} — ScOpic</title>
   <style>{SHELL_CSS}</style>
-</head>
+{katex_block}</head>
 <body>
   <div id="scopic-app"></div>
   <script>window.__SCOPIC_BUNDLE__ = {safe_json};</script>

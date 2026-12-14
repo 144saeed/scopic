@@ -121,6 +121,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 Path::new(out_dir.as_str()),
                 &compiled.manifest,
                 &compiled.ports,
+                &compiled.assets,
                 &mode,
             )
             .map_err(|e| e.to_string())?;

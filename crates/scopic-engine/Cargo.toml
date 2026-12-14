@@ -8,6 +8,7 @@
     description = "ScOpic internal crate: scopic-engine"
 
     [dependencies]
+    ammonia.workspace = true
     blake3.workspace = true
     rayon.workspace = true
     scopic-config.workspace = true

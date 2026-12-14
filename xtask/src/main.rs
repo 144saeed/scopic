@@ -168,7 +168,7 @@ fn gen_ir() -> Result<()> {
     if !status.success() {
         bail!("ts-rs binding export failed with {status}");
     }
-
+    
     // Build barrel index.ts in deterministic sorted order
     let mut exports: Vec<String> = fs::read_dir(ts_dir)?
         .filter_map(std::result::Result::ok)

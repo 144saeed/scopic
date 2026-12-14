@@ -96,7 +96,14 @@ title: Euler Solver
 
         // 4. Emit both Directory bundle and Single-file HTML bundle
         let dist_dir = map_dir.join("dist");
-        emit_bundle(&dist_dir, &out.manifest, &out.ports, &EmitMode::Directory).expect("emit dir");
+        emit_bundle(
+            &dist_dir,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::Directory,
+        )
+        .expect("emit dir");
         assert!(dist_dir.join("index.html").exists());
         assert!(dist_dir.join("app.js").exists());
         assert!(dist_dir.join("app.css").exists());
@@ -109,6 +116,7 @@ title: Euler Solver
             &single_dir,
             &out.manifest,
             &out.ports,
+            &out.assets,
             &EmitMode::SingleFile,
         )
         .expect("emit single");

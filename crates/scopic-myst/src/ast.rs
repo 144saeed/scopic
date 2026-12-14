@@ -28,6 +28,14 @@ pub struct PortAst {
     pub source_hash: Hash128,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Align {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Block {
     Heading {
@@ -36,12 +44,32 @@ pub enum Block {
         target: Option<String>,
     },
     Paragraph(Vec<Node<Inline>>),
+    List {
+        ordered: bool,
+        start: Option<u64>,
+        items: Vec<Vec<Node<Block>>>,
+    },
+    Table {
+        align: Vec<Align>,
+        head: Vec<Vec<Node<Inline>>>,
+        rows: Vec<Vec<Vec<Node<Inline>>>>,
+    },
+    BlockQuote(Vec<Node<Block>>),
+    ThematicBreak,
     Code {
         lang: Option<String>,
         text: String,
     },
+    Math {
+        tex: String,
+        label: Option<String>,
+    },
     Directive(DirectiveNode),
-    ThematicBreak,
+    Html(String),
+    FootnoteDef {
+        label: String,
+        blocks: Vec<Node<Block>>,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -65,7 +93,28 @@ pub enum Inline {
     Text(String),
     Emph(Vec<Node<Inline>>),
     Strong(Vec<Node<Inline>>),
+    Strike(Vec<Node<Inline>>),
     Code(String),
+    Math(String),
+    Link {
+        href: String,
+        title: Option<String>,
+        children: Vec<Node<Inline>>,
+    },
+    Image {
+        src: String,
+        alt: String,
+    },
+    Role {
+        name: String,
+        content: String,
+    },
+    Cite {
+        keys: Vec<String>,
+        bracketed: bool,
+    },
+    FootnoteRef(String),
     SoftBreak,
     HardBreak,
+    Html(String),
 }

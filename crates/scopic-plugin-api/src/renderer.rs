@@ -1,6 +1,8 @@
 use scopic_config::MapConfig;
 use scopic_ir::{
-    AnchorIR, AnchorTargetIR, BlockIR, BlockKindIR, DiagnosticIR, InlineIR, PortId, RelPath,
+    AnchorIR, AnchorKey, AnchorRefIR, AnchorTargetIR, AssetRefIR, BlockIR, BlockKindIR,
+    DiagnosticIR, InlineIR, LabelId, LabelRefIR, LinkTypeIR, PortId, RelPath, RuntimeKindIR,
+    SymbolLocIR,
 };
 use scopic_myst::{Block, DirectiveNode, Inline, Node, Span};
 use std::sync::Arc;
@@ -17,19 +19,65 @@ pub enum RenderError {
         arg: String,
         reason: String,
     },
+
+    #[error("invalid option `{option}` for directive `{{{directive}}}`: {reason}")]
+    InvalidOption {
+        directive: &'static str,
+        option: String,
+        reason: String,
+    },
 }
 
-/// Capability surface handed to directive renderers by the compiler (§8.3).
+/// Base directory for relative path resolution (§3.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathBase {
+    MapDir,
+    TargetRoot,
+}
+
+/// Resolved relative path tagged with its origin root.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedPath {
+    pub base: PathBase,
+    pub path: RelPath,
+}
+
+/// Cross-link or bidirectional binding edge emitted during block/role rendering.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingEdge {
+    CrossLink {
+        to: PortId,
+        link_type: LinkTypeIR,
+        label: Option<String>,
+        is_inline_role: bool,
+    },
+    Implements {
+        anchor_key: AnchorKey,
+        label: LabelId,
+    },
+}
+
+/// Capability surface handed to directive and role renderers by the compiler (§8.3).
 pub trait RenderCtx {
     fn port_id(&self) -> &PortId;
     fn config(&self) -> &MapConfig;
+    fn resolve_path(&self, raw: &str) -> Result<ResolvedPath, String>;
+    fn read_file(&self, path: &ResolvedPath) -> Result<Arc<[u8]>, String>;
+    fn add_asset(&mut self, bytes: Arc<[u8]>, mime: &str, ext: &str) -> AssetRefIR;
+    fn require_runtime(&mut self, kind: RuntimeKindIR);
     fn resolve_port(&self, id_or_alias: &str) -> Option<PortId>;
     fn port_title(&self, id: &PortId) -> Option<String>;
     fn port_summary(&self, id: &PortId) -> Option<Vec<InlineIR>>;
     fn is_canonical_child(&self, child: &PortId) -> bool;
+    fn resolve_label(&self, label: &str) -> Option<LabelRefIR>;
+    fn claim_label_number(&mut self, label: Option<&str>) -> Option<String>;
+    fn implementations_for(&self, label: &str) -> Vec<AnchorRefIR>;
+    fn resolve_symbol(&self, raw_target: &str) -> (Option<SymbolLocIR>, Option<AnchorRefIR>);
     fn resolve_anchor(&mut self, target: &AnchorTargetIR, name: &str, span: Span) -> AnchorIR;
+    fn register_edge(&mut self, edge: PendingEdge);
     fn compile_blocks(&mut self, blocks: &[Node<Block>]) -> Vec<BlockIR>;
     fn compile_inlines(&mut self, inlines: &[Node<Inline>]) -> Vec<InlineIR>;
+    fn sanitize_html(&mut self, raw: &str, span: Span) -> String;
     fn diag(&mut self, diagnostic: DiagnosticIR);
     fn source_path(&self) -> &RelPath;
 }
@@ -49,6 +97,22 @@ pub trait Renderer: Send + Sync + 'static {
         node: &DirectiveNode,
         span: Span,
     ) -> Result<BlockKindIR, RenderError>;
+}
+
+/// Inline role renderer seam (§8.3, H-04).
+pub trait RoleRenderer: Send + Sync + 'static {
+    fn name(&self) -> &'static str;
+
+    /// Compile an inline role `{name}`\`content\` into an [`InlineIR`] node.
+    ///
+    /// # Errors
+    /// Returns [`RenderError`] if the role content is malformed.
+    fn compile(
+        &self,
+        ctx: &mut dyn RenderCtx,
+        content: &str,
+        span: Span,
+    ) -> Result<InlineIR, RenderError>;
 }
 
 /// Helper to read raw bytes through an object-safe source handle if needed.

@@ -1,167 +1,429 @@
-import type { PortId } from '../ir/loader';
-    import type { AnchorIR, BlockIR, PortalIR } from '../ir/generated';
-    import { renderInlines } from './inlines';
+import type { PortId } from "../ir/loader";
+import type {
+  AnchorIR,
+  AssetRefIR,
+  BlockIR,
+  DiagnosticIR,
+  PortalIR,
+} from "../ir/generated";
+import {
+  type InlineRenderContext,
+  renderInlines,
+  renderTexInto,
+} from "./inlines";
 
-    export interface RenderCallbacks {
-      onNavigatePort: (targetId: PortId, sourceCardEl: HTMLElement) => void;
+export interface RenderCallbacks {
+  onZoomInPort: (targetId: PortId, sourceCardEl: HTMLElement) => void;
+  onTeleportPort: (targetId: PortId, focusBlockId?: string) => void;
+  resolveAssetUrl: (asset: AssetRefIR) => string;
+  diagnostics: readonly DiagnosticIR[];
+  macros?: Record<string, string>;
+}
+
+export function renderBlocks(
+  blocks: readonly BlockIR[],
+  container: HTMLElement,
+  callbacks: RenderCallbacks,
+): void {
+  const inlineCtx: InlineRenderContext = {
+    onTeleport: callbacks.onTeleportPort,
+    resolveAssetUrl: callbacks.resolveAssetUrl,
+    macros: callbacks.macros,
+  };
+
+  for (const block of blocks) {
+    const el = renderSingleBlock(block, callbacks, inlineCtx);
+    if (el) {
+      el.dataset.blockId = block.id;
+      el.id = block.id;
+      container.appendChild(el);
     }
+  }
+}
 
-    export function renderBlocks(
-      blocks: readonly BlockIR[],
-      container: HTMLElement,
-      callbacks: RenderCallbacks,
-    ): void {
-      for (const block of blocks) {
-        const el = renderSingleBlock(block, callbacks);
-        if (el) {
-          el.dataset.blockId = block.id;
-          container.appendChild(el);
-        }
-      }
+function renderSingleBlock(
+  block: BlockIR,
+  callbacks: RenderCallbacks,
+  inlineCtx: InlineRenderContext,
+): HTMLElement | null {
+  switch (block.type) {
+    case "heading": {
+      const level = Math.min(Math.max(block.level, 1), 6);
+      const h = document.createElement(`h${level}`);
+      h.dataset.slug = block.slug;
+      h.className = `sc-heading sc-h${level}`;
+      renderInlines(block.inlines, h, inlineCtx);
+      return h;
     }
-
-    function renderSingleBlock(block: BlockIR, callbacks: RenderCallbacks): HTMLElement | null {
-      switch (block.type) {
-        case 'heading': {
-          const level = Math.min(Math.max(block.level, 1), 6);
-          const h = document.createElement(`h${level}`);
-          h.id = block.slug;
-          h.className = `sc-heading sc-h${level}`;
-          renderInlines(block.inlines, h);
-          return h;
-        }
-        case 'paragraph': {
-          const p = document.createElement('p');
-          p.className = 'sc-paragraph';
-          renderInlines(block.inlines, p);
-          return p;
-        }
-        case 'portal_grid': {
-          const grid = document.createElement('section');
-          grid.className = 'sc-portal-grid';
-          for (const card of block.cards) {
-            grid.appendChild(renderPortalCard(card, callbacks));
-          }
-          return grid;
-        }
-        case 'anchor':
-          return renderAnchorBlock(block);
-        case 'error': {
-          const box = document.createElement('div');
-          box.className = 'sc-error-block';
-          box.textContent = `Directive compile error (diagnostic #${block.diagnostic})`;
-          return box;
-        }
-        case 'custom': {
-          const box = document.createElement('div');
-          box.className = 'sc-custom-block';
-          box.textContent = `[custom:${block.renderer}]`;
-          return box;
-        }
-      }
+    case "paragraph": {
+      const p = document.createElement("p");
+      p.className = "sc-paragraph";
+      renderInlines(block.inlines, p, inlineCtx);
+      return p;
     }
-
-    function renderPortalCard(card: PortalIR, callbacks: RenderCallbacks): HTMLElement {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `sc-portal-card sc-emphasis-${card.emphasis}`;
-      btn.dataset.targetPort = card.target;
-
-      const header = document.createElement('div');
-      header.className = 'sc-portal-header';
-
-      const title = document.createElement('span');
-      title.className = 'sc-portal-title';
-      renderInlines(card.title, title);
-      header.appendChild(title);
-
-      const badge = document.createElement('span');
-      badge.className = 'sc-portal-badge';
-      badge.textContent = card.kind.type === 'child' ? 'Zoom in →' : `↗ ${card.kind.link_type}`;
-      header.appendChild(badge);
-      btn.appendChild(header);
-
-      if (card.summary && card.summary.length > 0) {
-        const sum = document.createElement('p');
-        sum.className = 'sc-portal-summary';
-        renderInlines(card.summary, sum);
-        btn.appendChild(sum);
-      }
-
-      btn.addEventListener('click', () => {
-        callbacks.onNavigatePort(card.target, btn);
-      });
-
-      return btn;
-    }
-
-    function renderAnchorBlock(anchor: AnchorIR): HTMLElement {
-      const figure = document.createElement('figure');
-      figure.className = `sc-anchor sc-drift-${anchor.drift.state}`;
-      figure.id = `anchor-${anchor.name}`;
-
-      const bar = document.createElement('figcaption');
-      bar.className = 'sc-anchor-header';
-
-      const left = document.createElement('span');
-      left.className = 'sc-anchor-meta';
-
-      const nameEl = document.createElement('strong');
-      nameEl.className = 'sc-anchor-name';
-      nameEl.textContent = anchor.name;
-      left.appendChild(nameEl);
-
-      if (anchor.slice) {
-        const loc = document.createElement('span');
-        loc.className = 'sc-anchor-loc';
-        loc.textContent = ` · ${anchor.slice.file}:${anchor.slice.start_line}–${anchor.slice.end_line}`;
-        left.appendChild(loc);
-      }
-      bar.appendChild(left);
-
-      const pill = document.createElement('span');
-      pill.className = `sc-drift-pill sc-drift-${anchor.drift.state}`;
-      pill.textContent = anchor.drift.state;
-      bar.appendChild(pill);
-      figure.appendChild(bar);
-
-      if (anchor.slice) {
-        const pre = document.createElement('pre');
-        pre.className = 'sc-code-block';
-        const code = document.createElement('code');
-        anchor.slice.lines.forEach((hlLine, idx) => {
-          const lineSpan = document.createElement('span');
-          lineSpan.className = 'sc-code-line';
-
-          const numSpan = document.createElement('span');
-          numSpan.className = 'sc-line-num';
-          numSpan.textContent = String((anchor.slice?.start_line ?? 1) + idx);
-          lineSpan.appendChild(numSpan);
-
-          const textSpan = document.createElement('span');
-          textSpan.className = 'sc-line-text';
-          for (const [, text] of hlLine) {
-            textSpan.appendChild(document.createTextNode(text));
-          }
-          lineSpan.appendChild(textSpan);
-          code.appendChild(lineSpan);
-        });
-        pre.appendChild(code);
-        figure.appendChild(pre);
+    case "list": {
+      let list: HTMLOListElement | HTMLUListElement;
+      if (block.ordered) {
+        const ol = document.createElement("ol");
+        if (block.start != null) {
+          ol.start = Number(block.start);
+        }
+        list = ol;
       } else {
-        const missing = document.createElement('div');
-        missing.className = 'sc-anchor-missing';
-        missing.textContent = `Unresolved anchor target (${anchor.target.type})`;
-        figure.appendChild(missing);
+        list = document.createElement("ul");
       }
-
-      if (anchor.caption && anchor.caption.length > 0) {
-        const cap = document.createElement('div');
-        cap.className = 'sc-anchor-caption';
-        renderInlines(anchor.caption, cap);
+      list.className = "sc-list";
+      for (const itemBlocks of block.items) {
+        const li = document.createElement("li");
+        renderBlocks(itemBlocks, li, callbacks);
+        list.appendChild(li);
+      }
+      return list;
+    }
+    case "table": {
+      const wrap = document.createElement("div");
+      wrap.className = "sc-table-wrap";
+      const table = document.createElement("table");
+      table.className = "sc-table";
+      if (block.head.length > 0) {
+        const thead = document.createElement("thead");
+        const tr = document.createElement("tr");
+        block.head.forEach((cell: any, idx: number) => {
+          const th = document.createElement("th");
+          const align = block.align[idx];
+          if (align && align !== "none") th.style.textAlign = align;
+          renderInlines(cell, th, inlineCtx);
+          tr.appendChild(th);
+        });
+        thead.appendChild(tr);
+        table.appendChild(thead);
+      }
+      if (block.rows.length > 0) {
+        const tbody = document.createElement("tbody");
+        for (const row of block.rows) {
+          const tr = document.createElement("tr");
+          row.forEach((cell: any, idx: number) => {
+            const td = document.createElement("td");
+            const align = block.align[idx];
+            if (align && align !== "none") td.style.textAlign = align;
+            renderInlines(cell, td, inlineCtx);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+      }
+      wrap.appendChild(table);
+      return wrap;
+    }
+    case "block_quote": {
+      const bq = document.createElement("blockquote");
+      bq.className = "sc-blockquote";
+      renderBlocks(block.children, bq, callbacks);
+      return bq;
+    }
+    case "thematic_break": {
+      const hr = document.createElement("hr");
+      hr.className = "sc-hr";
+      return hr;
+    }
+    case "code": {
+      const figure = document.createElement("figure");
+      figure.className = "sc-code-figure";
+      const pre = document.createElement("pre");
+      pre.className = "sc-code-block";
+      const code = document.createElement("code");
+      const emphSet = new Set(block.emphasize);
+      block.lines.forEach((hlLine: any, idx: number) => {
+        const lineNum = idx + 1;
+        const lineSpan = document.createElement("span");
+        lineSpan.className = emphSet.has(lineNum)
+          ? "sc-code-line sc-code-line-emph"
+          : "sc-code-line";
+        for (const [, text] of hlLine) {
+          lineSpan.appendChild(document.createTextNode(text));
+        }
+        code.appendChild(lineSpan);
+      });
+      pre.appendChild(code);
+      figure.appendChild(pre);
+      if (block.caption && block.caption.length > 0) {
+        const cap = document.createElement("figcaption");
+        cap.className = "sc-anchor-caption";
+        renderInlines(block.caption, cap, inlineCtx);
         figure.appendChild(cap);
       }
-
       return figure;
     }
-    
+    case "math": {
+      const box = document.createElement("div");
+      box.className = "sc-math-block";
+
+      const row = document.createElement("div");
+      row.className = "sc-math-row";
+
+      const formula = document.createElement("div");
+      formula.className = "sc-math-formula";
+      renderTexInto(block.tex, formula, true, callbacks.macros);
+      row.appendChild(formula);
+
+      if (block.number) {
+        const num = document.createElement("span");
+        num.className = "sc-math-number";
+        num.textContent = `(${block.number})`;
+        row.appendChild(num);
+      }
+      box.appendChild(row);
+
+      if (block.implemented_by.length > 0) {
+        const bar = document.createElement("div");
+        bar.className = "sc-math-impl-bar";
+        const lbl = document.createElement("span");
+        lbl.className = "sc-impl-label";
+        lbl.textContent = "Implemented by: ";
+        bar.appendChild(lbl);
+
+        for (const anchorRef of block.implemented_by) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "sc-impl-chip";
+          chip.textContent = `${anchorRef.key} ↗`;
+          chip.addEventListener("click", () => {
+            callbacks.onTeleportPort(anchorRef.port, anchorRef.block);
+          });
+          bar.appendChild(chip);
+        }
+        box.appendChild(bar);
+      }
+
+      return box;
+    }
+    case "admonition": {
+      const aside = document.createElement("aside");
+      aside.className = `sc-admonition sc-admonition-${block.kind}`;
+
+      const header = document.createElement("div");
+      header.className = "sc-admonition-title";
+      if (block.title && block.title.length > 0) {
+        renderInlines(block.title, header, inlineCtx);
+      } else {
+        header.textContent = block.kind.toUpperCase();
+      }
+      aside.appendChild(header);
+
+      const body = document.createElement("div");
+      body.className = "sc-admonition-body";
+      renderBlocks(block.children, body, callbacks);
+      aside.appendChild(body);
+      return aside;
+    }
+    case "figure": {
+      const figure = document.createElement("figure");
+      figure.className = "sc-figure";
+      const img = document.createElement("img");
+      img.className = "sc-figure-img";
+      img.alt = block.alt;
+      img.src = callbacks.resolveAssetUrl(block.asset);
+      if (block.width) {
+        img.style.width = block.width;
+      }
+      figure.appendChild(img);
+
+      if ((block.caption && block.caption.length > 0) || block.number) {
+        const cap = document.createElement("figcaption");
+        cap.className = "sc-figure-caption";
+        if (block.number) {
+          const prefix = document.createElement("strong");
+          prefix.textContent = `Figure ${block.number}: `;
+          cap.appendChild(prefix);
+        }
+        if (block.caption) {
+          renderInlines(block.caption, cap, inlineCtx);
+        }
+        figure.appendChild(cap);
+      }
+      return figure;
+    }
+    case "portal_grid": {
+      const grid = document.createElement("section");
+      grid.className = "sc-portal-grid";
+      for (const card of block.cards) {
+        grid.appendChild(renderPortalCard(card, callbacks, inlineCtx));
+      }
+      return grid;
+    }
+    case "anchor":
+      return renderAnchorBlock(block, callbacks, inlineCtx);
+    case "html": {
+      const div = document.createElement("div");
+      div.className = "sc-raw-html";
+      div.innerHTML = block.sanitized;
+      return div;
+    }
+    case "bibliography":
+      return null;
+    case "error": {
+      const box = document.createElement("div");
+      box.className = "sc-error-block";
+      const diag = callbacks.diagnostics[block.diagnostic];
+      if (diag) {
+        const loc = diag.span ? ` (${diag.span.file}:${diag.span.line})` : "";
+        box.textContent = `[${diag.code}] ${diag.message}${loc}`;
+      } else {
+        box.textContent = `Directive compile error (diagnostic #${block.diagnostic})`;
+      }
+      return box;
+    }
+    case "custom": {
+      const box = document.createElement("div");
+      box.className = "sc-custom-block";
+      box.textContent = `[custom:${block.renderer}]`;
+      return box;
+    }
+    default:
+      return null;
+  }
+}
+
+function renderPortalCard(
+  card: PortalIR,
+  callbacks: RenderCallbacks,
+  inlineCtx: InlineRenderContext,
+): HTMLElement {
+  const isChild = card.kind.type === "child";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = [
+    "sc-portal-card",
+    `sc-emphasis-${card.emphasis}`,
+    isChild ? "sc-portal-child" : "sc-portal-teleport",
+  ].join(" ");
+  btn.dataset.targetPort = card.target;
+
+  const header = document.createElement("div");
+  header.className = "sc-portal-header";
+
+  const title = document.createElement("span");
+  title.className = "sc-portal-title";
+  renderInlines(card.title, title, inlineCtx);
+  header.appendChild(title);
+
+  const badge = document.createElement("span");
+  badge.className = "sc-portal-badge";
+  badge.textContent = isChild ? "Zoom in →" : `↗ ${card.kind.link_type}`;
+  header.appendChild(badge);
+  btn.appendChild(header);
+
+  if (card.summary && card.summary.length > 0) {
+    const sum = document.createElement("p");
+    sum.className = "sc-portal-summary";
+    renderInlines(card.summary, sum, inlineCtx);
+    btn.appendChild(sum);
+  }
+
+  btn.addEventListener("click", () => {
+    if (isChild) {
+      callbacks.onZoomInPort(card.target, btn);
+    } else {
+      callbacks.onTeleportPort(card.target);
+    }
+  });
+
+  return btn;
+}
+
+function renderAnchorBlock(
+  anchor: AnchorIR,
+  callbacks: RenderCallbacks,
+  inlineCtx: InlineRenderContext,
+): HTMLElement {
+  const figure = document.createElement("figure");
+  figure.className = `sc-anchor sc-drift-${anchor.drift.state}`;
+  figure.dataset.anchorName = anchor.name;
+
+  const bar = document.createElement("figcaption");
+  bar.className = "sc-anchor-header";
+
+  const left = document.createElement("span");
+  left.className = "sc-anchor-meta";
+
+  const nameEl = document.createElement("strong");
+  nameEl.className = "sc-anchor-name";
+  nameEl.textContent = anchor.name;
+  left.appendChild(nameEl);
+
+  if (anchor.slice) {
+    const loc = document.createElement("span");
+    loc.className = "sc-anchor-loc";
+    loc.textContent = ` · ${anchor.slice.file}:${anchor.slice.start_line}–${anchor.slice.end_line}`;
+    left.appendChild(loc);
+  }
+  bar.appendChild(left);
+
+  const right = document.createElement("span");
+  right.className = "sc-anchor-actions";
+
+  for (const eqRef of anchor.implements) {
+    const eqBtn = document.createElement("button");
+    eqBtn.type = "button";
+    eqBtn.className = "sc-implements-pill";
+    eqBtn.textContent = eqRef.number
+      ? `Implements Eq. (${eqRef.number}) ↗`
+      : `Implements ${eqRef.label} ↗`;
+    eqBtn.addEventListener("click", () => {
+      callbacks.onTeleportPort(eqRef.port, eqRef.block);
+    });
+    right.appendChild(eqBtn);
+  }
+
+  const pill = document.createElement("span");
+  pill.className = `sc-drift-pill sc-drift-${anchor.drift.state}`;
+  pill.textContent = anchor.drift.state;
+  right.appendChild(pill);
+
+  bar.appendChild(right);
+  figure.appendChild(bar);
+
+  if (anchor.slice) {
+    const pre = document.createElement("pre");
+    pre.className = "sc-code-block";
+    const code = document.createElement("code");
+    const emphSet = new Set(anchor.slice.emphasize);
+    anchor.slice.lines.forEach((hlLine, idx) => {
+      const lineNum = (anchor.slice?.start_line ?? 1) + idx;
+      const lineSpan = document.createElement("span");
+      lineSpan.className = emphSet.has(idx + 1)
+        ? "sc-code-line sc-code-line-emph"
+        : "sc-code-line";
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "sc-line-num";
+      numSpan.textContent = String(lineNum);
+      lineSpan.appendChild(numSpan);
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "sc-line-text";
+      for (const [, text] of hlLine) {
+        textSpan.appendChild(document.createTextNode(text));
+      }
+      lineSpan.appendChild(textSpan);
+      code.appendChild(lineSpan);
+    });
+    pre.appendChild(code);
+    figure.appendChild(pre);
+  } else {
+    const missing = document.createElement("div");
+    missing.className = "sc-anchor-missing";
+    missing.textContent = `Unresolved anchor target (${anchor.target.type})`;
+    figure.appendChild(missing);
+  }
+
+  if (anchor.caption && anchor.caption.length > 0) {
+    const cap = document.createElement("div");
+    cap.className = "sc-anchor-caption";
+    renderInlines(anchor.caption, cap, inlineCtx);
+    figure.appendChild(cap);
+  }
+
+  return figure;
+}
