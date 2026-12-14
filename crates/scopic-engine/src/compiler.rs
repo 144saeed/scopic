@@ -40,9 +40,10 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         ports: parsed_list,
         id_to_idx,
         alias_to_id,
+        diagnostics: identity_diagnostics,
     } = parse_all_ports(inputs)?;
 
-    let mut map_diagnostics = Vec::new();
+    let mut map_diagnostics = identity_diagnostics;
     let topo_inputs: Vec<PortTopologyInput> = parsed_list
         .iter()
         .map(|p| PortTopologyInput {
@@ -120,10 +121,83 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
     })
 }
 
+/// Choose a Port's id (F-1..F-3), recording `SCOP-I202` / `SCOP-I203` on its AST.
+fn resolve_port_id(
+    fm: &PortFrontmatter,
+    fm_span: Span,
+    source_path: &RelPath,
+    ast: &mut PortAst,
+) -> PortId {
+    let implicit = derive_implicit_id(source_path);
+    match &fm.id {
+        Some(explicit) if is_valid_port_id(explicit) => explicit.clone(),
+        Some(explicit) => {
+            ast.diagnostics.push(identity_diag(
+                "SCOP-I202",
+                SeverityIR::Error,
+                format!("invalid Port id `{explicit}`; falling back to implicit id `{implicit}`"),
+                &implicit,
+                source_path,
+                fm_span,
+                Some("ids must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be at most 64 chars"),
+            ));
+            implicit
+        }
+        None => {
+            ast.diagnostics.push(identity_diag(
+                "SCOP-I203",
+                SeverityIR::Hint,
+                format!("Port uses implicit id `{implicit}` derived from its path"),
+                &implicit,
+                source_path,
+                fm_span,
+                Some("add `id:` to the frontmatter so renaming the file keeps links stable"),
+            ));
+            implicit
+        }
+    }
+}
+
+/// Register frontmatter aliases (F-2), recording `SCOP-I204` for collisions.
+fn register_aliases(
+    parsed_list: &mut [ParsedPort],
+    id_to_idx: &BTreeMap<PortId, usize>,
+    alias_to_id: &mut BTreeMap<String, PortId>,
+) {
+    // Pass 2 — aliases (F-2): must not collide with any id or an earlier alias
+    // (earlier = sorted map-relative path order, so the outcome is deterministic).
+    for port in parsed_list.iter_mut() {
+        for alias in &port.frontmatter.aliases {
+            let clash = if id_to_idx.contains_key(alias) {
+                Some(format!("the Port id `{alias}`"))
+            } else {
+                alias_to_id
+                    .get(alias)
+                    .map(|owner| format!("an alias of Port `{owner}`"))
+            };
+            if let Some(what) = clash {
+                port.ast.diagnostics.push(identity_diag(
+                    "SCOP-I204",
+                    SeverityIR::Error,
+                    format!("alias `{alias}` collides with {what}; alias ignored"),
+                    &port.id,
+                    &port.source_path,
+                    port.frontmatter_span,
+                    None,
+                ));
+            } else {
+                alias_to_id.insert(alias.clone(), port.id.clone());
+            }
+        }
+    }
+}
+
 struct ParsedMap {
     ports: Vec<ParsedPort>,
     id_to_idx: BTreeMap<PortId, usize>,
     alias_to_id: BTreeMap<String, PortId>,
+    /// Identity diagnostics not attributable to a surviving Port (e.g. `SCOP-I201`).
+    diagnostics: Vec<DiagnosticIR>,
 }
 
 fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError> {
@@ -139,21 +213,36 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
     let mut parsed_list = Vec::with_capacity(raw_asts.len());
     let mut id_to_idx: BTreeMap<PortId, usize> = BTreeMap::new();
     let mut alias_to_id: BTreeMap<String, PortId> = BTreeMap::new();
+    let mut map_diagnostics: Vec<DiagnosticIR> = Vec::new();
 
+    // Pass 1 — ids (F-1..F-3). Files arrive sorted, so "first path wins" is deterministic.
     for item in raw_asts {
-        let (source_path, ast) = item?;
+        let (source_path, mut ast) = item?;
         let (fm, fm_span) = ast.frontmatter.as_ref().map_or_else(
             || (PortFrontmatter::default(), Span::default()),
             |(f, s)| (f.clone(), *s),
         );
 
-        let implicit = derive_implicit_id(&source_path);
-        let id = match &fm.id {
-            Some(explicit) if is_valid_port_id(explicit) => explicit.clone(),
-            _ => implicit,
-        };
-        if id_to_idx.contains_key(&id) {
-            return Err(CompileError::DuplicatePortId(id));
+        let id = resolve_port_id(&fm, fm_span, &source_path, &mut ast);
+
+        if let Some(&first_idx) = id_to_idx.get(&id) {
+            let first: &ParsedPort = &parsed_list[first_idx];
+            let mut d = identity_diag(
+                "SCOP-I201",
+                SeverityIR::Error,
+                format!(
+                    "duplicate Port id `{id}`: `{source_path}` is ignored, `{}` keeps the id",
+                    first.source_path
+                ),
+                &id,
+                &source_path,
+                fm_span,
+                Some("give one of the Ports a different `id:`"),
+            );
+            d.related
+                .push(map_span(&first.source_path, first.frontmatter_span));
+            map_diagnostics.push(d);
+            continue;
         }
 
         let title_text = extract_title(&fm, &ast, &id);
@@ -165,10 +254,6 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
             .as_ref()
             .map(|s| vec![InlineIR::Text { text: s.clone() }]);
         let portal_targets = collect_portal_targets(&ast.blocks);
-
-        for alias in &fm.aliases {
-            alias_to_id.insert(alias.clone(), id.clone());
-        }
 
         let idx = parsed_list.len();
         id_to_idx.insert(id.clone(), idx);
@@ -185,10 +270,13 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
         });
     }
 
+    register_aliases(&mut parsed_list, &id_to_idx, &mut alias_to_id);
+
     Ok(ParsedMap {
         ports: parsed_list,
         id_to_idx,
         alias_to_id,
+        diagnostics: map_diagnostics,
     })
 }
 
@@ -250,7 +338,7 @@ fn compile_all_ports(
                         message: format!("self-link on Port `{}` dropped", p.id),
                         port: Some(p.id.clone()),
                         block: None,
-                        span: None,
+                        span: Some(map_span(&p.source_path, p.frontmatter_span)),
                         help: None,
                         related: Vec::new(),
                     });
@@ -270,7 +358,7 @@ fn compile_all_ports(
                     message: format!("frontmatter link references unknown Port `{}`", link.to),
                     port: Some(p.id.clone()),
                     block: None,
-                    span: None,
+                    span: Some(map_span(&p.source_path, p.frontmatter_span)),
                     help: None,
                     related: Vec::new(),
                 });
@@ -322,7 +410,11 @@ fn compile_all_ports(
                         origin,
                     });
                 }
-                PendingEdge::Implements { anchor_key, label } => {
+                PendingEdge::Implements {
+                    anchor_key,
+                    label,
+                    span,
+                } => {
                     if let Some(lbl_ir) = ref_index.labels.get(label) {
                         if lbl_ir.port != p.id {
                             cross_links.push(CrossLinkIR {
@@ -345,7 +437,7 @@ fn compile_all_ports(
                             ),
                             port: Some(p.id.clone()),
                             block: Some(block_id.clone()),
-                            span: None,
+                            span: Some(map_span(&p.source_path, *span)),
                             help: None,
                             related: Vec::new(),
                         });
@@ -956,6 +1048,40 @@ pub fn is_allowed_link_href(href: &str) -> bool {
         || h.starts_with('#')
 }
 
+#[allow(clippy::too_many_arguments)]
+fn identity_diag(
+    code: &str,
+    severity: SeverityIR,
+    message: String,
+    port: &PortId,
+    file: &RelPath,
+    span: Span,
+    help: Option<&str>,
+) -> DiagnosticIR {
+    DiagnosticIR {
+        code: code.to_owned(),
+        severity,
+        message,
+        port: Some(port.clone()),
+        block: None,
+        span: Some(map_span(file, span)),
+        help: help.map(str::to_owned),
+        related: Vec::new(),
+    }
+}
+
+/// Convert a map-file [`Span`] into an IR source span (G-5: every diagnostic gets a location).
+fn map_span(file: &RelPath, span: Span) -> SourceSpanIR {
+    SourceSpanIR {
+        file: file.clone(),
+        origin: SpanOriginIR::Map,
+        line: span.line.max(1),
+        col: span.col.max(1),
+        end_line: span.end_line.max(1),
+        end_col: span.end_col.max(1),
+    }
+}
+
 fn fresh_anchor(key: String, name: &str, target: AnchorTargetIR, slice: CodeSliceIR) -> AnchorIR {
     AnchorIR {
         key,
@@ -1383,8 +1509,10 @@ impl RenderCtx for EngineRenderCtx<'_> {
         sanitized
     }
 
-    fn diag(&mut self, diagnostic: DiagnosticIR) {
+    fn diag(&mut self, diagnostic: DiagnosticIR) -> u32 {
+        let idx = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
         self.diagnostics.push(diagnostic);
+        idx
     }
 
     fn source_path(&self) -> &RelPath {

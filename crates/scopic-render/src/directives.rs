@@ -326,7 +326,7 @@ pub fn apply_anchor_options(
     node: &DirectiveNode,
     anchor_ir: &mut scopic_ir::AnchorIR,
 ) {
-    for (k, v, _) in &node.options {
+    for (k, v, opt_span) in &node.options {
         match k.as_str() {
             "caption" if !v.is_empty() => {
                 anchor_ir.caption = Some(vec![InlineIR::Text { text: v.clone() }]);
@@ -352,6 +352,7 @@ pub fn apply_anchor_options(
                     ctx.register_edge(PendingEdge::Implements {
                         anchor_key: anchor_ir.key.clone(),
                         label: lbl.to_owned(),
+                        span: *opt_span,
                     });
                     if let Some(label_ref) = ctx.resolve_label(lbl) {
                         anchor_ir.implements.push(label_ref);

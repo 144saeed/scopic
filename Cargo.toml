@@ -34,7 +34,6 @@ scopic-source = { version = "0.1.0", path = "crates/scopic-source" }
 scopic-myst = { version = "0.1.0", path = "crates/scopic-myst" }
 scopic-plugin-api = { version = "0.1.0", path = "crates/scopic-plugin-api" }
 scopic-symbols = { version = "0.1.0", path = "crates/scopic-symbols" }
-scopic-drift = { version = "0.1.0", path = "crates/scopic-drift" }
 scopic-render = { version = "0.1.0", path = "crates/scopic-render" }
 scopic-engine = { version = "0.1.0", path = "crates/scopic-engine" }
 scopic-scaffold = { version = "0.1.0", path = "crates/scopic-scaffold" }

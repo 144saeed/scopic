@@ -54,6 +54,8 @@ pub enum PendingEdge {
     Implements {
         anchor_key: AnchorKey,
         label: LabelId,
+        /// Source span of the `:implements:` option, for diagnostics.
+        span: Span,
     },
 }
 
@@ -86,7 +88,9 @@ pub trait RenderCtx {
     fn compile_blocks(&mut self, blocks: &[Node<Block>]) -> Vec<BlockIR>;
     fn compile_inlines(&mut self, inlines: &[Node<Inline>]) -> Vec<InlineIR>;
     fn sanitize_html(&mut self, raw: &str, span: Span) -> String;
-    fn diag(&mut self, diagnostic: DiagnosticIR);
+    /// Record a diagnostic on the current Port and return its index in `PortIR.diagnostics`,
+    /// for use in `BlockKindIR::Error` / `InlineIR::Unresolved` placeholders.
+    fn diag(&mut self, diagnostic: DiagnosticIR) -> u32;
     fn source_path(&self) -> &RelPath;
 }
 

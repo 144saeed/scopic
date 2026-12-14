@@ -1,10 +1,12 @@
-import type { AssetRefIR, InlineIR } from "../ir/generated";
+import type { AssetRefIR, DiagnosticIR, InlineIR } from "../ir/generated";
 import type { PortId } from "../ir/loader";
 
 export interface InlineRenderContext {
   onTeleport?: (targetPort: PortId, focusBlockId?: string) => void;
   resolveAssetUrl?: (asset: AssetRefIR) => string;
   macros?: Record<string, string>;
+  /** Port diagnostics, indexed by `InlineIR::Unresolved.diagnostic` (G-5). */
+  diagnostics?: readonly DiagnosticIR[];
 }
 
 /** Link allowlist mirrored from the engine (§14.4): http(s), mailto, `#` fragments. */
@@ -195,7 +197,10 @@ export function renderInlines(
       case "unresolved": {
         const span = document.createElement("span");
         span.className = "sc-unresolved";
-        span.title = `Unresolved reference (diagnostic #${item.diagnostic})`;
+        const diag = ctx?.diagnostics?.[item.diagnostic];
+        span.title = diag
+          ? `[${diag.code}] ${diag.message}${diag.span ? ` (${diag.span.file}:${diag.span.line})` : ""}`
+          : `Unresolved reference (diagnostic #${item.diagnostic})`;
         span.textContent = item.text;
         parent.appendChild(span);
         break;

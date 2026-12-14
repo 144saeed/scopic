@@ -39,3 +39,10 @@ All notable changes to ScOpic will be documented in this file.
 
 - **D-02a: map directory is `.scopic/`** (supersedes D-02 `.scop/`). `PRODUCT_BLUEPRINT.md` → v2.0 per §0.3, `CORE_ARCHITECTURE.md` → v1.1. File names `scop.toml` / `scop.lock` are unchanged. The code already used `.scopic/`; removed the leftover `.scop/` entries from `.gitignore` and `bundles.json`.
 - Removed the remaining unused dependencies flagged by cargo 1.100 (`scopic-cli`→`scopic-drift`; `scopic-drift`→`scopic-ir`, `thiserror`).
+
+### Fixed (M1 step 4a — diagnostics, G-5 / AP-8)
+
+- `InlineIR::Unresolved.diagnostic` always pointed at diagnostic #0; `RenderCtx::diag` now returns the real index. The shell shows that diagnostic's code, message and `file:line` on hover.
+- A duplicate Port id no longer aborts the compile: `SCOP-I201` (first path wins, the other file is linked in `related`). Added `SCOP-I202` (invalid explicit id → implicit id), `SCOP-I203` (implicit id hint), `SCOP-I204` (alias collides with an id or an earlier alias; alias dropped). Removed `CompileError::DuplicatePortId`.
+- `SCOP-R401`/`R410` (frontmatter `links:`) and `SCOP-R402` (`:implements:` unknown label) now carry source spans.
+- Removed the unused `scopic-drift` workspace dependency (re-added in M3).

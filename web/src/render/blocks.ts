@@ -29,6 +29,7 @@ export function renderBlocks(
     onTeleport: callbacks.onTeleportPort,
     resolveAssetUrl: callbacks.resolveAssetUrl,
     macros: callbacks.macros,
+    diagnostics: callbacks.diagnostics,
   };
 
   for (const block of blocks) {

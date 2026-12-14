@@ -39,3 +39,27 @@ describe("link allowlist (§14.4)", () => {
     expect(host.textContent).toBe("click");
   });
 });
+
+describe("unresolved inline (G-5)", () => {
+  it("shows the referenced diagnostic's code, message and location", () => {
+    const host = document.createElement("p");
+    renderInlines([{ type: "unresolved", text: "nowhere", diagnostic: 1 }], host, {
+      diagnostics: [
+        { code: "SCOP-I203", severity: "hint", message: "implicit id", port: null, block: null, span: null, help: null, related: [] },
+        {
+          code: "SCOP-R401",
+          severity: "error",
+          message: "unknown Port reference `nowhere`",
+          port: "index",
+          block: null,
+          span: { file: "index.md", origin: "map", line: 3, col: 5, end_line: 3, end_col: 20 },
+          help: null,
+          related: [],
+        },
+      ],
+    });
+    const span = host.querySelector(".sc-unresolved") as HTMLElement;
+    expect(span.textContent).toBe("nowhere");
+    expect(span.title).toBe("[SCOP-R401] unknown Port reference `nowhere` (index.md:3)");
+  });
+});

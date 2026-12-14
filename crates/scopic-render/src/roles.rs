@@ -30,7 +30,6 @@ fn push_unresolved_diag(
     message: String,
     span: Span,
 ) -> u32 {
-    let diag_idx = 0;
     ctx.diag(DiagnosticIR {
         code: code.to_owned(),
         severity,
@@ -47,8 +46,7 @@ fn push_unresolved_diag(
         }),
         help: None,
         related: Vec::new(),
-    });
-    diag_idx
+    })
 }
 
 pub struct PortRoleRenderer;
