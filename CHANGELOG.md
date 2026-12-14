@@ -131,3 +131,7 @@ All notable changes to ScOpic will be documented in this file.
 
 - Pinch-in (trackpad `ctrlKey` wheel, positive `deltaY` > 40 within 250 ms) and wheel **overscroll** at the top of a Port (cumulative < −120 within 250 ms) go Up, with a 300 ms cool-down. Deliberate reading of §12.6.6: scrolling up inside a page never zooms out, momentum that reaches the top does not either (the layer must have been at rest at the top for 250 ms), and pinch-*out* (zoom in) is never Up. Inside the stage, Ctrl+wheel-down is Up rather than browser page zoom (Ctrl+− still zooms the page).
 - MG-7: frame pacing is sampled during zooms; a zoom with more than 3 frames over 32 ms switches the session to crossfade (`console.info`). Devices with ≤ 2 cores and ≤ 2 GB memory start in crossfade.
+
+### Showcase example
+
+- `examples/showcase/`: a complete map explaining a 1-D heat-equation solver (Rust core, Python driver) — zoom and teleport, numbered equations with `{eq}`/`{ref}`, `:implements:` between equations and code, figure, admonitions, table, footnote, auto cards, Related panel, raw HTML, deep links. `just demo` builds it into one HTML file and opens it; `cargo test -p scopic-testkit --test fixtures` keeps it free of errors and warnings.

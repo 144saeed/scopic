@@ -1,3 +1,4 @@
 # Fixtures and vendored test data are byte-exact inputs (spans, hashes).
 fixtures/** text eol=lf
 crates/scopic-myst/tests/conformance/** text eol=lf
+examples/** text eol=lf
