@@ -135,4 +135,22 @@ Incompressible flow with **unit** density.
 
         assert!(matches!(ast.blocks[3].value, Block::Table { .. }));
     }
+
+    #[test]
+    fn tight_list_items_keep_their_text() {
+        let ast = parse_port(b"- one *two*\n- three\n  - nested\n", "l.md");
+        let Block::List { items, .. } = &ast.blocks[0].value else {
+            panic!("expected a list: {:?}", ast.blocks);
+        };
+        let Block::Paragraph(first) = &items[0][0].value else {
+            panic!("tight item lost its text: {:?}", items[0]);
+        };
+        assert!(matches!(&first[0].value, Inline::Text(t) if t == "one "));
+        assert!(matches!(&first[1].value, Inline::Emph(_)));
+        assert!(matches!(&items[1][0].value, Block::Paragraph(_)));
+        assert!(
+            matches!(&items[1][1].value, Block::List { .. }),
+            "nested list follows the text"
+        );
+    }
 }
