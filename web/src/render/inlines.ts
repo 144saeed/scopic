@@ -16,21 +16,77 @@ export function isSafeHref(href: string): boolean {
   return /^(https?:\/\/|mailto:|#)/i.test(h);
 }
 
+interface PendingTex {
+  tex: string;
+  el: HTMLElement;
+  displayMode: boolean;
+  macros?: Record<string, string>;
+}
+
+const pendingTex: PendingTex[] = [];
+let katexLoading: Promise<void> | null = null;
+
+/**
+ * Load the KaTeX runtime on first use (§11.4). The bundle ships it in an inert
+ * `<script type="text/plain" id="scopic-rt-katex">` element: either inline (single-file)
+ * or as `data-src` (static folder / dev server). Resolves even if loading fails, so
+ * formulas simply stay as TeX source.
+ */
+export function ensureKatex(): Promise<void> {
+  if (typeof window === "undefined" || window.katex) return Promise.resolve();
+  if (katexLoading) return katexLoading;
+  const holder = document.getElementById("scopic-rt-katex");
+  if (!holder) return Promise.resolve();
+  katexLoading = new Promise<void>((resolve) => {
+    const script = document.createElement("script");
+    const src = holder.dataset.src;
+    if (src) {
+      script.src = src;
+      script.onload = () => resolve();
+      script.onerror = () => resolve();
+    } else {
+      script.textContent = holder.textContent ?? "";
+    }
+    document.head.appendChild(script);
+    if (!src) resolve();
+  });
+  return katexLoading;
+}
+
+function renderNow(p: PendingTex): void {
+  window.katex?.render(p.tex, p.el, {
+    displayMode: p.displayMode,
+    throwOnError: false,
+    macros: p.macros,
+  });
+}
+
+/** Render TeX into `el`, loading KaTeX lazily; shows the TeX source until it is ready. */
 export function renderTexInto(
   tex: string,
   el: HTMLElement,
   displayMode: boolean,
   macros?: Record<string, string>,
 ): void {
+  const item: PendingTex = { tex, el, displayMode, macros };
   if (typeof window !== "undefined" && window.katex) {
-    window.katex.render(tex, el, {
-      displayMode,
-      throwOnError: false,
-      macros,
-    });
-  } else {
-    el.textContent = displayMode ? `$$${tex}$$` : `$${tex}$`;
+    renderNow(item);
+    return;
   }
+  el.textContent = displayMode ? `$$${tex}$$` : `$${tex}$`;
+  pendingTex.push(item);
+  void ensureKatex().then(() => {
+    if (!window.katex) return;
+    for (const p of pendingTex.splice(0)) {
+      if (p.el.isConnected) renderNow(p);
+    }
+  });
+}
+
+/** Test hook: forget loader state between tests. */
+export function resetKatexLoaderForTests(): void {
+  katexLoading = null;
+  pendingTex.length = 0;
 }
 
 export function renderInlines(

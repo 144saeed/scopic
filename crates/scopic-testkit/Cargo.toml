@@ -18,6 +18,7 @@ scopic-ir.workspace = true
 scopic-plugin-api.workspace = true
 scopic-render.workspace = true
 scopic-scaffold.workspace = true
+scopic-shell.workspace = true
 scopic-source.workspace = true
 scopic-symbols.workspace = true
 tempfile.workspace = true

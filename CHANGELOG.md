@@ -54,3 +54,16 @@ All notable changes to ScOpic will be documented in this file.
 - `SCOP-P105`: MyST directives outside the declared subset (`{include}`, `{literalinclude}`, `{code-cell}`, `{toctree}`, …) and unknown roles are warnings with a raw/code fallback (§6.3, blueprint §8.1). Unknown non-MyST directives remain `SCOP-P102` errors.
 - `SCOP-P108` for unknown frontmatter keys (including the reserved `execution:`); `SCOP-C003` for unknown top-level `scop.toml` keys (`[bibliography]` and `[serve]` are spec-defined and accepted).
 - `SCOP-T306` (portal to a non-child → teleport card) and `SCOP-T307` (child placed only via `parent:` → auto card) hints (§5.3).
+
+### Fixed (M1 step 5a — KaTeX runtime, CI)
+
+- KaTeX fonts were never bundled (`katex.min.css` pointed at a missing `fonts/` dir). The 20 `woff2` fonts of the vendored KaTeX 0.16.21 are now embedded in `scopic-shell`; the CSS is rewritten to `woff2` only — data URIs in the single-file Bundle, `rt/fonts/` in the static folder. Verified in headless Chrome over `file://`: all formulas render with KaTeX fonts and no console errors.
+- KaTeX JS loads lazily on the first formula (§11.4): the Bundle ships it in an inert `<script type="text/plain" id="scopic-rt-katex">` (inline or `data-src`).
+- `scopic serve` now serves KaTeX (`/rt/…`) and content-addressed assets (`/assets/<hash>.<ext>`); math and figures were broken in serve mode. The map title in the served page is now HTML-escaped.
+- Pinned runtimes in `crates/scopic-shell/runtimes/runtimes.toml` (version, npm tarball SHA-256, per-file SHA-256); KaTeX licence shipped in `THIRD_PARTY_LICENSES.txt` (static folder) or an HTML comment (single file).
+- All pages declare an empty favicon, so browsers no longer log a 404.
+- CI: PRs test on Linux and Windows; macOS runs only after merge to `main`.
+
+### Known gap
+
+- The vendored KaTeX is 0.16.21; `CORE_ARCHITECTURE.md` §2.6 pins 0.19.1 (available on npm). Upgrading is a separate, deliberate step.
