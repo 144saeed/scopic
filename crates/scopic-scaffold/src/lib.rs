@@ -134,10 +134,7 @@ mod tests {
             "- dash",
             "tab\there",
         ] {
-            let dir = tempfile::tempdir().expect("tempdir");
-            let root = dir.path().join(name.replace(['\\', '\t'], "_"));
-            fs::create_dir_all(&root).expect("mkdir");
-            // Use the awkward name directly, independent of what the OS allows in paths.
+            // The name is checked directly: `"` and `:` are not valid in Windows paths.
             let toml = format!("format_version = 1\n[map]\ntitle = {}\n", toml_string(name));
             assert_eq!(
                 MapConfig::from_toml_str(&toml).expect("toml").map.title,
@@ -146,7 +143,6 @@ mod tests {
             let fm = format!("title: {}\n", yaml_string(name));
             let parsed = PortFrontmatter::from_yaml_str(&fm).expect("yaml");
             assert_eq!(parsed.title.as_deref(), Some(name));
-            init_map(&root).expect("init");
         }
     }
 
