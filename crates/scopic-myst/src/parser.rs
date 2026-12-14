@@ -724,9 +724,7 @@ where
         }
         let span = lines.span(range.clone());
         match ev {
-            Event::Text(t) => {
-                push_text_with_citations(&mut out, t.as_ref(), span);
-            }
+            Event::Text(t) => push_text(&mut out, t.as_ref(), span),
             Event::Code(c) => {
                 if let Some(role_name) = try_consume_preceding_role(&mut out, lines, range.start) {
                     out.push(Node {
@@ -856,6 +854,47 @@ fn is_valid_role_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b':'))
+}
+
+fn push_text(out: &mut Vec<Node<Inline>>, text: &str, span: Span) {
+    if text == "]" && fold_undefined_footnote_ref(out, span) {
+        return;
+    }
+    push_text_with_citations(out, text, span);
+}
+
+/// pulldown-cmark leaves a footnote reference without a definition as the text run
+/// `[`, `^label`, `]`. Turn it back into a `FootnoteRef` so the engine reports
+/// `SCOP-R402` at its position instead of showing literal text silently.
+fn fold_undefined_footnote_ref(out: &mut Vec<Node<Inline>>, close: Span) -> bool {
+    let n = out.len();
+    if n < 2 {
+        return false;
+    }
+    let (Inline::Text(open), Inline::Text(label)) = (&out[n - 2].value, &out[n - 1].value) else {
+        return false;
+    };
+    let Some(label) = label.strip_prefix('^') else {
+        return false;
+    };
+    if open != "[" || label.is_empty() || label.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let label = label.to_owned();
+    let start = out[n - 2].span;
+    out.truncate(n - 2);
+    out.push(Node {
+        value: Inline::FootnoteRef(label),
+        span: Span {
+            start_byte: start.start_byte,
+            end_byte: close.end_byte,
+            line: start.line,
+            col: start.col,
+            end_line: close.end_line,
+            end_col: close.end_col,
+        },
+    });
+    true
 }
 
 fn push_text_with_citations(out: &mut Vec<Node<Inline>>, text: &str, span: Span) {

@@ -1,7 +1,7 @@
 {
   "ir_version": "1.0.0",
   "id": "theory",
-  "content_hash": "063ba027e251f5c4d2f7015afd225cad",
+  "content_hash": "27bd51053b91a3a435e77b95db4e8117",
   "title": [
     {
       "type": "text",
@@ -99,7 +99,7 @@
               "children": [
                 {
                   "type": "text",
-                  "text": "1"
+                  "text": "State flows through f into the update."
                 }
               ]
             },

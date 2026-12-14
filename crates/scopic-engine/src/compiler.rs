@@ -793,7 +793,7 @@ fn extract_title(fm: &PortFrontmatter, ast: &PortAst, fallback_id: &str) -> Stri
     fallback_id.to_owned()
 }
 
-fn flatten_ast_inlines(inlines: &[Node<Inline>]) -> String {
+pub(crate) fn flatten_ast_inlines(inlines: &[Node<Inline>]) -> String {
     let mut out = String::new();
     for node in inlines {
         match &node.value {
@@ -1170,12 +1170,18 @@ fn number_footnotes(blocks: &[Node<Block>]) -> (BTreeMap<String, u32>, BTreeSet<
     }
     let (mut refs, mut defs) = (Vec::new(), Vec::new());
     walk(blocks, &mut refs, &mut defs);
+    let defined: BTreeSet<String> = defs.iter().cloned().collect();
     let mut numbers = BTreeMap::new();
-    for label in refs.into_iter().chain(defs.iter().cloned()) {
+    // Undefined references (`SCOP-R402`) take no number, so visible numbering has no gaps.
+    for label in refs
+        .into_iter()
+        .filter(|l| defined.contains(l))
+        .chain(defs.iter().cloned())
+    {
         let next = u32::try_from(numbers.len() + 1).unwrap_or(u32::MAX);
         numbers.entry(label).or_insert(next);
     }
-    (numbers, defs.into_iter().collect())
+    (numbers, defined)
 }
 
 /// End (exclusive) of the inline HTML run starting at `start`: an opening tag plus
@@ -1475,6 +1481,10 @@ impl RenderCtx for EngineRenderCtx<'_> {
 
     fn resolve_label(&self, label: &str) -> Option<LabelRefIR> {
         self.ref_index.to_label_ref(label)
+    }
+
+    fn label_display_text(&self, label: &str) -> Option<String> {
+        self.ref_index.display_text(label)
     }
 
     fn claim_label_number(&mut self, label: Option<&str>) -> Option<String> {

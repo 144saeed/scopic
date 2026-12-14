@@ -177,12 +177,9 @@ impl RoleRenderer for RefRoleRenderer {
             });
         };
 
-        let display = custom_text.unwrap_or_else(|| {
-            target
-                .number
-                .clone()
-                .unwrap_or_else(|| target.label.clone())
-        });
+        let display = custom_text
+            .or_else(|| ctx.label_display_text(&target.label))
+            .unwrap_or_else(|| target.label.clone());
 
         Ok(InlineIR::Ref {
             label: target.label,

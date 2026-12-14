@@ -120,3 +120,9 @@ All notable changes to ScOpic will be documented in this file.
 - `.gitattributes` pins fixtures and vendored spec data to LF so spans and hashes match on Windows.
 - CI `lint` runs `scopic check --deny warnings` on the repository's own map; `just check-all` does too.
 - **Fixed** (found by the fixtures): SVG assets lost `xmlns` and camelCase names (`viewBox`, `clipPath`, `linearGradient`) in sanitising, so figures did not render; figure, code and anchor captions are now parsed as MyST inline (math, roles, links) instead of shown raw; topology diagnostics for a Port without parsable frontmatter pointed at line 0.
+
+### M1 follow-up 10a — KaTeX 0.19.1, undefined footnotes, `{ref}` text
+
+- KaTeX upgraded 0.16.21 → **0.19.1** as pinned by §2.6 (resolves the known gap above). Same UMD global and font set; ScOpic does not target KaTeX-internal CSS classes (0.18.0 breaking change). Verified in Chrome: single-file over `file://` and the directory bundle over HTTP.
+- An undefined footnote reference `[^x]` was silently shown as text; it is now `SCOP-R402` at its position, and it takes no number, so the visible footnote numbering has no gaps.
+- `{ref}` without explicit text follows MyST/Sphinx: the heading text or the figure caption, else `Figure n` / `(n)`.

@@ -153,4 +153,25 @@ Incompressible flow with **unit** density.
             "nested list follows the text"
         );
     }
+
+    #[test]
+    fn undefined_footnote_reference_is_kept_as_a_reference() {
+        let ast = parse_port(b"note[^missing] and [^ no].\n", "f.md");
+        let Block::Paragraph(i) = &ast.blocks[0].value else {
+            panic!("paragraph");
+        };
+        let refs: Vec<&str> = i
+            .iter()
+            .filter_map(|n| match &n.value {
+                Inline::FootnoteRef(l) => Some(l.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(refs, vec!["missing"], "labels with spaces stay text: {i:?}");
+        let r = i
+            .iter()
+            .find(|n| matches!(n.value, Inline::FootnoteRef(_)))
+            .expect("footnote ref");
+        assert_eq!((r.span.line, r.span.col), (1, 5));
+    }
 }
