@@ -1,0 +1,6 @@
+format_version = 1
+
+[map]
+title = "Project Map"
+description = "Codebase conceptual map"
+root = "index"

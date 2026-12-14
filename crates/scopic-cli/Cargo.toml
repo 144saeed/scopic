@@ -1,0 +1,31 @@
+    [package]
+    name = "scopic-cli"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-cli"
+
+    [[bin]]
+    name = "scopic"
+    path = "src/main.rs"
+
+    [dependencies]
+camino.workspace = true
+    clap.workspace = true
+    scopic-bundle.workspace = true
+    scopic-config.workspace = true
+    scopic-drift.workspace = true
+    scopic-engine.workspace = true
+    scopic-ir.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-render.workspace = true
+    scopic-scaffold.workspace = true
+    scopic-server.workspace = true
+    scopic-source.workspace = true
+    scopic-symbols.workspace = true
+    
+    [lints]
+    workspace = true
+    

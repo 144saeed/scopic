@@ -1,5 +1,5 @@
 {
-  "bundle_devutils": false,
+  "bundle_devutils": true,
   "trees": {
     "full": {
       "root": ".",
@@ -12,18 +12,81 @@
         "__pycache__",
         ".ruff_cache",
         "node_modules",
-        "dist",
         "target",
-        ".angular",
+        "dist",
         "devutils"
       ],
-      "collapse_dirs": ["results", "data"]
+      "collapse_dirs": ["generated", "queries"]
     }
   },
   "repomix": {
     "all": {
       "include": ["**/*"],
       "ignore": ["*.pdf", "*.png", "*.jpg"]
+    },
+    "arch": {
+      "include": ["README.md", "LICENSE-APACHE", "LICENSE-MIT", "docs/**/*"],
+      "ignore": ["*.pdf", "*.png", "*.jpg"],
+      "output": {
+        "splitOutput": "200kb"
+      }
+    },
+    "workspace": {
+      "include": [
+        "Cargo.toml",
+        "clippy.toml",
+        "deny.toml",
+        "rust-toolchain.toml",
+        ".cargo/**/*",
+        ".github/**/*",
+        ".scopic/*.toml",
+        ".scopic/*.md",
+        "xtask/**/*",
+        "crates/*/Cargo.toml"
+      ],
+      "ignore": [".scopic/dist/**"]
+    },
+    "core-ir": {
+      "include": [
+        "crates/scopic-ir/**/*",
+        "crates/scopic-config/**/*",
+        "crates/scopic-source/**/*",
+        "crates/scopic-myst/**/*"
+      ],
+      "ignore": []
+    },
+    "plugins": {
+      "include": [
+        "crates/scopic-plugin-api/**/*",
+        "crates/scopic-symbols/**/*",
+        "crates/scopic-render/**/*",
+        "crates/scopic-drift/**/*"
+      ],
+      "ignore": []
+    },
+    "engine": {
+      "include": ["crates/scopic-engine/**/*", "crates/scopic-bundle/**/*"],
+      "ignore": []
+    },
+    "app": {
+      "include": [
+        "crates/scopic-scaffold/**/*",
+        "crates/scopic-server/**/*",
+        "crates/scopic-cli/**/*",
+        "crates/scopic-testkit/**/*"
+      ],
+      "ignore": []
+    },
+    "web": {
+      "include": [
+        "crates/scopic-shell/**/*",
+        "web/package.json",
+        "web/tsconfig.json",
+        "web/scripts/**/*",
+        "web/src/**/*",
+        "web/tests/**/*"
+      ],
+      "ignore": ["web/dist/**", "web/node_modules/**"]
     }
   }
 }

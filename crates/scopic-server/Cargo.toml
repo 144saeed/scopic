@@ -1,0 +1,24 @@
+    [package]
+    name = "scopic-server"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-server"
+
+    [dependencies]
+    axum.workspace = true
+    scopic-config.workspace = true
+    scopic-engine.workspace = true
+    scopic-ir.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-shell.workspace = true
+    scopic-source.workspace = true
+    serde_json.workspace = true
+    thiserror.workspace = true
+    tokio.workspace = true
+
+    [lints]
+    workspace = true
+    

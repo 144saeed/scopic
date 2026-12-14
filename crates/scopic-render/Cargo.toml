@@ -1,0 +1,20 @@
+    [package]
+    name = "scopic-render"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-render"
+
+    [dependencies]
+    scopic-config.workspace = true
+    scopic-ir.workspace = true
+    scopic-myst.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-source.workspace = true
+    thiserror.workspace = true
+
+    [lints]
+    workspace = true
+    

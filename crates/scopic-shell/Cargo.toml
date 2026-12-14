@@ -1,0 +1,11 @@
+[package]
+name = "scopic-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ScOpic internal crate: scopic-shell"
+[dependencies]
+[lints]
+workspace = true

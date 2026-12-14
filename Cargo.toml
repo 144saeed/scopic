@@ -1,0 +1,89 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/scopic-ir",
+    "crates/scopic-config",
+    "crates/scopic-source",
+    "crates/scopic-myst",
+    "crates/scopic-plugin-api",
+    "crates/scopic-symbols",
+    "crates/scopic-drift",
+    "crates/scopic-render",
+    "crates/scopic-engine",
+    "crates/scopic-scaffold",
+    "crates/scopic-bundle",
+    "crates/scopic-shell",
+    "crates/scopic-server",
+    "crates/scopic-cli",
+    "crates/scopic-testkit",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/144saeed/scopic"
+rust-version = "1.98"
+
+[workspace.dependencies]
+# Internal crates
+scopic-ir = { version = "0.1.0", path = "crates/scopic-ir" }
+scopic-config = { version = "0.1.0", path = "crates/scopic-config" }
+scopic-source = { version = "0.1.0", path = "crates/scopic-source" }
+scopic-myst = { version = "0.1.0", path = "crates/scopic-myst" }
+scopic-plugin-api = { version = "0.1.0", path = "crates/scopic-plugin-api" }
+scopic-symbols = { version = "0.1.0", path = "crates/scopic-symbols" }
+scopic-drift = { version = "0.1.0", path = "crates/scopic-drift" }
+scopic-render = { version = "0.1.0", path = "crates/scopic-render" }
+scopic-engine = { version = "0.1.0", path = "crates/scopic-engine" }
+scopic-scaffold = { version = "0.1.0", path = "crates/scopic-scaffold" }
+scopic-bundle = { version = "0.1.0", path = "crates/scopic-bundle" }
+scopic-shell = { version = "0.1.0", path = "crates/scopic-shell" }
+scopic-server = { version = "0.1.0", path = "crates/scopic-server" }
+scopic-testkit = { path = "crates/scopic-testkit" }
+
+# Core external dependencies
+axum = "0.8"
+tokio = { version = "1.44", features = ["macros", "rt-multi-thread", "net", "signal"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3"
+thiserror = "2.0"
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+miette = { version = "7.6", features = ["fancy"] }
+camino = { version = "1.2", features = ["serde1"] }
+blake3 = "1.8"
+toml = "1.2"
+serde-saphyr = "3.1"
+tree-sitter = "0.27"
+tree-sitter-language = "0.1"
+tree-sitter-rust = "0.24"
+tree-sitter-python = "0.25"
+pulldown-cmark = { version = "0.13", default-features = false }
+rayon = "1.12"
+ts-rs = "12"
+schemars = "1.2"
+insta = { version = "1.49", features = ["json"] }
+similar-asserts = "2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+[workspace.lints.cargo]
+unused_dependencies = "allow"

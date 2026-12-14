@@ -1,0 +1,16 @@
+[package]
+name = "scopic-drift"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ScOpic internal crate: scopic-drift"
+[dependencies]
+scopic-ir.workspace = true
+scopic-config.workspace = true
+scopic-source.workspace = true
+scopic-plugin-api.workspace = true
+thiserror.workspace = true
+[lints]
+workspace = true

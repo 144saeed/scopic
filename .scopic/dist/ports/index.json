@@ -1,0 +1,56 @@
+{
+  "ir_version": "1.0.0",
+  "id": "index",
+  "content_hash": "51f1df3d186a26452b93375ff8ab6afe",
+  "title": [
+    {
+      "type": "text",
+      "text": "Project Map"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-029bc3d7",
+      "type": "heading",
+      "level": 1,
+      "slug": "project-map",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Project Map"
+        }
+      ],
+      "label": null
+    },
+    {
+      "id": "b-f047db88",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Welcome to this ScOpic map. Add "
+        },
+        {
+          "type": "code",
+          "text": "{portal}"
+        },
+        {
+          "type": "text",
+          "text": " directives to connect sub-ports and "
+        },
+        {
+          "type": "code",
+          "text": "{anchor}"
+        },
+        {
+          "type": "text",
+          "text": " directives to ground explanations in live code."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "index.md"
+}

@@ -1,0 +1,11 @@
+//! `scopic-plugin-api` — Extractor and Renderer plugin seams (§8, H-04, H-05).
+
+pub mod extractor;
+pub mod registry;
+pub mod renderer;
+
+pub use extractor::{
+    ExtractError, Extractor, FileSymbols, LanguageSpec, NormalizeOpts, SourceFile, SymbolRecord,
+};
+pub use registry::{Registry, RegistryBuilder};
+pub use renderer::{RenderCtx, RenderError, Renderer};

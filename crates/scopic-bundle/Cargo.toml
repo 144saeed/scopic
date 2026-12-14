@@ -1,0 +1,19 @@
+    [package]
+    name = "scopic-bundle"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-bundle"
+
+    [dependencies]
+    scopic-ir.workspace = true
+    scopic-shell.workspace = true
+    serde.workspace = true
+    serde_json.workspace = true
+    thiserror.workspace = true
+
+    [lints]
+    workspace = true
+    

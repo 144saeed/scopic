@@ -1,0 +1,22 @@
+    [package]
+    name = "scopic-symbols"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-symbols"
+
+    [dependencies]
+    blake3.workspace = true
+    scopic-ir.workspace = true
+    scopic-plugin-api.workspace = true
+    thiserror.workspace = true
+    tree-sitter.workspace = true
+    tree-sitter-language.workspace = true
+    tree-sitter-python.workspace = true
+    tree-sitter-rust.workspace = true
+
+    [lints]
+    workspace = true
+    

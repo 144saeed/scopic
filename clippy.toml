@@ -1,0 +1,1 @@
+doc-valid-idents = ["ScOpic", "MyST", "KaTeX", "OpenFAST", "TreeSitter", "JavaScript", "TypeScript", "GraphViz"]

@@ -1,0 +1,30 @@
+    [package]
+    name = "scopic-engine"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-engine"
+
+    [dependencies]
+    blake3.workspace = true
+    rayon.workspace = true
+    scopic-config.workspace = true
+    scopic-drift.workspace = true
+    scopic-ir.workspace = true
+    scopic-myst.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-source.workspace = true
+    serde.workspace = true
+    serde_json.workspace = true
+    thiserror.workspace = true
+
+    [dev-dependencies]
+    scopic-render.workspace = true
+    scopic-symbols.workspace = true
+    scopic-testkit.workspace = true
+
+    [lints]
+    workspace = true
+    

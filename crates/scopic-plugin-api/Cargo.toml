@@ -1,0 +1,21 @@
+    [package]
+    name = "scopic-plugin-api"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-plugin-api"
+
+    [dependencies]
+    blake3.workspace = true
+    scopic-config.workspace = true
+    scopic-ir.workspace = true
+    scopic-myst.workspace = true
+    scopic-source.workspace = true
+    serde_json.workspace = true
+    thiserror.workspace = true
+
+    [lints]
+    workspace = true
+    

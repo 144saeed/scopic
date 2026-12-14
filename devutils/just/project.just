@@ -1,2 +1,16 @@
-# Add project-specific recipes here (e.g., run-dashboard, build-paper).
-# Any extra *.just files added to devutils/just/ can be auto-linked via `just sync`.
+# Project-specific recipes for ScOpic
+
+# Check workspace architectural layer boundaries (B-1..B-6)
+layers:
+    @cargo xtask check-layers
+
+# Run formatting, clippy, layer checks, and workspace tests
+check-all:
+    @cargo fmt --check
+    @cargo clippy --workspace --all-targets -- -D warnings
+    @cargo xtask check-layers
+    @cargo test --workspace
+
+# Generate TypeScript interfaces and JSON Schema from scopic-ir
+gen-ir:
+    @cargo xtask gen-ir

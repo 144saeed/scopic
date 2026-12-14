@@ -1,0 +1,25 @@
+    [package]
+    name = "scopic-testkit"
+    version.workspace = true
+    edition.workspace = true
+    license.workspace = true
+    repository.workspace = true
+    rust-version.workspace = true
+    description = "ScOpic internal crate: scopic-testkit"
+
+    [dependencies]
+camino.workspace = true
+    scopic-bundle.workspace = true
+    scopic-config.workspace = true
+    scopic-engine.workspace = true
+    scopic-ir.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-render.workspace = true
+    scopic-scaffold.workspace = true
+    scopic-source.workspace = true
+    scopic-symbols.workspace = true
+    tempfile.workspace = true
+
+    [lints]
+    workspace = true
+    

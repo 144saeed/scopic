@@ -1,0 +1,19 @@
+[package]
+name = "scopic-ir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ScOpic internal crate: scopic-ir"
+[features]
+ts = ["dep:ts-rs"]
+schema = ["dep:schemars"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+[lints]
+workspace = true
