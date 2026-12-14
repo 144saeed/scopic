@@ -86,7 +86,11 @@
         "web/src/**/*",
         "web/tests/**/*"
       ],
-      "ignore": ["web/dist/**", "web/node_modules/**"]
+      "ignore": [
+        "web/dist/**",
+        "web/node_modules/**",
+        "crates/scopic-shell/dist/**"
+      ]
     }
   }
 }

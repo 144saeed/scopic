@@ -1,9 +1,12 @@
 ---
 id: index
-title: Project Map
-summary: Top-level entry point for exploring this codebase.
+title: ScOpic Architecture Map
+summary: Zoomable conceptual map grounded in the live ScOpic workspace.
 ---
 
-# Project Map
+Explore the compilation pipeline from raw Markdown and source ASTs down to deterministic IR shards.
 
-Welcome to this ScOpic map. Add `{portal}` directives to connect sub-ports and `{anchor}` directives to ground explanations in live code.
+```{portal} engine
+:label: Stage 1–3: Compilation Engine
+Zoom into the core compilation pipeline and its sub-stages.
+```
