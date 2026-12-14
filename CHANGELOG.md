@@ -112,3 +112,11 @@ All notable changes to ScOpic will be documented in this file.
 - Vendored the MyST spec cases (`npm:myst-spec@0.0.7`, MIT, tarball SHA-256 pinned) as `crates/scopic-myst/tests/conformance/myst.tests.json` (742 cases).
 - `cargo test -p scopic-myst --test conformance`: every case must parse without panicking; `PortAst` is projected to an mdast subset and compared with the spec. `subset.toml` lists the matching cases as a ratchet (a supported case that regresses fails); `SCOPIC_BLESS=1` regenerates it, `SCOPIC_CONFORMANCE_SHOW=<id>` prints one case.
 - **Fixed:** text in *tight* list items was dropped (pulldown-cmark emits it without a paragraph) — every ordinary bullet list rendered empty. 555 / 742 spec cases now match (510 before the fix); MyST directive/reference cases compare against post-transform mdast and are tracked as unsupported for now.
+
+### M1 step 9b — fixtures & golden IR snapshots (M1 exit)
+
+- `fixtures/maps/{minimal,golden-path,pathological}` and `fixtures/repos/golden-path` (Rust + Python target). The golden-path map is hand-authored and exercises the whole M1 authoring core; the pathological one must still compile, reporting every problem as a diagnostic (AP-8).
+- `cargo test -p scopic-testkit --test fixtures`: IR invariants, determinism (compile twice), and golden snapshots in `fixtures/golden/<map>/` (`manifest.json`, `ports/*.json`, `diagnostics.txt`). `just bless` (or `SCOPIC_BLESS=1`) regenerates snapshots and the conformance subset.
+- `.gitattributes` pins fixtures and vendored spec data to LF so spans and hashes match on Windows.
+- CI `lint` runs `scopic check --deny warnings` on the repository's own map; `just check-all` does too.
+- **Fixed** (found by the fixtures): SVG assets lost `xmlns` and camelCase names (`viewBox`, `clipPath`, `linearGradient`) in sanitising, so figures did not render; figure, code and anchor captions are now parsed as MyST inline (math, roles, links) instead of shown raw; topology diagnostics for a Port without parsable frontmatter pointed at line 0.

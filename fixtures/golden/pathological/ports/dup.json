@@ -1,0 +1,27 @@
+{
+  "ir_version": "1.0.0",
+  "id": "dup",
+  "content_hash": "e139bb66cc33c5a927e93fdc3d852ed9",
+  "title": [
+    {
+      "type": "text",
+      "text": "dup"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-70a1567b",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "First."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "dup1.md"
+}

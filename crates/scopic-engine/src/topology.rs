@@ -42,10 +42,11 @@ fn push_topo_diag(
         span: Some(SourceSpanIR {
             file: file.clone(),
             origin: SpanOriginIR::Map,
-            line: span.line,
-            col: span.col,
-            end_line: span.end_line,
-            end_col: span.end_col,
+            // A Port whose frontmatter failed to parse has no span; point at its start.
+            line: span.line.max(1),
+            col: span.col.max(1),
+            end_line: span.end_line.max(span.line.max(1)),
+            end_col: span.end_col.max(1),
         }),
         help: None,
         related: Vec::new(),

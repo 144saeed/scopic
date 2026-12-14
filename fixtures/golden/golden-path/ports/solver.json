@@ -1,0 +1,289 @@
+{
+  "ir_version": "1.0.0",
+  "id": "solver",
+  "content_hash": "7efc15a85313f5fba767818e78061e01",
+  "title": [
+    {
+      "type": "text",
+      "text": "Solver"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-23ab1f08",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "The step "
+        },
+        {
+          "type": "sym_ref",
+          "target": "src/solver.rs#euler_step",
+          "resolved": {
+            "file": "src/solver.rs",
+            "path": "euler_step",
+            "start_line": 4
+          },
+          "anchor": null,
+          "children": [
+            {
+              "type": "code",
+              "text": "euler_step"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " implements "
+        },
+        {
+          "type": "eq_ref",
+          "label": "eq-step",
+          "port": "theory",
+          "block": "b-aaedf64a",
+          "number": "2"
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "b-e793d32c",
+      "type": "anchor",
+      "key": "solver/euler_step",
+      "name": "euler_step",
+      "target": {
+        "type": "symbol",
+        "file": "src/solver.rs",
+        "path": "euler_step"
+      },
+      "caption": [
+        {
+          "type": "text",
+          "text": "One explicit Euler step"
+        }
+      ],
+      "implements": [
+        {
+          "label": "eq-step",
+          "port": "theory",
+          "block": "b-aaedf64a",
+          "number": "2"
+        }
+      ],
+      "collapse": "full",
+      "slice": {
+        "file": "src/solver.rs",
+        "lang": "rust",
+        "start_line": 4,
+        "end_line": 7,
+        "symbol_kind": "function",
+        "qualified_path": "euler_step",
+        "signature_lines": 1,
+        "lines": [
+          [
+            [
+              0,
+              "pub fn euler_step(u: &[f64], dt: f64, rhs: &dyn Fn(&[f64]) -> Vec<f64>) -> Vec<f64> {"
+            ]
+          ],
+          [
+            [
+              0,
+              "    let du = rhs(u);"
+            ]
+          ],
+          [
+            [
+              0,
+              "    u.iter().zip(du).map(|(x, d)| x + dt * d).collect()"
+            ]
+          ],
+          [
+            [
+              0,
+              "}"
+            ]
+          ]
+        ],
+        "emphasize": [],
+        "stale": false
+      },
+      "drift": {
+        "state": "fresh",
+        "baselined": false,
+        "relocated_to": null,
+        "candidates": []
+      }
+    },
+    {
+      "id": "b-baa7ef1b",
+      "type": "anchor",
+      "key": "solver/rhs",
+      "name": "rhs",
+      "target": {
+        "type": "symbol",
+        "file": "py/model.py",
+        "path": "Model.rhs"
+      },
+      "caption": [
+        {
+          "type": "text",
+          "text": "Right-hand side "
+        },
+        {
+          "type": "math",
+          "tex": "f(u)"
+        }
+      ],
+      "implements": [],
+      "collapse": "full",
+      "slice": {
+        "file": "py/model.py",
+        "lang": "python",
+        "start_line": 4,
+        "end_line": 5,
+        "symbol_kind": "method",
+        "qualified_path": "Model.rhs",
+        "signature_lines": 2,
+        "lines": [
+          [
+            [
+              0,
+              "    def rhs(self, u):"
+            ]
+          ],
+          [
+            [
+              0,
+              "        return [-x for x in u]"
+            ]
+          ]
+        ],
+        "emphasize": [],
+        "stale": false
+      },
+      "drift": {
+        "state": "fresh",
+        "baselined": false,
+        "relocated_to": null,
+        "candidates": []
+      }
+    },
+    {
+      "id": "b-10b7ac64",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "notes",
+          "kind": {
+            "type": "teleport",
+            "link_type": "see-also"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Notes"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": false
+        }
+      ]
+    },
+    {
+      "id": "b-27fac7ec",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Plain fenced code stays code:"
+        }
+      ]
+    },
+    {
+      "id": "b-8602d76c",
+      "type": "code",
+      "lang": "rust",
+      "lines": [
+        [
+          [
+            0,
+            "let u1 = euler_step(&u0, 0.1, &rhs);"
+          ]
+        ]
+      ],
+      "emphasize": [],
+      "caption": null,
+      "outputs": []
+    },
+    {
+      "id": "b-71402d66",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "step-size",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Choosing the step size"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": "Numerics",
+          "auto": true
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-T306",
+      "severity": "hint",
+      "message": "portal to `notes` is shown as a teleport card: its canonical parent is not `solver`",
+      "port": "solver",
+      "block": null,
+      "span": {
+        "file": "solver.md",
+        "origin": "map",
+        "line": 18,
+        "col": 1,
+        "end_line": 19,
+        "end_col": 4
+      },
+      "help": "use {port} or frontmatter `links:` for lateral relations",
+      "related": []
+    },
+    {
+      "code": "SCOP-T307",
+      "severity": "hint",
+      "message": "child Port `step-size` has no `{portal}` in `solver`; an auto card is appended",
+      "port": "solver",
+      "block": null,
+      "span": {
+        "file": "step-size.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 7,
+        "end_col": 4
+      },
+      "help": "place a `{portal}` in the parent to control where the card appears",
+      "related": []
+    }
+  ],
+  "source_path": "solver.md"
+}

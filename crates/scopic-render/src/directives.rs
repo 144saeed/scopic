@@ -4,6 +4,26 @@ use scopic_myst::{DirectiveBody, DirectiveNode, Span};
 use scopic_plugin_api::{PendingEdge, RenderCtx, RenderError, Renderer};
 use std::path::Path;
 
+/// Compile a caption written in MyST inline syntax (math, roles, emphasis, links).
+pub fn compile_caption(ctx: &mut dyn RenderCtx, text: &str) -> Vec<InlineIR> {
+    let ast = scopic_myst::parse_port(text.trim().as_bytes(), ctx.source_path().as_str());
+    let inlines: Vec<_> = ast
+        .blocks
+        .iter()
+        .filter_map(|b| match &b.value {
+            scopic_myst::Block::Paragraph(i) => Some(i.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if inlines.is_empty() {
+        return vec![InlineIR::Text {
+            text: text.trim().to_owned(),
+        }];
+    }
+    ctx.compile_inlines(&inlines)
+}
+
 #[must_use]
 pub fn parse_line_ranges(spec: &str) -> Vec<u32> {
     let mut out = Vec::new();
@@ -224,18 +244,16 @@ impl Renderer for FigureRenderer {
             }
         }
 
-        let caption = caption_opt
-            .or_else(|| match &node.body {
-                DirectiveBody::Raw(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
-                _ => None,
-            })
-            .map(|c| vec![InlineIR::Text { text: c }]);
+        let caption_src = caption_opt.or_else(|| match &node.body {
+            DirectiveBody::Raw(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+            _ => None,
+        });
+        let caption = caption_src.as_deref().map(|c| compile_caption(ctx, c));
 
         if alt.is_empty()
-            && let Some(cap) = &caption
-            && let Some(InlineIR::Text { text }) = cap.first()
+            && let Some(src) = &caption_src
         {
-            alt.clone_from(text);
+            alt.clone_from(src);
         }
 
         let number = if self.directive_name == "figure" {
@@ -274,7 +292,7 @@ impl Renderer for CodeBlockRenderer {
 
     fn compile(
         &self,
-        _ctx: &mut dyn RenderCtx,
+        ctx: &mut dyn RenderCtx,
         node: &DirectiveNode,
         _span: Span,
     ) -> Result<BlockKindIR, RenderError> {
@@ -292,7 +310,7 @@ impl Renderer for CodeBlockRenderer {
             match k.as_str() {
                 "emphasize-lines" if !v.is_empty() => emphasize = parse_line_ranges(v),
                 "caption" if !v.is_empty() => {
-                    caption = Some(vec![InlineIR::Text { text: v.clone() }]);
+                    caption = Some(compile_caption(ctx, v));
                 }
                 _ => {}
             }
@@ -325,7 +343,7 @@ pub fn apply_anchor_options(
     for (k, v, opt_span) in &node.options {
         match k.as_str() {
             "caption" if !v.is_empty() => {
-                anchor_ir.caption = Some(vec![InlineIR::Text { text: v.clone() }]);
+                anchor_ir.caption = Some(compile_caption(ctx, v));
             }
             "collapse" => {
                 anchor_ir.collapse = if v == "signature" {

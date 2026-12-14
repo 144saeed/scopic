@@ -21,6 +21,8 @@ scopic-scaffold.workspace = true
 scopic-shell.workspace = true
 scopic-source.workspace = true
 scopic-symbols.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]

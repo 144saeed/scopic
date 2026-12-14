@@ -1,0 +1,68 @@
+{
+  "ir_version": "1.0.0",
+  "content_hash": "cc1f4ad5b30be293637244e66a9a54bf",
+  "generator": {
+    "name": "scopic",
+    "version": "0.1.0"
+  },
+  "map": {
+    "title": "Minimal",
+    "description": null,
+    "namespace": null,
+    "root": "index",
+    "format_version": 1,
+    "numbering": "map",
+    "math_macros": [],
+    "show_drift": true
+  },
+  "target": {
+    "mode": "in_repo",
+    "remote": null,
+    "revision": null,
+    "pinned_revision": null,
+    "dirty": false,
+    "license": null
+  },
+  "ports": [
+    {
+      "id": "index",
+      "title": "Minimal",
+      "summary": null,
+      "parent": null,
+      "children": [],
+      "depth": 0,
+      "preorder": 0,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "b6428cbaa65d307b3587f6f26aedfa1f",
+      "shard_bytes": 316,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "index.md"
+    }
+  ],
+  "cross_links": [],
+  "trails": [],
+  "labels": [],
+  "aliases": [],
+  "runtimes": [],
+  "diagnostics": {
+    "error": 0,
+    "warning": 0,
+    "info": 0,
+    "hint": 0
+  },
+  "map_diagnostics": []
+}

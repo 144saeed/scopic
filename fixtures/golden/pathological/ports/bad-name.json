@@ -1,0 +1,45 @@
+{
+  "ir_version": "1.0.0",
+  "id": "bad-name",
+  "content_hash": "6c0dfd2e7c1a4326198d3883822c68b3",
+  "title": [
+    {
+      "type": "text",
+      "text": "bad-name"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-ce89f20f",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Invalid id."
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-I202",
+      "severity": "error",
+      "message": "invalid Port id `Not Valid!`; falling back to implicit id `bad-name`",
+      "port": "bad-name",
+      "block": null,
+      "span": {
+        "file": "Bad_Name.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 3,
+        "end_col": 4
+      },
+      "help": "ids must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be at most 64 chars",
+      "related": []
+    }
+  ],
+  "source_path": "Bad_Name.md"
+}

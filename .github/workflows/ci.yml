@@ -20,6 +20,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo xtask check-layers
+      - name: Dogfood — the repository's own map must check clean
+        run: cargo run -q --locked -p scopic-cli -- check --format github --deny warnings
 
   test:
     strategy:

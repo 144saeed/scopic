@@ -1,0 +1,30 @@
+{
+  "ir_version": "1.0.0",
+  "id": "b",
+  "content_hash": "a89d0e3b79a9ab788dd1ca71272cee29",
+  "title": [
+    {
+      "type": "text",
+      "text": "B (cycle with A)"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-20b810ce",
+      "type": "heading",
+      "level": 1,
+      "slug": "b-cycle-with-a",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "B (cycle with A)"
+        }
+      ],
+      "label": null
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "b.md"
+}

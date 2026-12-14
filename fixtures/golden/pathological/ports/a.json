@@ -1,0 +1,71 @@
+{
+  "ir_version": "1.0.0",
+  "id": "a",
+  "content_hash": "cb9c9d12a329e43def4321d70d281cc3",
+  "title": [
+    {
+      "type": "text",
+      "text": "A"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-7a4e3364",
+      "type": "heading",
+      "level": 1,
+      "slug": "a",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "A"
+        }
+      ],
+      "label": null
+    },
+    {
+      "id": "b-a517f273",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "b",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "B (cycle with A)"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": true
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [
+    {
+      "code": "SCOP-T307",
+      "severity": "hint",
+      "message": "child Port `b` has no `{portal}` in `a`; an auto card is appended",
+      "port": "a",
+      "block": null,
+      "span": {
+        "file": "b.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 4,
+        "end_col": 4
+      },
+      "help": "place a `{portal}` in the parent to control where the card appears",
+      "related": []
+    }
+  ],
+  "source_path": "a.md"
+}

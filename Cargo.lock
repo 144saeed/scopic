@@ -1267,6 +1267,8 @@ dependencies = [
  "scopic-shell",
  "scopic-source",
  "scopic-symbols",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

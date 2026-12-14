@@ -1,0 +1,300 @@
+{
+  "ir_version": "1.0.0",
+  "content_hash": "eabbe153704cdd40c06332f46f3462cb",
+  "generator": {
+    "name": "scopic",
+    "version": "0.1.0"
+  },
+  "map": {
+    "title": "Golden Path",
+    "description": "Hand-authored fixture covering the M1 authoring core",
+    "namespace": null,
+    "root": "index",
+    "format_version": 1,
+    "numbering": "map",
+    "math_macros": [
+      [
+        "\\RR",
+        "\\mathbb{R}"
+      ]
+    ],
+    "show_drift": true
+  },
+  "target": {
+    "mode": "in_repo",
+    "remote": null,
+    "revision": null,
+    "pinned_revision": null,
+    "dirty": false,
+    "license": null
+  },
+  "ports": [
+    {
+      "id": "index",
+      "title": "Golden Path",
+      "summary": [
+        {
+          "type": "text",
+          "text": "Entry point of the golden-path fixture."
+        }
+      ],
+      "parent": null,
+      "children": [
+        "theory",
+        "solver",
+        "notes"
+      ],
+      "depth": 0,
+      "preorder": 0,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "b3d926e68222c705a9e005989fc4dc56",
+      "shard_bytes": 2804,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 1
+      },
+      "runtimes": [],
+      "source_path": "index.md"
+    },
+    {
+      "id": "theory",
+      "title": "Theory",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 1,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "063ba027e251f5c4d2f7015afd225cad",
+      "shard_bytes": 1637,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [
+        "katex"
+      ],
+      "source_path": "theory.md"
+    },
+    {
+      "id": "solver",
+      "title": "Solver",
+      "summary": [
+        {
+          "type": "text",
+          "text": "Rust core with a Python driver."
+        }
+      ],
+      "parent": "index",
+      "children": [
+        "step-size"
+      ],
+      "depth": 1,
+      "preorder": 2,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "7efc15a85313f5fba767818e78061e01",
+      "shard_bytes": 3399,
+      "drift": {
+        "fresh": 2,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 2
+      },
+      "runtimes": [
+        "katex"
+      ],
+      "source_path": "solver.md"
+    },
+    {
+      "id": "step-size",
+      "title": "Choosing the step size",
+      "summary": null,
+      "parent": "solver",
+      "children": [],
+      "depth": 2,
+      "preorder": 3,
+      "emphasis": "normal",
+      "group": "Numerics",
+      "tags": [],
+      "shard_hash": "fb7f6cee68b8e9ada834c08e5c37d919",
+      "shard_bytes": 416,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+        "hint": 0
+      },
+      "runtimes": [
+        "katex"
+      ],
+      "source_path": "step-size.md"
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "summary": null,
+      "parent": "index",
+      "children": [],
+      "depth": 1,
+      "preorder": 4,
+      "emphasis": "normal",
+      "group": null,
+      "tags": [],
+      "shard_hash": "883fbcf4c3a8cf18237b5ce0c55a3150",
+      "shard_bytes": 805,
+      "drift": {
+        "fresh": 0,
+        "moved": 0,
+        "changed": 0,
+        "broken": 0
+      },
+      "diagnostics": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "hint": 0
+      },
+      "runtimes": [],
+      "source_path": "notes.md"
+    }
+  ],
+  "cross_links": [
+    {
+      "from": "index",
+      "to": "theory",
+      "link_type": "see-also",
+      "label": null,
+      "origin": {
+        "type": "inline_role",
+        "block": "b-609a5de5"
+      }
+    },
+    {
+      "from": "index",
+      "to": "solver",
+      "link_type": "see-also",
+      "label": null,
+      "origin": {
+        "type": "inline_role",
+        "block": "b-609a5de5"
+      }
+    },
+    {
+      "from": "theory",
+      "to": "solver",
+      "link_type": "implements",
+      "label": "Reference implementation",
+      "origin": {
+        "type": "frontmatter"
+      }
+    },
+    {
+      "from": "solver",
+      "to": "theory",
+      "link_type": "implements",
+      "label": "eq-step",
+      "origin": {
+        "type": "implements",
+        "anchor": "solver/euler_step",
+        "label": "eq-step"
+      }
+    },
+    {
+      "from": "solver",
+      "to": "notes",
+      "link_type": "see-also",
+      "label": null,
+      "origin": {
+        "type": "teleport_card",
+        "block": "b-10b7ac64"
+      }
+    },
+    {
+      "from": "notes",
+      "to": "index",
+      "link_type": "see-also",
+      "label": null,
+      "origin": {
+        "type": "inline_role",
+        "block": "b-be6aec15"
+      }
+    }
+  ],
+  "trails": [],
+  "labels": [
+    {
+      "label": "eq-ode",
+      "kind": "equation",
+      "port": "theory",
+      "block": "b-28866037",
+      "number": "1"
+    },
+    {
+      "label": "eq-step",
+      "kind": "equation",
+      "port": "theory",
+      "block": "b-aaedf64a",
+      "number": "2"
+    },
+    {
+      "label": "fig-flow",
+      "kind": "figure",
+      "port": "theory",
+      "block": "b-adc24d56",
+      "number": "1"
+    }
+  ],
+  "aliases": [
+    {
+      "alias": "scratch",
+      "port": "notes"
+    }
+  ],
+  "runtimes": [
+    {
+      "kind": "katex",
+      "assets": []
+    }
+  ],
+  "diagnostics": {
+    "error": 0,
+    "warning": 0,
+    "info": 1,
+    "hint": 3
+  },
+  "map_diagnostics": []
+}

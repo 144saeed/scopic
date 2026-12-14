@@ -1,0 +1,12 @@
+format_version = 1
+
+[map]
+title = "Golden Path"
+description = "Hand-authored fixture covering the M1 authoring core"
+root = "index"
+
+[target]
+path = "../../repos/golden-path"
+
+[math]
+macros = { "\\RR" = "\\mathbb{R}" }

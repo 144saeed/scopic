@@ -1,0 +1,322 @@
+{
+  "ir_version": "1.0.0",
+  "id": "index",
+  "content_hash": "b3d926e68222c705a9e005989fc4dc56",
+  "title": [
+    {
+      "type": "text",
+      "text": "Golden Path"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-9b01c1a8",
+      "type": "heading",
+      "level": 1,
+      "slug": "golden-path",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "Golden Path"
+        }
+      ],
+      "label": null
+    },
+    {
+      "id": "b-5439e18d",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "This map explains a tiny "
+        },
+        {
+          "type": "strong",
+          "children": [
+            {
+              "type": "text",
+              "text": "explicit Euler"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " solver"
+        },
+        {
+          "type": "footnote_ref",
+          "n": 1
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "b-609a5de5",
+      "type": "list",
+      "ordered": false,
+      "start": null,
+      "items": [
+        [
+          {
+            "id": "b-be87d1b5",
+            "type": "paragraph",
+            "inlines": [
+              {
+                "type": "text",
+                "text": "the "
+              },
+              {
+                "type": "port_ref",
+                "target": "theory",
+                "link_type": "see-also",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "theory"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " behind it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "id": "b-6b117c6f",
+            "type": "paragraph",
+            "inlines": [
+              {
+                "type": "text",
+                "text": "the "
+              },
+              {
+                "type": "port_ref",
+                "target": "solver",
+                "link_type": "see-also",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Solver"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " that implements it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "id": "b-c066dac2",
+            "type": "paragraph",
+            "inlines": [
+              {
+                "type": "text",
+                "text": "loose "
+              },
+              {
+                "type": "emph",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "notes"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "b-18332fb3",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "theory",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Theory"
+            }
+          ],
+          "summary": [
+            {
+              "type": "text",
+              "text": "Equations and assumptions"
+            }
+          ],
+          "teaser": null,
+          "emphasis": "primary",
+          "group": null,
+          "auto": false
+        },
+        {
+          "target": "solver",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Solver"
+            }
+          ],
+          "summary": [
+            {
+              "type": "text",
+              "text": "Rust core with a Python driver."
+            }
+          ],
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": false
+        }
+      ]
+    },
+    {
+      "id": "b-c20135b8",
+      "type": "table",
+      "align": [
+        "left",
+        "center",
+        "right"
+      ],
+      "head": [
+        [
+          {
+            "type": "text",
+            "text": "Part"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Language"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Lines"
+          }
+        ]
+      ],
+      "rows": [
+        [
+          [
+            {
+              "type": "text",
+              "text": "Solver"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Rust"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "12"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "type": "text",
+              "text": "Model"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Python"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "6"
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "b-66afe737",
+      "type": "portal_grid",
+      "cards": [
+        {
+          "target": "notes",
+          "kind": {
+            "type": "child"
+          },
+          "title": [
+            {
+              "type": "text",
+              "text": "Notes"
+            }
+          ],
+          "summary": null,
+          "teaser": null,
+          "emphasis": "normal",
+          "group": null,
+          "auto": true
+        }
+      ]
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [
+    {
+      "n": 1,
+      "blocks": [
+        {
+          "id": "b-8d4b11cd",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "text": "Named after Leonhard Euler."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "SCOP-T307",
+      "severity": "hint",
+      "message": "child Port `notes` has no `{portal}` in `index`; an auto card is appended",
+      "port": "index",
+      "block": null,
+      "span": {
+        "file": "notes.md",
+        "origin": "map",
+        "line": 1,
+        "col": 1,
+        "end_line": 6,
+        "end_col": 4
+      },
+      "help": "place a `{portal}` in the parent to control where the card appears",
+      "related": []
+    }
+  ],
+  "source_path": "index.md"
+}

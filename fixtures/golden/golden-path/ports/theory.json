@@ -1,0 +1,147 @@
+{
+  "ir_version": "1.0.0",
+  "id": "theory",
+  "content_hash": "063ba027e251f5c4d2f7015afd225cad",
+  "title": [
+    {
+      "type": "text",
+      "text": "Theory"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b-f6fb4423",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "The state "
+        },
+        {
+          "type": "math",
+          "tex": "u \\in \\RR^n"
+        },
+        {
+          "type": "text",
+          "text": " evolves by"
+        }
+      ]
+    },
+    {
+      "id": "b-28866037",
+      "type": "math",
+      "tex": "\\frac{du}{dt} = f(u)",
+      "label": "eq-ode",
+      "number": "1",
+      "implemented_by": [],
+      "terms": []
+    },
+    {
+      "id": "b-f40009d4",
+      "type": "paragraph",
+      "inlines": [
+        {
+          "type": "text",
+          "text": "and one explicit step is"
+        }
+      ]
+    },
+    {
+      "id": "b-aaedf64a",
+      "type": "math",
+      "tex": "u_{n+1} = u_n + \\Delta t \\, f(u_n)",
+      "label": "eq-step",
+      "number": "2",
+      "implemented_by": [
+        {
+          "port": "solver",
+          "key": "solver/euler_step",
+          "block": "b-e793d32c"
+        }
+      ],
+      "terms": []
+    },
+    {
+      "id": "b-bbcfc82c",
+      "type": "admonition",
+      "kind": "note",
+      "title": [
+        {
+          "type": "text",
+          "text": "Stability"
+        }
+      ],
+      "children": [
+        {
+          "id": "b-0d1eec23",
+          "type": "paragraph",
+          "inlines": [
+            {
+              "type": "text",
+              "text": "Equation "
+            },
+            {
+              "type": "eq_ref",
+              "label": "eq-step",
+              "port": "theory",
+              "block": "b-aaedf64a",
+              "number": "2"
+            },
+            {
+              "type": "text",
+              "text": " is only conditionally stable; see "
+            },
+            {
+              "type": "ref",
+              "label": "fig-flow",
+              "port": "theory",
+              "block": "b-adc24d56",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "1"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b-adc24d56",
+      "type": "figure",
+      "asset": {
+        "hash": "c7e6f8eca13fb2a2e81486bd3cd26d20",
+        "mime": "image/svg+xml",
+        "bytes": 250,
+        "ext": "svg"
+      },
+      "alt": "Data flow from state to update",
+      "caption": [
+        {
+          "type": "text",
+          "text": "State flows through "
+        },
+        {
+          "type": "math",
+          "tex": "f"
+        },
+        {
+          "type": "text",
+          "text": " into the update."
+        }
+      ],
+      "label": "fig-flow",
+      "number": "1",
+      "width": null
+    }
+  ],
+  "bibliography": [],
+  "footnotes": [],
+  "diagnostics": [],
+  "source_path": "theory.md"
+}
