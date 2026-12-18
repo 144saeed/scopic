@@ -1,0 +1,8 @@
+L1-9 sig=1 Class      def   -   Model
+L2-4 sig=2 Method     def   pub Model.constructor
+L5-7 sig=5 Method     def   pub Model.rhs
+L8-8 sig=8 Method     def   -   Model.#secret
+L11-11 sig=11 Function   def   -   simulate
+L13-15 sig=13 Function   def   -   generate
+L17-17 sig=17 Function   def   pub go
+L18-18 sig=18 Function   def   -   legacy

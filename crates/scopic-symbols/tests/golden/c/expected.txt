@@ -1,0 +1,7 @@
+L2-2 sig=2 Struct     def   pub vec
+L3-3 sig=3 Type       def   pub vec_t
+L4-4 sig=4 Enum       def   pub color
+L5-5 sig=5 Function   decl  -   helper
+L6-6 sig=6 Function   def   -   helper
+L7-9 sig=7 Function   def   pub norm
+L10-10 sig=10 Macro      def   pub SQUARE

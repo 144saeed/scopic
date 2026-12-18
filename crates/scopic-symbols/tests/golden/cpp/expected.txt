@@ -1,0 +1,17 @@
+L2-11 sig=2 Class      def   pub ns.Foo
+L4-4 sig=4 Method     decl  pub ns.Foo.Foo
+L5-5 sig=5 Method     decl  pub ns.Foo.~Foo
+L6-6 sig=6 Method     decl  pub ns.Foo.bar
+L7-7 sig=7 Method     def   pub ns.Foo.inl
+L8-8 sig=8 Method     decl  pub ns.Foo.operator==
+L10-10 sig=10 Struct     def   pub ns.Foo.Inner
+L12-12 sig=12 Function   decl  pub ns.free_fn
+L16-21 sig=17 Class      def   pub a.b.Box
+L19-19 sig=19 Method     def   pub a.b.Box.get
+L24-24 sig=24 Method     def   pub ns.Foo.Foo
+L25-25 sig=25 Method     def   pub ns.Foo.~Foo
+L26-26 sig=26 Method     def   pub ns.Foo.bar
+L27-27 sig=27 Method     def   pub ns.Foo.operator==
+L28-28 sig=28 Function   def   pub ns.free_fn
+L30-31 sig=31 Function   def   pub twice
+L33-33 sig=33 Function   def   -   file_local

@@ -1,0 +1,5 @@
+L3-5 sig=3 Interface  def   pub Props
+L7-7 sig=7 Function   def   pub Card
+L9-17 sig=9 Function   def   pub List
+L19-23 sig=19 Class      def   -   Legacy
+L20-22 sig=20 Method     def   pub Legacy.render
