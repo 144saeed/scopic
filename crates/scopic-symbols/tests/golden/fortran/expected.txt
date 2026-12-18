@@ -1,0 +1,8 @@
+L1-27 sig=1 Module     def   pub Physics
+L3-8 sig=3 Type       def   pub Physics.State
+L10-15 sig=10 Method     def   pub Physics.State.Advance
+L10-15 sig=10 Subroutine def   pub Physics.state_advance
+L17-20 sig=17 Subroutine def   pub Physics.Reset
+L17-20 sig=17 Method     def   pub Physics.State.Reset
+L22-26 sig=22 Function   def   pub Physics.Energy
+L29-33 sig=29 Program    def   pub main

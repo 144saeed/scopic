@@ -1,7 +1,7 @@
 {
   "ir_version": "1.0.0",
   "id": "solver",
-  "content_hash": "7efc15a85313f5fba767818e78061e01",
+  "content_hash": "d018254a1ab18f09debdce4748de07da",
   "title": [
     {
       "type": "text",
@@ -148,7 +148,7 @@
         "end_line": 5,
         "symbol_kind": "method",
         "qualified_path": "Model.rhs",
-        "signature_lines": 2,
+        "signature_lines": 1,
         "lines": [
           [
             [

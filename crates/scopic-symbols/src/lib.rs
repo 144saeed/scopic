@@ -3,16 +3,44 @@
 pub mod ts_extractor;
 
 use scopic_plugin_api::{LanguageSpec, RegistryBuilder};
-pub use ts_extractor::{DocstringRule, TreeSitterExtractor, TreeSitterLanguageConfig};
+pub use ts_extractor::{
+    DocstringRule, PostProcess, TreeSitterExtractor, TreeSitterLanguageConfig, Visibility,
+};
 
+// §7.1 language table. `.h` defaults to C; map it to C++ with
+// `[sources.languages] h = "cpp"` (likewise `cu = "cpp"`).
 static RUST_LANGS: &[LanguageSpec] = &[LanguageSpec {
     name: "rust",
     extensions: &["rs"],
 }];
-
 static PYTHON_LANGS: &[LanguageSpec] = &[LanguageSpec {
     name: "python",
     extensions: &["py", "pyi"],
+}];
+static C_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "c",
+    extensions: &["c", "h"],
+}];
+static CPP_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "cpp",
+    extensions: &["cc", "cpp", "cxx", "hpp", "hh", "hxx"],
+}];
+static TS_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "typescript",
+    extensions: &["ts", "mts", "cts"],
+}];
+static TSX_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "tsx",
+    extensions: &["tsx"],
+}];
+static JS_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "javascript",
+    extensions: &["js", "mjs", "cjs", "jsx"],
+}];
+// Extensions are matched lower-cased, so `.F` / `.F90` are covered.
+static FORTRAN_LANGS: &[LanguageSpec] = &[LanguageSpec {
+    name: "fortran",
+    extensions: &["f", "for", "f77", "f90", "f95", "f03", "f08"],
 }];
 
 pub static RUST_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
@@ -25,6 +53,9 @@ pub static RUST_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
     path_separators: &["::", "."],
+    wrapper_kinds: &[],
+    visibility: Visibility::Rust,
+    post: PostProcess::RustTraitPaths,
 };
 
 pub static PYTHON_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
@@ -37,13 +68,113 @@ pub static PYTHON_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     docstring_rule: DocstringRule::PythonFirstStatement,
     case_sensitive: true,
     path_separators: &["."],
+    wrapper_kinds: &["decorated_definition"],
+    visibility: Visibility::Python,
+    post: PostProcess::None,
 };
+
+pub static C_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "c",
+    version: 1,
+    language: tree_sitter_c::LANGUAGE,
+    languages: C_LANGS,
+    symbols_query: include_str!("../queries/c/symbols.scm"),
+    comment_kinds: &["comment"],
+    docstring_rule: DocstringRule::None,
+    case_sensitive: true,
+    path_separators: &["."],
+    wrapper_kinds: &[],
+    visibility: Visibility::C,
+    post: PostProcess::None,
+};
+
+pub static CPP_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "cpp",
+    version: 1,
+    language: tree_sitter_cpp::LANGUAGE,
+    languages: CPP_LANGS,
+    symbols_query: include_str!("../queries/cpp/symbols.scm"),
+    comment_kinds: &["comment"],
+    docstring_rule: DocstringRule::None,
+    case_sensitive: true,
+    path_separators: &["::", "."],
+    wrapper_kinds: &["template_declaration"],
+    visibility: Visibility::C,
+    post: PostProcess::None,
+};
+
+pub static TYPESCRIPT_CONFIG: TreeSitterLanguageConfig = TS_BASE;
+
+pub static TSX_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "tsx",
+    language: tree_sitter_typescript::LANGUAGE_TSX,
+    languages: TSX_LANGS,
+    ..TS_BASE
+};
+
+/// TSX shares the TypeScript query and rules.
+const TS_BASE: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "typescript",
+    version: 1,
+    language: tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+    languages: TS_LANGS,
+    symbols_query: include_str!("../queries/typescript/symbols.scm"),
+    comment_kinds: &["comment"],
+    docstring_rule: DocstringRule::None,
+    case_sensitive: true,
+    path_separators: &["."],
+    wrapper_kinds: &["export_statement"],
+    visibility: Visibility::JavaScript,
+    post: PostProcess::None,
+};
+
+pub static JAVASCRIPT_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "javascript",
+    version: 1,
+    language: tree_sitter_javascript::LANGUAGE,
+    languages: JS_LANGS,
+    symbols_query: include_str!("../queries/javascript/symbols.scm"),
+    comment_kinds: &["comment", "html_comment"],
+    docstring_rule: DocstringRule::None,
+    case_sensitive: true,
+    path_separators: &["."],
+    wrapper_kinds: &["export_statement"],
+    visibility: Visibility::JavaScript,
+    post: PostProcess::None,
+};
+
+pub static FORTRAN_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
+    id: "fortran",
+    version: 1,
+    language: tree_sitter_fortran::LANGUAGE,
+    languages: FORTRAN_LANGS,
+    symbols_query: include_str!("../queries/fortran/symbols.scm"),
+    comment_kinds: &["comment"],
+    docstring_rule: DocstringRule::None,
+    case_sensitive: false,
+    path_separators: &["%", "."],
+    wrapper_kinds: &[],
+    visibility: Visibility::Always,
+    post: PostProcess::FortranTypeBound,
+};
+
+/// Every built-in language, in registration order.
+pub static ALL_CONFIGS: [&TreeSitterLanguageConfig; 8] = [
+    &RUST_CONFIG,
+    &PYTHON_CONFIG,
+    &C_CONFIG,
+    &CPP_CONFIG,
+    &TYPESCRIPT_CONFIG,
+    &TSX_CONFIG,
+    &JAVASCRIPT_CONFIG,
+    &FORTRAN_CONFIG,
+];
 
 /// Register all built-in symbol extractors into a [`RegistryBuilder`].
 pub fn register_builtins(builder: &mut RegistryBuilder) {
-    builder
-        .register_extractor(TreeSitterExtractor::new(&RUST_CONFIG))
-        .register_extractor(TreeSitterExtractor::new(&PYTHON_CONFIG));
+    for cfg in ALL_CONFIGS {
+        builder.register_extractor(TreeSitterExtractor::new(cfg));
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,12 @@
+L2-4 sig=2 Struct     def   pub physics.Solver
+L7-9 sig=7 Method     def   pub physics.Solver.new
+L11-13 sig=11 Method     def   pub physics.Solver.step
+L16-21 sig=16 Trait      def   pub physics.Integrate
+L18-20 sig=18 Method     def   -   physics.Integrate.order
+L24-26 sig=24 Method     def   -   physics.Solver.Integrate.step
+L24-26 sig=24 Method     def   -   physics.Solver.step
+L30-33 sig=30 Enum       def   pub Mode
+L35-35 sig=35 Type       def   pub Real
+L36-36 sig=36 Constant   def   -   SAFETY
+L38-42 sig=38 Macro      def   -   square
+L44-44 sig=44 Function   def   -   private_helper

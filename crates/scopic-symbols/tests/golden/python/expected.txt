@@ -1,0 +1,8 @@
+L4-21 sig=4 Class      def   pub Model
+L7-8 sig=7 Method     def   pub Model.__init__
+L10-12 sig=11 Method     def   pub Model.size
+L14-18 sig=15 Method     def   pub Model.rhs
+L16-17 sig=16 Function   def   pub Model.rhs.inner
+L20-21 sig=20 Method     def   pub Model.fetch
+L24-25 sig=24 Function   def   -   _private
+L28-29 sig=28 Function   def   pub simulate

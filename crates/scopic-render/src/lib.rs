@@ -195,7 +195,7 @@ fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderErro
         }
         let default_name = scopic_plugin_api::split_ordinal(sym)
             .0
-            .rsplit(['.', ':'])
+            .rsplit(['.', ':', '%'])
             .find(|s| !s.is_empty())
             .unwrap_or(sym)
             .to_owned();

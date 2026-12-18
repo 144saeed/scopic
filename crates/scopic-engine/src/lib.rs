@@ -782,4 +782,49 @@ title: Solver
             ]
         );
     }
+
+    #[test]
+    fn cpp_and_fortran_anchors_resolve_end_to_end() {
+        let out = compile_with_sources(
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            &[(
+                "index.md",
+                "---\nid: index\n---\n\n```{anchor} src/foo.cpp#ns::Foo::bar\n```\n\n```{anchor} src/phys.f90#physics%state%advance\n```\n",
+            )],
+            &[
+                (
+                    "src/foo.cpp",
+                    "namespace ns { class Foo { void bar(); }; }\nvoid ns::Foo::bar() {\n  // body\n}\n",
+                ),
+                (
+                    "src/phys.f90",
+                    "module Physics\n type :: State\n contains\n  procedure :: Advance => adv\n end type State\ncontains\n subroutine adv(s)\n  class(State) :: s\n end subroutine adv\nend module Physics\n",
+                ),
+            ],
+        );
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let anchors: Vec<_> = out.ports["index"]
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::Anchor(a) => Some((
+                    a.name.clone(),
+                    a.slice.as_ref().and_then(|s| s.lang.clone()),
+                    a.slice.as_ref().map(|s| (s.start_line, s.end_line)),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            anchors,
+            vec![
+                ("bar".to_owned(), Some("cpp".to_owned()), Some((2, 4))),
+                (
+                    "advance".to_owned(),
+                    Some("fortran".to_owned()),
+                    Some((7, 9))
+                ),
+            ]
+        );
+    }
 }

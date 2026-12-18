@@ -144,3 +144,11 @@ All notable changes to ScOpic will be documented in this file.
 - Several matches → `SCOP-A505` error listing `file:line qualified` (also as related spans); `path~N` picks the N-th match in source order with a `SCOP-A512` hint; `~N` out of range → `SCOP-A501`.
 - Rust: a method of `impl Trait for Solver` that clashes with an inherent `Solver.step` is also reachable as `Solver.Trait.step` (the plain path is then ambiguous).
 - Python: a decorated definition's range includes its decorators.
+
+### M2b — C, C++, TypeScript/TSX, JavaScript, Fortran (§7.1, §7.3)
+
+- New extractors with ScOpic-owned `symbols.scm` queries: **C** (`.c .h`), **C++** (`.cc .cpp .cxx .hpp .hh .hxx`), **TypeScript** (`.ts .mts .cts`), **TSX**, **JavaScript** (`.js .mjs .cjs .jsx`), **Fortran** (`.f .for .f77 .f90 .f95 .f03 .f08`, also upper-case). `.h` defaults to C; `[sources.languages] h = "cpp"` (or `cu = "cpp"`) switches it. The repository-scan heuristic for `.h` is not implemented yet.
+- Qualification per §7.3: C++ namespaces/classes/structs and out-of-line `ns::Foo::bar` (the definition wins over the in-class declaration; destructors and operators included); C prototypes as declarations; TS/JS classes, namespaces, interfaces, and `const f = () => …`; Fortran modules/submodules/programs, case-insensitive matching with `%`, and type-bound procedures (`procedure :: Advance => impl` makes the implementation reachable as `State%Advance`).
+- Generic extractor: `@declaration.*` captures (`is_definition: false`), per-language wrapper nodes included in the range (decorators, `template<…>`, `export`), generic arguments stripped from names, only type-like containers make methods (a Python function nested in a function is no longer a "method").
+- Fixed: `signature_end_line` is the end of the token before the body (Python `def …:` no longer counts the first body line); nodes ending with their newline (`#define`, Fortran) no longer report one line too many; Python dunders count as public.
+- Tests: ABI test (all 8 grammars load into tree-sitter 0.27), extractor goldens for every language (`crates/scopic-symbols/tests/golden/`, `SCOPIC_BLESS=1` to regenerate), qualification-rule checks, and an end-to-end C++/Fortran anchor test.
