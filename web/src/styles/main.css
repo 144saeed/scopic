@@ -408,6 +408,47 @@ body {
   background: #fef9c3;
 }
 
+/* Collapsed anchors (:collapse: signature) */
+.sc-slice-collapsed .sc-code-line-folded {
+  display: none;
+}
+
+.sc-fold-toggle {
+  display: block;
+  margin: 0 0 0.4rem 3.35rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid #e7e5e4;
+  border-radius: 4px;
+  background: #fff;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.sc-fold-toggle:hover,
+.sc-fold-toggle:focus-visible {
+  border-color: var(--sc-accent);
+  color: var(--sc-accent);
+}
+
+/* Syntax highlighting: IR class table v1 (§4.4) */
+.sc-hl-kw { color: #7c3aed; }
+.sc-hl-fn { color: #1d4ed8; }
+.sc-hl-ty { color: #0f766e; }
+.sc-hl-str { color: #15803d; }
+.sc-hl-num,
+.sc-hl-const { color: #b45309; }
+.sc-hl-cmt { color: #78716c; font-style: italic; }
+.sc-hl-op,
+.sc-hl-pun { color: #57534e; }
+.sc-hl-var { color: inherit; }
+.sc-hl-attr,
+.sc-hl-mac { color: #be185d; }
+.sc-hl-mod { color: #0e7490; }
+.sc-hl-prop { color: #9a3412; }
+.sc-hl-lbl { color: #a16207; }
+
 .sc-admonition {
   margin: 1.25rem 0;
   padding: 0.85rem 1.1rem;

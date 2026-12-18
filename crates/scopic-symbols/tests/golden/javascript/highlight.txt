@@ -1,0 +1,19 @@
+{kw:class} {ty:Model} {pun:{}
+  {fn:constructor}{pun:(}{var:n}{pun:)} {pun:{}
+    {kw:this}{pun:.}{prop:n} {op:=} {var:n}{pun:;}
+  {pun:}}
+  {fn:rhs}{pun:(}{var:u}{pun:)} {pun:{}
+    {kw:return} {var:u}{pun:;}
+  {pun:}}
+  #secret{pun:()} {pun:{}}
+{pun:}}
+
+{kw:function} {fn:simulate}{pun:()} {pun:{}}
+
+{kw:function}{op:*} {var:generate}{pun:()} {pun:{}
+  {kw:yield} {num:1}{pun:;}
+{pun:}}
+
+{kw:export} {kw:const} {fn:go} {op:=} {pun:()} {op:=>} {num:1}{pun:;}
+{kw:var} {fn:legacy} {op:=} {kw:function} {pun:()} {pun:{};}
+{kw:const} {var:obj} {op:=} {pun:{} {fn:method}{pun:()} {pun:{}} {pun:};}

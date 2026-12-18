@@ -155,10 +155,9 @@ title: Solver
                 assert_eq!(a.name, "step");
                 let slice = a.slice.as_ref().expect("rust slice resolved");
                 assert_eq!(slice.lang.as_deref(), Some("rust"));
-                assert_eq!(
-                    slice.lines[0].0[0].1,
-                    "pub fn step(x: f64) -> f64 { x * 2.0 }"
-                );
+                let joined: String = slice.lines[0].0.iter().map(|(_, t)| t.as_str()).collect();
+                assert_eq!(joined, "pub fn step(x: f64) -> f64 { x * 2.0 }");
+                assert_eq!(slice.lines[0].0[0], (1, "pub".to_owned()), "keyword class");
             }
             other => panic!("expected Anchor block, got {other:?}"),
         }
@@ -824,6 +823,111 @@ title: Solver
                     Some("fortran".to_owned()),
                     Some((7, 9))
                 ),
+            ]
+        );
+    }
+
+    fn anchors_of(out: &CompileOutput, port: &str) -> Vec<scopic_ir::AnchorIR> {
+        out.ports[port]
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::Anchor(a) => Some((**a).clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn joined(line: &scopic_ir::HlLineIR) -> String {
+        line.0.iter().map(|(_, t)| t.as_str()).collect()
+    }
+
+    const SOLVER_PY: &str = "import math\n\n\ndef step(u, dt):\n    \"\"\"Advance.\"\"\"\n    return u + dt\n\n\ndef norm(u):\n    return math.sqrt(u)\n";
+
+    #[test]
+    fn region_and_file_anchors_resolve_with_context_and_highlighting() {
+        let out = compile_with_sources(
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            &[(
+                "index.md",
+                "---\nid: index\n---\n\n```{anchor} src/solver.py:L9-L10\n```\n\n```{anchor} src/solver.py:L4\n:context: 1\n:name: step-head\n```\n\n```{anchor} src/solver.py\n```\n\n```{anchor} notes/plan.txt\n:lang: python\n```\n\n```{anchor} src/solver.py:L9-L99\n:name: bad\n```\n",
+            )],
+            &[
+                ("src/solver.py", SOLVER_PY),
+                ("notes/plan.txt", "def todo():\n    pass\n"),
+            ],
+        );
+        let anchors = anchors_of(&out, "index");
+        let summary: Vec<_> = anchors
+            .iter()
+            .map(|a| {
+                (
+                    a.name.as_str(),
+                    a.slice
+                        .as_ref()
+                        .map(|s| (s.lang.clone(), s.start_line, s.end_line, s.lines.len())),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("solver-L9", Some((Some("python".to_owned()), 9, 10, 2))),
+                ("step-head", Some((Some("python".to_owned()), 3, 5, 3))),
+                ("solver", Some((Some("python".to_owned()), 1, 10, 10))),
+                ("plan", Some((Some("python".to_owned()), 1, 2, 2))),
+                ("bad", None),
+            ]
+        );
+        let region = anchors[0].slice.as_ref().expect("region slice");
+        assert_eq!(joined(&region.lines[0]), "def norm(u):");
+        assert_eq!(region.lines[0].0[0], (1, "def".to_owned()));
+        let plan = anchors[3].slice.as_ref().expect(":lang: override");
+        assert_eq!(plan.lines[0].0[0], (1, "def".to_owned()));
+        assert_eq!(anchors[4].drift.state, scopic_ir::DriftStateIR::Broken);
+        assert_eq!(codes(&out), vec!["SCOP-A501".to_owned()]);
+    }
+
+    #[test]
+    fn code_blocks_are_highlighted_and_anchor_display_options_apply() {
+        let out = compile_with_sources(
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            &[(
+                "index.md",
+                "---\nid: index\n---\n\n```rust\nlet x = 1;\n```\n\n```{code-block} py\n:emphasize-lines: 2\nx = 1\nreturn x\n```\n\n```text\nplain\n```\n\n```{anchor} src/solver.py#step\n:collapse: signature\n:emphasize-lines: 2-3\n```\n",
+            )],
+            &[("src/solver.py", SOLVER_PY)],
+        );
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let codes: Vec<_> = out.ports["index"]
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::Code {
+                    lines, emphasize, ..
+                } => Some((lines[0].0[0].clone(), emphasize.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            codes,
+            vec![
+                ((1, "let".to_owned()), vec![]),
+                ((9, "x".to_owned()), vec![2]),
+                ((0, "plain".to_owned()), vec![]),
+            ]
+        );
+        let anchor = &anchors_of(&out, "index")[0];
+        assert_eq!(anchor.collapse, scopic_ir::CollapseIR::Signature);
+        let slice = anchor.slice.as_ref().expect("slice");
+        assert_eq!((slice.start_line, slice.end_line), (4, 6));
+        assert_eq!(slice.signature_lines, Some(1));
+        assert_eq!(slice.emphasize, vec![2, 3]);
+        assert_eq!(
+            slice.lines[1].0,
+            vec![
+                (0, "    ".to_owned()),
+                (4, "\"\"\"Advance.\"\"\"".to_owned())
             ]
         );
     }

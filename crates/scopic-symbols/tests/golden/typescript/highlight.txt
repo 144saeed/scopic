@@ -1,0 +1,37 @@
+{kw:export} {kw:namespace} {ty:Geo} {pun:{}
+  {kw:export} {kw:interface} {ty:Point} {pun:{}
+    {prop:x}: {ty:number}{pun:;}
+  {pun:}}
+  {kw:export} {kw:function} {fn:dist}{pun:(}{var:a}: {ty:Point}{pun:,} {var:b}: {ty:Point}{pun:)}: {ty:number} {pun:{}
+    {kw:return} {ty:Math}{pun:.}{fn:hypot}{pun:(}{var:a}{pun:.}{prop:x} {op:-} {var:b}{pun:.}{prop:x}{pun:,} {num:0}{pun:);}
+  {pun:}}
+{pun:}}
+
+{kw:export} {kw:class} {ty:Solver} {pun:{}
+  {kw:private} {prop:state} {op:=} {num:0}{pun:;}
+  {fn:step}{pun:(}{var:dt}: {ty:number}{pun:)}: {ty:number} {pun:{}
+    {kw:return} {var:dt}{pun:;}
+  {pun:}}
+  {kw:static} {fn:create}{pun:()}: {ty:Solver} {pun:{}
+    {kw:return} {kw:new} {ty:Solver}{pun:();}
+  {pun:}}
+  {kw:private} {fn:reset}{pun:()}: {kw:void} {pun:{}}
+{pun:}}
+
+{kw:export} {kw:abstract} {kw:class} {ty:Base} {pun:{}
+  {kw:abstract} {prop:run}{pun:()}: {kw:void}{pun:;}
+{pun:}}
+
+{kw:export} {kw:function} {var:overloaded}{pun:(}{var:x}: {ty:string}{pun:)}: {ty:string}{pun:;}
+{kw:export} {kw:function} {var:overloaded}{pun:(}{var:x}: {ty:number}{pun:)}: {ty:number}{pun:;}
+{kw:export} {kw:function} {fn:overloaded}{pun:(}{var:x}: {ty:any}{pun:)}: {ty:any} {pun:{}
+  {kw:return} {var:x}{pun:;}
+{pun:}}
+
+{kw:export} {kw:const} {fn:advance} {op:=} {pun:(}{var:x}: {ty:number}{pun:)} {op:=>} {var:x} {op:+} {num:1}{pun:;}
+{kw:const} {fn:helper} {op:=} {kw:function} {pun:()} {pun:{};}
+{kw:type} {ty:Alias} {op:=} {ty:string}{pun:;}
+{kw:enum} {ty:Mode} {pun:{}
+  {prop:A}{pun:,}
+  {prop:B}{pun:,}
+{pun:}}

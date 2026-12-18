@@ -1,0 +1,33 @@
+{mod:module }{var:Physics}
+  {kw:implicit }{attr:none}
+  {ty:type }{pun:::}{ty: State}
+    {ty:real} {pun:::} {var:u}
+  {kw:contains}
+    {kw:procedure }{pun:::}{kw: }{var:Advance}{kw: => state_advance}
+    {kw:procedure }{pun:::}{kw: Reset}
+  {kw:end type State}
+{kw:contains}
+  {kw:subroutine }{fn:state_advance}{pun:(}{var:self}{pun:,}{kw: }{var:dt}{pun:)}
+    {ty:class}{pun:(}{ty:State}{pun:),} {attr:intent}{pun:(}{attr:inout}{pun:)} {pun:::} {var:self}
+    {ty:real}{pun:,} {attr:intent}{pun:(}{attr:in}{pun:)} {pun:::} {var:dt}
+    {cmt:! comment}
+    {var:self}{pun:%}{prop:u} {op:=} {var:self}{pun:%}{prop:u} {op:+} {var:dt}
+  {kw:end subroutine }{fn:state_advance}
+
+  {kw:subroutine }{fn:Reset}{pun:(}{var:self}{pun:)}
+    {ty:class}{pun:(}{ty:State}{pun:),} {attr:intent}{pun:(}{attr:inout}{pun:)} {pun:::} {var:self}
+    {var:self}{pun:%}{prop:u} {op:=} {num:0.0}
+  {kw:end subroutine }{fn:Reset}
+
+  {kw:function }{fn:Energy}{pun:(}{var:s}{pun:)}{kw: result}{pun:(}{var:e}{pun:)}
+    {ty:type}{pun:(}{ty:State}{pun:),} {attr:intent}{pun:(}{attr:in}{pun:)} {pun:::} {var:s}
+    {ty:real} {pun:::} {var:e}
+    {var:e} {op:=} {var:s}{pun:%}{prop:u}**{num:2}
+  {kw:end function }{fn:Energy}
+{kw:end module }{var:Physics}
+
+{kw:program }{var:main}
+  {kw:use} {var:Physics}
+  {ty:type}{pun:(}{ty:State}{pun:)} {pun:::} {var:s}
+  {kw:call} {var:s}{pun:%}{prop:Advance}{pun:(}{num:0.1}{pun:)}
+{kw:end program }{var:main}

@@ -1,0 +1,10 @@
+{kw:#include} {str:<stdio.h>}
+{kw:struct} {ty:vec} { {ty:double} {prop:x}, {prop:y}{pun:;} }{pun:;}
+{kw:typedef} {kw:struct} {ty:vec} {ty:vec_t}{pun:;}
+{kw:enum} {ty:color} { {const:RED}, {const:GREEN} }{pun:;}
+{kw:static} {ty:int} {fn:helper}({ty:int} {var:a}){pun:;}
+{kw:static} {ty:int} {fn:helper}({ty:int} {var:a}) { {kw:return} {var:a} {op:+} {num:1}{pun:;} }
+{ty:double} {fn:norm}({kw:const} {kw:struct} {ty:vec} {op:*}{var:v}) {
+    {kw:return} {var:v}{op:->}{prop:x} {op:*} {var:v}{op:->}{prop:x}{pun:;}
+}
+{kw:#define} {mac:SQUARE}({var:x}) ((x)*(x))

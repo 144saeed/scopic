@@ -16,6 +16,7 @@ use scopic_plugin_api::{
 };
 use std::collections::BTreeMap;
 use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator};
+use tree_sitter_highlight::HighlightConfiguration;
 use tree_sitter_language::LanguageFn;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +55,8 @@ pub struct TreeSitterLanguageConfig {
     pub language: LanguageFn,
     pub languages: &'static [LanguageSpec],
     pub symbols_query: &'static str,
+    /// Vendored `highlights.scm` (§7.8).
+    pub highlights_query: &'static str,
     pub comment_kinds: &'static [&'static str],
     pub docstring_rule: DocstringRule,
     pub case_sensitive: bool,
@@ -68,6 +71,7 @@ pub struct TreeSitterLanguageConfig {
 pub struct TreeSitterExtractor {
     cfg: &'static TreeSitterLanguageConfig,
     query: Query,
+    highlight: HighlightConfiguration,
 }
 
 /// A container on the qualification chain.
@@ -89,13 +93,20 @@ impl TreeSitterExtractor {
     /// Compile the `TreeSitter` query for a static language configuration.
     ///
     /// # Panics
-    /// Panics if the embedded `symbols.scm` query is invalid (caught by unit tests).
+    /// Panics if the embedded `symbols.scm` or `highlights.scm` query is invalid
+    /// (caught by unit tests).
     #[must_use]
     pub fn new(cfg: &'static TreeSitterLanguageConfig) -> Self {
-        let lang = cfg.language.into();
+        let lang: tree_sitter::Language = cfg.language.into();
         let query = Query::new(&lang, cfg.symbols_query)
             .unwrap_or_else(|e| panic!("invalid symbols.scm for {}: {e}", cfg.id));
-        Self { cfg, query }
+        let highlight = crate::highlight::build_config(lang, cfg.id, cfg.highlights_query)
+            .unwrap_or_else(|e| panic!("invalid highlights.scm for {}: {e}", cfg.id));
+        Self {
+            cfg,
+            query,
+            highlight,
+        }
     }
 
     fn split_segments(&self, text: &str) -> Vec<String> {
@@ -499,18 +510,8 @@ impl Extractor for TreeSitterExtractor {
         })
     }
 
-    fn highlight(&self, file: &SourceFile, lines: (u32, u32)) -> Vec<HlLineIR> {
-        // Plain lines; syntax highlighting is added in M2c.
-        let Ok(text) = std::str::from_utf8(&file.bytes) else {
-            return Vec::new();
-        };
-        let start = lines.0.saturating_sub(1) as usize;
-        let end = lines.1 as usize;
-        text.lines()
-            .enumerate()
-            .filter(|(idx, _)| *idx >= start && *idx < end)
-            .map(|(_, line)| HlLineIR(vec![(0, line.to_owned())]))
-            .collect()
+    fn highlight_text(&self, text: &str) -> Vec<HlLineIR> {
+        crate::highlight::highlight_text(&self.highlight, text)
     }
 }
 

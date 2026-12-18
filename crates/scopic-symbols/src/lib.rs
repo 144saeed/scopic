@@ -1,5 +1,6 @@
 //! `scopic-symbols` — `TreeSitter` symbol extractors (§7).
 
+pub mod highlight;
 pub mod ts_extractor;
 
 use scopic_plugin_api::{LanguageSpec, RegistryBuilder};
@@ -49,6 +50,7 @@ pub static RUST_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_rust::LANGUAGE,
     languages: RUST_LANGS,
     symbols_query: include_str!("../queries/rust/symbols.scm"),
+    highlights_query: include_str!("../queries/rust/highlights.scm"),
     comment_kinds: &["line_comment", "block_comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
@@ -64,6 +66,7 @@ pub static PYTHON_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_python::LANGUAGE,
     languages: PYTHON_LANGS,
     symbols_query: include_str!("../queries/python/symbols.scm"),
+    highlights_query: include_str!("../queries/python/highlights.scm"),
     comment_kinds: &["comment"],
     docstring_rule: DocstringRule::PythonFirstStatement,
     case_sensitive: true,
@@ -79,6 +82,7 @@ pub static C_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_c::LANGUAGE,
     languages: C_LANGS,
     symbols_query: include_str!("../queries/c/symbols.scm"),
+    highlights_query: include_str!("../queries/c/highlights.scm"),
     comment_kinds: &["comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
@@ -94,6 +98,7 @@ pub static CPP_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_cpp::LANGUAGE,
     languages: CPP_LANGS,
     symbols_query: include_str!("../queries/cpp/symbols.scm"),
+    highlights_query: include_str!("../queries/cpp/highlights.scm"),
     comment_kinds: &["comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
@@ -109,6 +114,7 @@ pub static TSX_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     id: "tsx",
     language: tree_sitter_typescript::LANGUAGE_TSX,
     languages: TSX_LANGS,
+    highlights_query: include_str!("../queries/tsx/highlights.scm"),
     ..TS_BASE
 };
 
@@ -119,6 +125,7 @@ const TS_BASE: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
     languages: TS_LANGS,
     symbols_query: include_str!("../queries/typescript/symbols.scm"),
+    highlights_query: include_str!("../queries/typescript/highlights.scm"),
     comment_kinds: &["comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
@@ -134,6 +141,7 @@ pub static JAVASCRIPT_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfi
     language: tree_sitter_javascript::LANGUAGE,
     languages: JS_LANGS,
     symbols_query: include_str!("../queries/javascript/symbols.scm"),
+    highlights_query: include_str!("../queries/javascript/highlights.scm"),
     comment_kinds: &["comment", "html_comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: true,
@@ -149,6 +157,7 @@ pub static FORTRAN_CONFIG: TreeSitterLanguageConfig = TreeSitterLanguageConfig {
     language: tree_sitter_fortran::LANGUAGE,
     languages: FORTRAN_LANGS,
     symbols_query: include_str!("../queries/fortran/symbols.scm"),
+    highlights_query: include_str!("../queries/fortran/highlights.scm"),
     comment_kinds: &["comment"],
     docstring_rule: DocstringRule::None,
     case_sensitive: false,

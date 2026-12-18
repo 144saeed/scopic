@@ -1,0 +1,44 @@
+{kw:pub} {kw:mod} physics {pun:{}
+    {kw:pub} {kw:struct} {ty:Solver}{pun:<}{ty:T}{pun:>} {pun:{}
+        {prop:dt}{pun::} {ty:T}{pun:,}
+    {pun:}}
+
+    {kw:impl}{pun:<}{ty:T}{pun::} {ty:Copy}{pun:>} {ty:Solver}{pun:<}{ty:T}{pun:>} {pun:{}
+        {kw:pub} {kw:fn} {fn:new}{pun:(}{var:dt}{pun::} {ty:T}{pun:)} -> {ty:Self} {pun:{}
+            {ty:Self} {pun:{} dt {pun:}}
+        {pun:}}
+
+        {kw:pub} {kw:fn} {fn:step}{pun:(}{op:&}{kw:self}{pun:)} -> {ty:T} {pun:{}
+            {kw:self}{pun:.}{prop:dt}
+        {pun:}}
+    {pun:}}
+
+    {kw:pub} {kw:trait} {ty:Integrate} {pun:{}
+        {kw:fn} {fn:step}{pun:(}{op:&}{kw:self}{pun:)} -> {ty:f64}{pun:;}
+        {kw:fn} {fn:order}{pun:(}{op:&}{kw:self}{pun:)} -> {ty:u32} {pun:{}
+            {const:1}
+        {pun:}}
+    {pun:}}
+
+    {kw:impl} {ty:Integrate} {kw:for} {ty:Solver}{pun:<}{ty:f64}{pun:>} {pun:{}
+        {kw:fn} {fn:step}{pun:(}{op:&}{kw:self}{pun:)} -> {ty:f64} {pun:{}
+            {kw:self}{pun:.}{prop:dt} {op:*} {const:2.0}
+        {pun:}}
+    {pun:}}
+{pun:}}
+
+{kw:pub} {kw:enum} {ty:Mode} {pun:{}
+    {ty:Explicit}{pun:,}
+    {ty:Implicit}{pun:,}
+{pun:}}
+
+{kw:pub} {kw:type} {ty:Real} = {ty:f64}{pun:;}
+{kw:const} {ty:SAFETY}{pun::} {ty:f64} = {const:0.9}{pun:;}
+
+{kw:macro_rules!} square {pun:{}
+    {pun:(}$x{pun::}expr{pun:)} => {pun:{}
+        $x {op:*} $x
+    {pun:};}
+{pun:}}
+
+{kw:fn} {fn:private_helper}{pun:()} {pun:{}}

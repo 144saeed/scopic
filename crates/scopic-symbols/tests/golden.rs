@@ -137,3 +137,94 @@ fn qualification_rules_resolve_as_documented() {
     // Python: decorated method range starts at the decorator.
     assert_eq!(unique("python", "Model.rhs"), Some((14, true)));
 }
+
+const CLASS_TAGS: [&str; 16] = [
+    "", "kw", "fn", "ty", "str", "num", "cmt", "op", "pun", "var", "const", "attr", "mod", "prop",
+    "mac", "lbl",
+];
+
+/// `{tag:text}` per highlighted segment; plain text as is.
+fn render_highlight(lines: &[scopic_ir::HlLineIR]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        for (class, text) in &line.0 {
+            match CLASS_TAGS.get(usize::from(*class)) {
+                Some(&"") => out.push_str(text),
+                Some(tag) => {
+                    let _ = write!(out, "{{{tag}:{text}}}");
+                }
+                None => {
+                    let _ = write!(out, "{{?{class}:{text}}}");
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Highlight goldens (§7.8): lossless, deterministic, one line per source line.
+#[test]
+fn highlight_goldens() {
+    let bless = std::env::var_os("SCOPIC_BLESS").is_some();
+    let mut failures = Vec::new();
+    for cfg in ALL_CONFIGS {
+        let ext = TreeSitterExtractor::new(cfg);
+        let (_, bytes) = input_for(cfg.id);
+        let text = String::from_utf8(bytes).expect("utf-8 input");
+        let lines = ext.highlight_text(&text);
+        assert_eq!(lines.len(), text.lines().count(), "{}: line count", cfg.id);
+        for (hl, src) in lines.iter().zip(text.lines()) {
+            let joined: String = hl.0.iter().map(|(_, t)| t.as_str()).collect();
+            assert_eq!(joined, src, "{}: highlighting must be lossless", cfg.id);
+            assert!(
+                hl.0.iter().all(|(c, _)| *c < 16),
+                "{}: class out of table",
+                cfg.id
+            );
+        }
+        assert_eq!(
+            lines,
+            ext.highlight_text(&text),
+            "{}: deterministic",
+            cfg.id
+        );
+        assert!(
+            lines.iter().flat_map(|l| &l.0).any(|(c, _)| *c == 1),
+            "{}: keywords must be highlighted",
+            cfg.id
+        );
+
+        let actual = render_highlight(&lines);
+        let expected_path = golden_dir().join(cfg.id).join("highlight.txt");
+        if bless {
+            std::fs::write(&expected_path, &actual).expect("write golden");
+            continue;
+        }
+        let expected = std::fs::read_to_string(&expected_path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        if expected != actual {
+            failures.push(format!(
+                "── {} ──\nexpected:\n{expected}actual:\n{actual}",
+                cfg.id
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{}\nIf intended: SCOPIC_BLESS=1 cargo test -p scopic-symbols --test golden",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn highlight_handles_crlf_and_trailing_lines() {
+    let cfg = ALL_CONFIGS.iter().find(|c| c.id == "rust").expect("rust");
+    let ext = TreeSitterExtractor::new(cfg);
+    let lines = ext.highlight_text("fn a() {}\r\n\r\n// x\r\n");
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[1].0, vec![(0, String::new())]);
+    assert_eq!(lines[2].0, vec![(6, "// x".to_owned())]);
+    assert_eq!(lines[0].0.first(), Some(&(1, "fn".to_owned())));
+}
