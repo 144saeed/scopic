@@ -1,0 +1,23 @@
+{kw:import} {ty:React} {kw:from} {str:"react"}{pun:;}
+
+{kw:export} {kw:interface} {ty:Props} {pun:{}
+  {prop:title}: {ty:string}{pun:;}
+{pun:}}
+
+{kw:export} {kw:const} {ty:Card} {op:=} {pun:({} title {pun:}}: {ty:Props}{pun:)} {op:=>} {pun:<}{ty:div} {attr:className}{op:=}{str:"card"}{pun:>{}{var:title}{pun:}</}{ty:div}{pun:>;}
+
+{kw:export} {kw:function} {ty:List}{pun:(}{var:props}: {pun:{} {prop:items}: {ty:string}{pun:[]} {pun:})} {pun:{}
+  {kw:return} {pun:(}
+    {pun:<}{ty:ul}{pun:>}
+      {pun:{}{var:props}{pun:.}{prop:items}{pun:.}{fn:map}{pun:((}{var:i}{pun:)} {op:=>} {pun:(}
+        {pun:<}{ty:li} {attr:key}{op:=}{pun:{}{var:i}{pun:}>{}{var:i}{pun:}</}{ty:li}{pun:>}
+      {pun:))}}
+    {pun:</}{ty:ul}{pun:>}
+  {pun:);}
+{pun:}}
+
+{kw:class} {ty:Legacy} {kw:extends} {ty:React}{pun:.}{prop:Component}{pun:<}{ty:Props}{pun:>} {pun:{}
+  {fn:render}{pun:()} {pun:{}
+    {kw:return} {pun:<}{ty:span}{pun:>{}{kw:this}{pun:.}{prop:props}{pun:.}{prop:title}{pun:}</}{ty:span}{pun:>;}
+  {pun:}}
+{pun:}}

@@ -1,8 +1,8 @@
 use scopic_config::MapConfig;
 use scopic_ir::{
     AnchorIR, AnchorKey, AnchorRefIR, AnchorTargetIR, AssetRefIR, BlockIR, BlockKindIR,
-    DiagnosticIR, InlineIR, LabelId, LabelRefIR, LinkTypeIR, PortId, RelPath, RuntimeKindIR,
-    SymbolLocIR,
+    DiagnosticIR, HlLineIR, InlineIR, LabelId, LabelRefIR, LinkTypeIR, PortId, RelPath,
+    RuntimeKindIR, SymbolLocIR,
 };
 use scopic_myst::{Block, DirectiveNode, Inline, Node, Span};
 use std::sync::Arc;
@@ -86,6 +86,15 @@ pub enum PendingEdge {
     },
 }
 
+/// `{anchor}` options that affect resolution (§6.5.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AnchorOpts {
+    /// `:context:` — extra lines around a region anchor (clamped to 0..=10).
+    pub context: u32,
+    /// `:lang:` — language override for extraction and highlighting.
+    pub lang: Option<String>,
+}
+
 /// Capability surface handed to directive and role renderers by the compiler (§8.3).
 pub trait RenderCtx {
     fn port_id(&self) -> &PortId;
@@ -115,7 +124,17 @@ pub trait RenderCtx {
     fn claim_label_number(&mut self, label: Option<&str>) -> Option<String>;
     fn implementations_for(&self, label: &str) -> Vec<AnchorRefIR>;
     fn resolve_symbol(&self, raw_target: &str) -> (Option<SymbolLocIR>, Option<AnchorRefIR>);
-    fn resolve_anchor(&mut self, target: &AnchorTargetIR, name: &str, span: Span) -> AnchorIR;
+    fn resolve_anchor(
+        &mut self,
+        target: &AnchorTargetIR,
+        name: &str,
+        opts: &AnchorOpts,
+        span: Span,
+    ) -> AnchorIR;
+    /// Highlight a code block's text for a language name (§7.8); unknown → class 0.
+    fn highlight_code(&self, _lang: Option<&str>, code: &str) -> Vec<HlLineIR> {
+        crate::extractor::plain_lines(code)
+    }
     fn register_edge(&mut self, edge: PendingEdge);
     fn compile_blocks(&mut self, blocks: &[Node<Block>]) -> Vec<BlockIR>;
     fn compile_inlines(&mut self, inlines: &[Node<Inline>]) -> Vec<InlineIR>;

@@ -1,0 +1,29 @@
+{kw:import} {var:functools}
+
+
+{kw:class} {ty:Model}:
+    {str:"""A model."""}
+
+    {kw:def} {fn:__init__}({var:self}, {var:n}):
+        {var:self}.{prop:n} {op:=} {var:n}
+
+    {fn:@property}
+    {kw:def} {fn:size}({var:self}):
+        {kw:return} {var:self}.{prop:n}
+
+    {fn:@}{var:functools}{fn:.}{prop:lru_cache}
+    {kw:def} {fn:rhs}({var:self}, {var:u}):
+        {kw:def} {fn:inner}({var:v}):
+            {kw:return} {op:-}{var:v}
+        {kw:return} [{fn:inner}({var:x}) {kw:for} {var:x} {op:in} {var:u}]
+
+    {kw:async} {kw:def} {fn:fetch}({var:self}):
+        {kw:return} {const:None}
+
+
+{kw:def} {fn:_private}():
+    {kw:pass}
+
+
+{kw:def} {fn:simulate}({var:model}, {var:steps}{op:=}{num:10}):
+    {kw:return} {var:model}

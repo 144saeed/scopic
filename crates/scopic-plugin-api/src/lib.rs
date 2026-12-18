@@ -8,10 +8,11 @@ pub mod renderer;
 
 pub use extractor::{
     ExtractError, Extractor, FileSymbols, LanguageSpec, NormalizeOpts, SourceFile, SymbolRecord,
+    plain_lines,
 };
 pub use ids::make_block_id;
 pub use matching::{SymbolMatch, match_symbol, split_ordinal};
 pub use registry::{Registry, RegistryBuilder};
 pub use renderer::{
-    PathBase, PendingEdge, RenderCtx, RenderError, Renderer, ResolvedPath, RoleRenderer,
+    AnchorOpts, PathBase, PendingEdge, RenderCtx, RenderError, Renderer, ResolvedPath, RoleRenderer,
 };

@@ -320,10 +320,7 @@ impl Renderer for CodeBlockRenderer {
             DirectiveBody::Raw(s) => s.as_str(),
             _ => "",
         };
-        let lines: Vec<HlLineIR> = raw_code
-            .lines()
-            .map(|l| HlLineIR(vec![(0, l.to_owned())]))
-            .collect();
+        let lines: Vec<HlLineIR> = ctx.highlight_code(lang.as_deref(), raw_code);
 
         Ok(BlockKindIR::Code {
             lang,

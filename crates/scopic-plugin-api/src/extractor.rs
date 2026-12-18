@@ -76,11 +76,36 @@ pub trait Extractor: Send + Sync + 'static {
     fn extract(&self, file: &SourceFile, opts: &NormalizeOpts)
     -> Result<FileSymbols, ExtractError>;
 
-    /// Syntax-highlight a 1-based inclusive line range.
-    fn highlight(&self, file: &SourceFile, lines: (u32, u32)) -> Vec<HlLineIR>;
+    /// Syntax-highlight a whole text into one [`HlLineIR`] per line (§7.8). Must be
+    /// deterministic. The default is plain text (class 0).
+    fn highlight_text(&self, text: &str) -> Vec<HlLineIR> {
+        plain_lines(text)
+    }
+
+    /// Syntax-highlight a 1-based inclusive line range of a file. The whole file is
+    /// highlighted so multi-line constructs (block comments, strings) keep their class.
+    fn highlight(&self, file: &SourceFile, lines: (u32, u32)) -> Vec<HlLineIR> {
+        let text = String::from_utf8_lossy(&file.bytes);
+        let start = lines.0.saturating_sub(1) as usize;
+        let end = lines.1 as usize;
+        self.highlight_text(&text)
+            .into_iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx >= start && *idx < end)
+            .map(|(_, line)| line)
+            .collect()
+    }
 
     /// Split a language-qualified path into segments (`ns::Foo::bar` -> `["ns", "Foo", "bar"]`).
     fn split_path<'a>(&self, path: &'a str) -> Vec<&'a str> {
         path.split('.').collect()
     }
+}
+
+/// Plain (class 0) lines, split like [`str::lines`] (§7.8 fallback for unknown languages).
+#[must_use]
+pub fn plain_lines(text: &str) -> Vec<HlLineIR> {
+    text.lines()
+        .map(|l| HlLineIR(vec![(0, l.to_owned())]))
+        .collect()
 }

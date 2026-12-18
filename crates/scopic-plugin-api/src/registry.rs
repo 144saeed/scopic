@@ -43,6 +43,17 @@ impl Registry {
             .map(|&idx| self.extractors[idx].as_ref())
     }
 
+    /// Extractor for a fenced-code / `:lang:` language name: a registered language name
+    /// (`rust`, `cpp`) or a file extension (`rs`, `py`), case-insensitive.
+    #[must_use]
+    pub fn extractor_for_lang(&self, lang: &str) -> Option<&dyn Extractor> {
+        let key = lang.trim().to_ascii_lowercase();
+        self.by_lang_name
+            .get(&key)
+            .or_else(|| self.by_extension.get(&key))
+            .map(|&idx| self.extractors[idx].as_ref())
+    }
+
     #[must_use]
     pub fn renderer(&self, name: &str) -> Option<&dyn Renderer> {
         self.renderers.get(name).map(AsRef::as_ref)

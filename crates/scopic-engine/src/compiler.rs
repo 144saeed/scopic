@@ -18,8 +18,8 @@ use scopic_ir::{
 };
 use scopic_myst::{Align, Block, Inline, Node, PortAst, Span, parse_port};
 use scopic_plugin_api::{
-    NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile, SymbolMatch,
-    match_symbol, split_ordinal,
+    AnchorOpts, NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile,
+    SymbolMatch, match_symbol, split_ordinal,
 };
 use scopic_source::{SourceProvider, hash128, normalize_rel_path};
 use std::collections::{BTreeMap, BTreeSet};
@@ -907,6 +907,9 @@ fn summarize_port_drift(port: &PortIR) -> DriftSummaryIR {
     sum
 }
 
+/// `:context:` upper bound (§6.5.2).
+const MAX_ANCHOR_CONTEXT: u32 = 10;
+
 struct EngineRenderCtx<'a> {
     port_id: &'a PortId,
     source_path: &'a RelPath,
@@ -930,25 +933,35 @@ struct EngineRenderCtx<'a> {
     diagnostics: Vec<DiagnosticIR>,
 }
 
-impl EngineRenderCtx<'_> {
-    fn resolve_s1_anchor(&mut self, target: &AnchorTargetIR, name: &str, span: Span) -> AnchorIR {
+impl<'a> EngineRenderCtx<'a> {
+    fn resolve_s1_anchor(
+        &mut self,
+        target: &AnchorTargetIR,
+        name: &str,
+        opts: &AnchorOpts,
+        span: Span,
+    ) -> AnchorIR {
         let key = format!("{}/{name}", self.port_id);
         match target {
-            AnchorTargetIR::Symbol { file, path } => {
-                self.resolve_symbol_anchor(target, &key, name, file, path, span)
+            AnchorTargetIR::Symbol { .. } => {
+                self.resolve_symbol_anchor(target, &key, name, opts, span)
             }
-            AnchorTargetIR::File { file } => {
-                self.resolve_file_anchor(target, &key, name, file, span)
+            AnchorTargetIR::File { .. } | AnchorTargetIR::Region { .. } => {
+                self.resolve_lines_anchor(target, &key, name, opts, span)
             }
-            AnchorTargetIR::Region { file, start, end } => broken_anchor(
-                key,
-                name,
-                AnchorTargetIR::Region {
-                    file: file.clone(),
-                    start: *start,
-                    end: *end,
-                },
-            ),
+        }
+    }
+
+    /// The extractor for an anchor: the `:lang:` override if given, else by file.
+    fn anchor_extractor(
+        &self,
+        file: &RelPath,
+        opts: &AnchorOpts,
+    ) -> Option<&'a dyn scopic_plugin_api::Extractor> {
+        let registry = self.registry;
+        match opts.lang.as_deref() {
+            Some(lang) => registry.extractor_for_lang(lang),
+            None => registry.extractor_for(file, &self.config.sources.languages),
         }
     }
 
@@ -957,10 +970,12 @@ impl EngineRenderCtx<'_> {
         target: &AnchorTargetIR,
         key: &str,
         name: &str,
-        file: &RelPath,
-        path: &str,
+        opts: &AnchorOpts,
         span: Span,
     ) -> AnchorIR {
+        let AnchorTargetIR::Symbol { file, path } = target else {
+            unreachable!("only symbol anchors resolve here");
+        };
         let Ok(bytes) = self.source.read(file) else {
             self.push_anchor_error(
                 "SCOP-A501",
@@ -969,10 +984,7 @@ impl EngineRenderCtx<'_> {
             );
             return broken_anchor(key.to_owned(), name, target.clone());
         };
-        let Some(ext) = self
-            .registry
-            .extractor_for(file, &self.config.sources.languages)
-        else {
+        let Some(ext) = self.anchor_extractor(file, opts) else {
             self.push_anchor_error(
                 "SCOP-A506",
                 format!("no symbol extractor registered for `{file}`"),
@@ -1099,24 +1111,59 @@ impl EngineRenderCtx<'_> {
         }
     }
 
-    fn resolve_file_anchor(
+    /// File and region anchors (§6.5.2): whole file, or `L<start>-L<end>` plus
+    /// `:context:` lines, highlighted through the file's (or `:lang:`) extractor.
+    fn resolve_lines_anchor(
         &mut self,
         target: &AnchorTargetIR,
         key: &str,
         name: &str,
-        file: &RelPath,
+        opts: &AnchorOpts,
         span: Span,
     ) -> AnchorIR {
+        let (file, region) = match target {
+            AnchorTargetIR::File { file } => (file, None),
+            AnchorTargetIR::Region { file, start, end } => (file, Some((*start, *end))),
+            AnchorTargetIR::Symbol { .. } => unreachable!("symbol anchors resolve elsewhere"),
+        };
         let Ok(bytes) = self.source.read(file) else {
             self.push_anchor_error("SCOP-A501", format!("target file `{file}` not found"), span);
             return broken_anchor(key.to_owned(), name, target.clone());
         };
         let text = String::from_utf8_lossy(&bytes);
-        let lines: Vec<HlLineIR> = text
-            .lines()
-            .map(|l| HlLineIR(vec![(0, l.to_owned())]))
+        let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+        let (start_line, end_line) = match region {
+            None => (1, total.max(1)),
+            Some((start, end)) => {
+                if start == 0 || end < start || end > total {
+                    self.push_anchor_error(
+                        "SCOP-A501",
+                        format!(
+                            "region `L{start}-L{end}` of anchor `{name}` is outside `{file}` \
+                             ({total} lines)"
+                        ),
+                        span,
+                    );
+                    return broken_anchor(key.to_owned(), name, target.clone());
+                }
+                let context = opts.context.min(MAX_ANCHOR_CONTEXT);
+                (
+                    start.saturating_sub(context).max(1),
+                    end.saturating_add(context).min(total),
+                )
+            }
+        };
+        let ext = self.anchor_extractor(file, opts);
+        let all = match ext {
+            Some(ext) => ext.highlight_text(&text),
+            None => scopic_plugin_api::plain_lines(&text),
+        };
+        let lines: Vec<HlLineIR> = all
+            .into_iter()
+            .skip(start_line.saturating_sub(1) as usize)
+            .take(end_line.saturating_sub(start_line) as usize + 1)
             .collect();
-        let end_line = u32::try_from(lines.len().max(1)).unwrap_or(u32::MAX);
+        let lang = ext.map(|e| e.id().to_owned()).or_else(|| opts.lang.clone());
 
         fresh_anchor(
             key.to_owned(),
@@ -1124,8 +1171,8 @@ impl EngineRenderCtx<'_> {
             target.clone(),
             CodeSliceIR {
                 file: file.clone(),
-                lang: None,
-                start_line: 1,
+                lang,
+                start_line,
                 end_line,
                 symbol_kind: None,
                 qualified_path: None,
@@ -1621,8 +1668,21 @@ impl RenderCtx for EngineRenderCtx<'_> {
         (loc, None)
     }
 
-    fn resolve_anchor(&mut self, target: &AnchorTargetIR, name: &str, span: Span) -> AnchorIR {
-        self.resolve_s1_anchor(target, name, span)
+    fn resolve_anchor(
+        &mut self,
+        target: &AnchorTargetIR,
+        name: &str,
+        opts: &AnchorOpts,
+        span: Span,
+    ) -> AnchorIR {
+        self.resolve_s1_anchor(target, name, opts, span)
+    }
+
+    fn highlight_code(&self, lang: Option<&str>, code: &str) -> Vec<HlLineIR> {
+        match lang.and_then(|l| self.registry.extractor_for_lang(l)) {
+            Some(ext) => ext.highlight_text(code),
+            None => scopic_plugin_api::plain_lines(code),
+        }
     }
 
     fn register_edge(&mut self, edge: PendingEdge) {
@@ -1693,10 +1753,7 @@ impl RenderCtx for EngineRenderCtx<'_> {
                 Block::ThematicBreak => BlockKindIR::ThematicBreak,
                 Block::Code { lang, text } => BlockKindIR::Code {
                     lang: lang.clone(),
-                    lines: text
-                        .lines()
-                        .map(|l| HlLineIR(vec![(0, l.to_owned())]))
-                        .collect(),
+                    lines: self.highlight_code(lang.as_deref(), text),
                     emphasize: Vec::new(),
                     caption: None,
                     outputs: Vec::new(),

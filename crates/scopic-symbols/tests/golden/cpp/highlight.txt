@@ -1,0 +1,33 @@
+{kw:namespace} ns {
+{kw:class} {ty:Foo} {
+{kw:public}:
+    {fn:Foo}(){pun:;}
+    ~{var:Foo}(){pun:;}
+    {ty:void} {fn:bar}(){pun:;}
+    {ty:int} {fn:inl}() { {kw:return} {num:1}{pun:;} }
+    {ty:bool} operator{op:==}({kw:const} {ty:Foo}{op:&} {var:o}) {kw:const}{pun:;}
+{kw:private}:
+    {kw:struct} {ty:Inner} { {ty:int} {prop:a}{pun:;} }{pun:;}
+}{pun:;}
+{ty:int} {fn:free_fn}({ty:int}){pun:;}
+}
+
+{kw:namespace} a::b {
+{kw:template} {op:<}{kw:typename} {ty:T}{op:>}
+{kw:class} {ty:Box} {
+{kw:public}:
+    {ty:T} {fn:get}() {kw:const} { {kw:return} {var:v}{pun:;} }
+    {ty:T} {prop:v}{pun:;}
+}{pun:;}
+}
+
+ns::{ty:Foo}::{var:Foo}() {}
+ns::{ty:Foo}::~{var:Foo}() {}
+{ty:void} ns::{ty:Foo}::{var:bar}() { }
+{ty:bool} ns::{ty:Foo}::operator{op:==}({kw:const} {ty:Foo}{op:&} {var:o}) {kw:const} { {kw:return} true{pun:;} }
+{ty:int} ns::{fn:free_fn}({ty:int} {var:x}) { {kw:return} {var:x}{pun:;} }
+
+{kw:template} {op:<}{kw:typename} {ty:T}{op:>}
+{ty:T} {fn:twice}({ty:T} {var:x}) { {kw:return} {var:x} {op:+} {var:x}{pun:;} }
+
+{kw:static} {ty:int} {fn:file_local}() { {kw:return} {num:0}{pun:;} }

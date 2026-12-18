@@ -3,7 +3,9 @@ import type {
   AnchorIR,
   AssetRefIR,
   BlockIR,
+  CodeSliceIR,
   DiagnosticIR,
+  HlLineIR,
   PortalIR,
 } from "../ir/generated";
 import {
@@ -11,6 +13,41 @@ import {
   renderInlines,
   renderTexInto,
 } from "./inlines";
+
+/** IR highlight class table v1 (§4.4): index → `sc-hl-<suffix>`; 0 is plain text. */
+export const HL_CLASS_SUFFIXES: readonly string[] = [
+  "",
+  "kw",
+  "fn",
+  "ty",
+  "str",
+  "num",
+  "cmt",
+  "op",
+  "pun",
+  "var",
+  "const",
+  "attr",
+  "mod",
+  "prop",
+  "mac",
+  "lbl",
+];
+
+/** Append one highlighted line's segments; unknown classes render as plain text. */
+export function appendHlLine(parent: HTMLElement, line: HlLineIR): void {
+  for (const [cls, text] of line) {
+    const suffix = HL_CLASS_SUFFIXES[cls];
+    if (!suffix) {
+      parent.appendChild(document.createTextNode(text));
+      continue;
+    }
+    const span = document.createElement("span");
+    span.className = `sc-hl-${suffix}`;
+    span.textContent = text;
+    parent.appendChild(span);
+  }
+}
 
 export interface RenderCallbacks {
   resolveAssetUrl: (asset: AssetRefIR) => string;
@@ -132,15 +169,13 @@ function renderSingleBlock(
       pre.className = "sc-code-block";
       const code = document.createElement("code");
       const emphSet = new Set(block.emphasize);
-      block.lines.forEach((hlLine: any, idx: number) => {
+      block.lines.forEach((hlLine: HlLineIR, idx: number) => {
         const lineNum = idx + 1;
         const lineSpan = document.createElement("span");
         lineSpan.className = emphSet.has(lineNum)
           ? "sc-code-line sc-code-line-emph"
           : "sc-code-line";
-        for (const [, text] of hlLine) {
-          lineSpan.appendChild(document.createTextNode(text));
-        }
+        appendHlLine(lineSpan, hlLine);
         code.appendChild(lineSpan);
       });
       pre.appendChild(code);
@@ -403,32 +438,7 @@ function renderAnchorBlock(
   figure.appendChild(bar);
 
   if (anchor.slice) {
-    const pre = document.createElement("pre");
-    pre.className = "sc-code-block";
-    const code = document.createElement("code");
-    const emphSet = new Set(anchor.slice.emphasize);
-    anchor.slice.lines.forEach((hlLine, idx) => {
-      const lineNum = (anchor.slice?.start_line ?? 1) + idx;
-      const lineSpan = document.createElement("span");
-      lineSpan.className = emphSet.has(idx + 1)
-        ? "sc-code-line sc-code-line-emph"
-        : "sc-code-line";
-
-      const numSpan = document.createElement("span");
-      numSpan.className = "sc-line-num";
-      numSpan.textContent = String(lineNum);
-      lineSpan.appendChild(numSpan);
-
-      const textSpan = document.createElement("span");
-      textSpan.className = "sc-line-text";
-      for (const [, text] of hlLine) {
-        textSpan.appendChild(document.createTextNode(text));
-      }
-      lineSpan.appendChild(textSpan);
-      code.appendChild(lineSpan);
-    });
-    pre.appendChild(code);
-    figure.appendChild(pre);
+    figure.appendChild(renderSlice(anchor.slice, anchor.collapse === "signature"));
   } else {
     const missing = document.createElement("div");
     missing.className = "sc-anchor-missing";
@@ -444,4 +454,62 @@ function renderAnchorBlock(
   }
 
   return figure;
+}
+
+/**
+ * A code slice with line numbers. With `:collapse: signature`, lines after the
+ * signature start folded behind a toggle (§6.5.2); emphasis is slice-relative.
+ */
+function renderSlice(slice: CodeSliceIR, collapse: boolean): HTMLElement {
+  const pre = document.createElement("pre");
+  pre.className = "sc-code-block";
+  const code = document.createElement("code");
+  const emphSet = new Set(slice.emphasize);
+  const sig = slice.signature_lines ?? 0;
+  const foldable = collapse && sig > 0 && sig < slice.lines.length;
+
+  slice.lines.forEach((hlLine, idx) => {
+    const lineSpan = document.createElement("span");
+    lineSpan.className = emphSet.has(idx + 1)
+      ? "sc-code-line sc-code-line-emph"
+      : "sc-code-line";
+    if (foldable && idx >= sig) {
+      lineSpan.classList.add("sc-code-line-folded");
+    }
+
+    const numSpan = document.createElement("span");
+    numSpan.className = "sc-line-num";
+    numSpan.textContent = String(slice.start_line + idx);
+    lineSpan.appendChild(numSpan);
+
+    const textSpan = document.createElement("span");
+    textSpan.className = "sc-line-text";
+    appendHlLine(textSpan, hlLine);
+    lineSpan.appendChild(textSpan);
+    code.appendChild(lineSpan);
+  });
+  pre.appendChild(code);
+  if (!foldable) {
+    return pre;
+  }
+
+  const hidden = slice.lines.length - sig;
+  const wrap = document.createElement("div");
+  wrap.className = "sc-slice sc-slice-collapsed";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "sc-fold-toggle";
+  const label = (expanded: boolean): string =>
+    expanded ? "Hide body" : `⋯ ${hidden} more line${hidden === 1 ? "" : "s"}`;
+  toggle.textContent = label(false);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const expanded = wrap.classList.toggle("sc-slice-collapsed") === false;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = label(expanded);
+  });
+  wrap.appendChild(pre);
+  wrap.appendChild(toggle);
+  return wrap;
 }

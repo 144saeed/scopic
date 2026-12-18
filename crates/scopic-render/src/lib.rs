@@ -18,7 +18,7 @@ use scopic_ir::{
     PortalKindIR,
 };
 use scopic_myst::{DirectiveBody, DirectiveNode, Span};
-use scopic_plugin_api::{RegistryBuilder, RenderCtx, RenderError, Renderer};
+use scopic_plugin_api::{AnchorOpts, RegistryBuilder, RenderCtx, RenderError, Renderer};
 use scopic_source::normalize_rel_path;
 
 pub struct PortalRenderer;
@@ -164,14 +164,18 @@ impl Renderer for AnchorRenderer {
         let (target, default_name) = parse_anchor_target(raw_arg)?;
 
         let mut explicit_name: Option<String> = None;
+        let mut opts = AnchorOpts::default();
         for (k, v, _) in &node.options {
-            if k == "name" && !v.is_empty() {
-                explicit_name = Some(v.clone());
+            match k.as_str() {
+                "name" if !v.is_empty() => explicit_name = Some(v.clone()),
+                "lang" if !v.trim().is_empty() => opts.lang = Some(v.trim().to_owned()),
+                "context" => opts.context = v.trim().parse::<u32>().unwrap_or(0).min(10),
+                _ => {}
             }
         }
 
         let name = explicit_name.unwrap_or(default_name);
-        let mut anchor_ir = ctx.resolve_anchor(&target, &name, span);
+        let mut anchor_ir = ctx.resolve_anchor(&target, &name, &opts, span);
         apply_anchor_options(ctx, node, &mut anchor_ir);
 
         Ok(BlockKindIR::Anchor(Box::new(anchor_ir)))
@@ -206,6 +210,25 @@ fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderErro
             },
             default_name,
         ))
+    } else if let Some((file_part, start, end)) = split_region(raw) {
+        let norm_file = normalize_rel_path(file_part).map_err(|e| RenderError::InvalidPath {
+            directive: "anchor",
+            path: raw.to_owned(),
+            reason: e.to_string(),
+        })?;
+        let stem = std::path::Path::new(&norm_file)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file")
+            .to_owned();
+        Ok((
+            AnchorTargetIR::Region {
+                file: norm_file,
+                start,
+                end,
+            },
+            format!("{stem}-L{start}"),
+        ))
     } else {
         let norm_file = normalize_rel_path(raw).map_err(|e| RenderError::InvalidPath {
             directive: "anchor",
@@ -219,6 +242,18 @@ fn parse_anchor_target(raw: &str) -> Result<(AnchorTargetIR, String), RenderErro
             .to_owned();
         Ok((AnchorTargetIR::File { file: norm_file }, default_name))
     }
+}
+
+/// `path:L120-L158` / `path:L120` (the second `L` is optional) → `(path, start, end)`.
+fn split_region(raw: &str) -> Option<(&str, u32, u32)> {
+    let (file, range) = raw.rsplit_once(":L")?;
+    let (a, b) = range.split_once('-').unwrap_or((range, range));
+    let b = b.strip_prefix('L').unwrap_or(b);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    if file.is_empty() || !digits(a) || !digits(b) {
+        return None;
+    }
+    Some((file, a.parse().ok()?, b.parse().ok()?))
 }
 
 /// Register all built-in directive and role renderers into a [`RegistryBuilder`] (§8.4).
@@ -290,4 +325,19 @@ pub fn register_builtins(builder: &mut RegistryBuilder) {
         .register_role(MathRoleRenderer)
         .register_role(SubSupRoleRenderer { is_sup: false })
         .register_role(SubSupRoleRenderer { is_sup: true });
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::split_region;
+
+    #[test]
+    fn region_syntax() {
+        assert_eq!(split_region("src/a.py:L12-L30"), Some(("src/a.py", 12, 30)));
+        assert_eq!(split_region("src/a.py:L12-30"), Some(("src/a.py", 12, 30)));
+        assert_eq!(split_region("src/a.py:L7"), Some(("src/a.py", 7, 7)));
+        assert_eq!(split_region("src/a.py"), None);
+        assert_eq!(split_region("src/a.py:Lx"), None);
+        assert_eq!(split_region(":L3"), None);
+    }
 }
