@@ -289,12 +289,23 @@ title: Solver
     }
 
     fn compile_with_config(toml: &str, files: &[(&str, &str)]) -> CompileOutput {
+        compile_with_sources(toml, files, &[])
+    }
+
+    fn compile_with_sources(
+        toml: &str,
+        files: &[(&str, &str)],
+        sources: &[(&str, &str)],
+    ) -> CompileOutput {
         let cfg = MapConfig::from_toml_str(toml).expect("config");
         let mut map_fs = MemoryFiles::new();
         for (path, body) in files {
             map_fs.insert(path, body).expect("insert");
         }
-        let repo_fs = MemoryFiles::new();
+        let mut repo_fs = MemoryFiles::new();
+        for (path, body) in sources {
+            repo_fs.insert(path, body).expect("insert source");
+        }
         let reg = test_registry();
         compile(&CompileInputs {
             config: &cfg,
@@ -721,5 +732,54 @@ title: Solver
                 .any(|i| matches!(i, InlineIR::FootnoteRef { n: 1 }))
         );
         assert_eq!(out.ports["index"].footnotes[0].n, 1);
+    }
+
+    #[test]
+    fn ambiguous_anchor_is_a505_with_candidates_and_tilde_n_picks_by_position() {
+        let out = compile_with_sources(
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            &[(
+                "index.md",
+                "---\nid: index\n---\n\n```{anchor} src/a.rs#step\n```\n\n```{anchor} src/a.rs#step~2\n:name: second\n```\n\n```{anchor} src/a.rs#step~5\n:name: fifth\n```\n\n```{anchor} src/a.rs#B.step\n:name: qualified\n```\n",
+            )],
+            &[(
+                "src/a.rs",
+                "struct A;\nimpl A { fn step(&self) {} }\nstruct B;\nimpl B { fn step(&self) {} }\n",
+            )],
+        );
+        let a505 = diag(&out, "SCOP-A505");
+        assert_eq!(a505.len(), 1, "{:?}", out.diagnostics);
+        assert!(
+            a505[0].message.contains("src/a.rs:2 A.step")
+                && a505[0].message.contains("src/a.rs:4 B.step")
+        );
+        assert_eq!(a505[0].related.len(), 2);
+        assert_eq!(diag(&out, "SCOP-A512").len(), 1);
+        assert!(
+            diag(&out, "SCOP-A501")[0]
+                .message
+                .contains("`~5` but only 2")
+        );
+
+        let slices: Vec<(String, Option<u32>)> = out.ports["index"]
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::Anchor(anchor) => Some((
+                    anchor.name.clone(),
+                    anchor.slice.as_ref().map(|s| s.start_line),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            slices,
+            vec![
+                ("step".to_owned(), None),
+                ("second".to_owned(), Some(4)),
+                ("fifth".to_owned(), None),
+                ("qualified".to_owned(), Some(4)),
+            ]
+        );
     }
 }

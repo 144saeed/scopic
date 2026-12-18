@@ -42,6 +42,62 @@ impl TreeSitterExtractor {
         Self { cfg, query }
     }
 
+    /// One record: qualified path from enclosing containers, range, hash, visibility.
+    fn make_record(
+        &self,
+        name_node_def: Node<'_>,
+        name: String,
+        mut kind: SymbolKindIR,
+        containers: &BTreeMap<usize, String>,
+        file: &SourceFile,
+        opts: NormalizeOpts,
+    ) -> SymbolRecord {
+        // Python: a decorated definition's range includes its decorators (§7.3).
+        let def_node = match name_node_def.parent() {
+            Some(p) if p.kind() == "decorated_definition" => p,
+            _ => name_node_def,
+        };
+        let mut chain = Vec::new();
+        let mut anc = def_node.parent();
+        while let Some(parent) = anc {
+            if let Some(cname) = containers.get(&parent.id()) {
+                chain.push(cname.clone());
+            }
+            anc = parent.parent();
+        }
+        chain.reverse();
+
+        if !chain.is_empty() && kind == SymbolKindIR::Function {
+            kind = SymbolKindIR::Method;
+        }
+        chain.push(name.clone());
+        let qualified = chain.join(".");
+
+        let start_byte = u32::try_from(def_node.start_byte()).unwrap_or(u32::MAX);
+        let end_byte = u32::try_from(def_node.end_byte()).unwrap_or(u32::MAX);
+        let start_line = u32::try_from(def_node.start_position().row + 1).unwrap_or(u32::MAX);
+        let end_line = u32::try_from(def_node.end_position().row + 1).unwrap_or(u32::MAX);
+        let signature_end_line = def_node
+            .child_by_field_name("body")
+            .and_then(|b| u32::try_from(b.start_position().row + 1).ok())
+            .unwrap_or(start_line);
+
+        let body_hash = self.hash_subtree(def_node, &file.bytes, opts);
+        let is_public = is_symbol_public(self.cfg.id, name_node_def, &name);
+
+        SymbolRecord {
+            name,
+            qualified,
+            kind,
+            byte_range: (start_byte, end_byte),
+            lines: (start_line, end_line),
+            signature_end_line,
+            body_hash,
+            is_public,
+            is_definition: true,
+        }
+    }
+
     fn hash_subtree(&self, root: Node<'_>, src: &[u8], opts: NormalizeOpts) -> String {
         let mut hasher = blake3::Hasher::new();
         let mut stack = vec![root];
@@ -216,49 +272,22 @@ impl Extractor for TreeSitterExtractor {
         }
 
         let mut symbols = Vec::with_capacity(raw_defs.len());
-        for (def_node, name, mut kind) in raw_defs {
-            let mut chain = Vec::new();
-            let mut anc = def_node.parent();
-            while let Some(parent) = anc {
-                if let Some(cname) = containers.get(&parent.id()) {
-                    chain.push(cname.clone());
-                }
-                anc = parent.parent();
+        // Rust: methods of `impl Trait for T`, as (index into `symbols`, trait name).
+        let mut trait_methods: Vec<(usize, String)> = Vec::new();
+        for (name_node_def, name, kind) in raw_defs {
+            if let Some(tr) = enclosing_trait_impl(self.cfg.id, name_node_def, &file.bytes) {
+                trait_methods.push((symbols.len(), tr));
             }
-            chain.reverse();
-
-            if !chain.is_empty() && kind == SymbolKindIR::Function {
-                kind = SymbolKindIR::Method;
-            }
-            chain.push(name.clone());
-            let qualified = chain.join(".");
-
-            let start_byte = u32::try_from(def_node.start_byte()).unwrap_or(u32::MAX);
-            let end_byte = u32::try_from(def_node.end_byte()).unwrap_or(u32::MAX);
-            let start_line = u32::try_from(def_node.start_position().row + 1).unwrap_or(u32::MAX);
-            let end_line = u32::try_from(def_node.end_position().row + 1).unwrap_or(u32::MAX);
-            let signature_end_line = def_node
-                .child_by_field_name("body")
-                .and_then(|b| u32::try_from(b.start_position().row + 1).ok())
-                .unwrap_or(start_line);
-
-            let body_hash = self.hash_subtree(def_node, &file.bytes, *opts);
-            let is_public = is_symbol_public(self.cfg.id, def_node, &name);
-
-            symbols.push(SymbolRecord {
-                name,
-                qualified,
-                kind,
-                byte_range: (start_byte, end_byte),
-                lines: (start_line, end_line),
-                signature_end_line,
-                body_hash,
-                is_public,
-                is_definition: true,
-            });
+            symbols.push(self.make_record(name_node_def, name, kind, &containers, file, *opts));
         }
 
-        symbols.sort_by_key(|s| s.byte_range.0);
+        add_trait_aliases(&mut symbols, &trait_methods);
+        symbols.sort_by(|a, b| {
+            a.byte_range
+                .0
+                .cmp(&b.byte_range.0)
+                .then(a.qualified.cmp(&b.qualified))
+        });
 
         Ok(FileSymbols {
             file: file.path.clone(),
@@ -283,6 +312,41 @@ impl Extractor for TreeSitterExtractor {
             .map(|(_, line)| HlLineIR(vec![(0, line.to_owned())]))
             .collect()
     }
+}
+
+/// `impl Trait for Solver { fn step }` clashing with an inherent `Solver.step`: the
+/// trait method is also reachable as `Solver.<Trait>.step` (§7.3).
+fn add_trait_aliases(symbols: &mut Vec<SymbolRecord>, trait_methods: &[(usize, String)]) {
+    let mut extra = Vec::new();
+    for (idx, tr) in trait_methods {
+        let rec = &symbols[*idx];
+        let clash = symbols
+            .iter()
+            .enumerate()
+            .any(|(j, o)| j != *idx && o.qualified == rec.qualified);
+        if clash && let Some((head, last)) = rec.qualified.rsplit_once('.') {
+            let mut alias = rec.clone();
+            alias.qualified = format!("{head}.{tr}.{last}");
+            extra.push(alias);
+        }
+    }
+    symbols.extend(extra);
+}
+
+/// Rust: the trait name when `node` sits in `impl Trait for Type`.
+fn enclosing_trait_impl(lang_id: &str, node: Node<'_>, src: &[u8]) -> Option<String> {
+    if lang_id != "rust" {
+        return None;
+    }
+    let mut anc = node.parent();
+    while let Some(p) = anc {
+        if p.kind() == "impl_item" {
+            let tr = p.child_by_field_name("trait")?;
+            return tr.utf8_text(src).ok().map(clean_container_label);
+        }
+        anc = p.parent();
+    }
+    None
 }
 
 fn is_symbol_public(lang_id: &str, node: Node<'_>, name: &str) -> bool {

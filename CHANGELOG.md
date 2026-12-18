@@ -135,3 +135,12 @@ All notable changes to ScOpic will be documented in this file.
 ### Showcase example
 
 - `examples/showcase/`: a complete map explaining a 1-D heat-equation solver (Rust core, Python driver) — zoom and teleport, numbered equations with `{eq}`/`{ref}`, `:implements:` between equations and code, figure, admonitions, table, footnote, auto cards, Related panel, raw HTML, deep links. `just demo` builds it into one HTML file and opens it; `cargo test -p scopic-testkit --test fixtures` keeps it free of errors and warnings.
+
+## M2 — Languages & Highlighting
+
+### M2a — symbol matching (§7.3)
+
+- One matcher for anchors and `{sym}` (`scopic_plugin_api::match_symbol`): exact or **unique** segment-suffix match (`Foo.bar` matches `ns.Foo.bar`, never `xFoo.bar`), definitions preferred over declarations, ASCII-case-insensitive for case-insensitive languages. Previously the first suffix match was taken silently.
+- Several matches → `SCOP-A505` error listing `file:line qualified` (also as related spans); `path~N` picks the N-th match in source order with a `SCOP-A512` hint; `~N` out of range → `SCOP-A501`.
+- Rust: a method of `impl Trait for Solver` that clashes with an inherent `Solver.step` is also reachable as `Solver.Trait.step` (the plain path is then ambiguous).
+- Python: a decorated definition's range includes its decorators.

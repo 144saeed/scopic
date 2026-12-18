@@ -18,7 +18,8 @@ use scopic_ir::{
 };
 use scopic_myst::{Align, Block, Inline, Node, PortAst, Span, parse_port};
 use scopic_plugin_api::{
-    NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile,
+    NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile, SymbolMatch,
+    match_symbol, split_ordinal,
 };
 use scopic_source::{SourceProvider, hash128, normalize_rel_path};
 use std::collections::{BTreeMap, BTreeSet};
@@ -997,20 +998,7 @@ impl EngineRenderCtx<'_> {
             return broken_anchor(key.to_owned(), name, target.clone());
         };
 
-        let norm_query = ext.split_path(path).join(".");
-        let matched = file_syms.symbols.iter().find(|s| {
-            s.qualified == norm_query
-                || s.qualified
-                    .strip_suffix(&norm_query)
-                    .is_some_and(|prefix| prefix.ends_with('.'))
-        });
-
-        let Some(rec) = matched else {
-            self.push_anchor_error(
-                "SCOP-A501",
-                format!("symbol `{path}` not found in `{file}`"),
-                span,
-            );
+        let Some(rec) = self.pick_symbol(&file_syms.symbols, ext, path, file, span) else {
             return broken_anchor(key.to_owned(), name, target.clone());
         };
 
@@ -1037,6 +1025,78 @@ impl EngineRenderCtx<'_> {
                 stale: false,
             },
         )
+    }
+
+    /// Match an anchor path in one file's symbols, reporting A501/A505/A512 (§7.3).
+    fn pick_symbol<'s>(
+        &mut self,
+        symbols: &'s [scopic_plugin_api::SymbolRecord],
+        ext: &dyn scopic_plugin_api::Extractor,
+        path: &str,
+        file: &RelPath,
+        span: Span,
+    ) -> Option<&'s scopic_plugin_api::SymbolRecord> {
+        let (base, ordinal) = split_ordinal(path);
+        let segments = ext.split_path(base);
+        match match_symbol(symbols, &segments, ext.case_sensitive(), ordinal) {
+            SymbolMatch::Unique(rec) => Some(rec),
+            SymbolMatch::Positional(rec) => {
+                self.push_anchor_diag(
+                    "SCOP-A512",
+                    SeverityIR::Hint,
+                    format!("anchor `{path}` picks a match by position (`~N`)"),
+                    span,
+                    Some("positional anchors are fragile: reordering the code changes the target"),
+                    Vec::new(),
+                );
+                Some(rec)
+            }
+            SymbolMatch::Ambiguous(candidates) => {
+                let list: Vec<String> = candidates
+                    .iter()
+                    .map(|c| format!("{file}:{} {}", c.lines.0, c.qualified))
+                    .collect();
+                let related = candidates
+                    .iter()
+                    .map(|c| SourceSpanIR {
+                        file: file.clone(),
+                        origin: SpanOriginIR::Target,
+                        line: c.lines.0,
+                        col: 1,
+                        end_line: c.lines.1,
+                        end_col: 1,
+                    })
+                    .collect();
+                self.push_anchor_diag(
+                    "SCOP-A505",
+                    SeverityIR::Error,
+                    format!("anchor `{path}` is ambiguous: {}", list.join("; ")),
+                    span,
+                    Some("qualify the path further, or pick one with `~N` (1-based, source order)"),
+                    related,
+                );
+                None
+            }
+            SymbolMatch::OrdinalOutOfRange {
+                ordinal,
+                candidates,
+            } => {
+                self.push_anchor_error(
+                    "SCOP-A501",
+                    format!("`{path}`: `~{ordinal}` but only {candidates} match(es) in `{file}`"),
+                    span,
+                );
+                None
+            }
+            SymbolMatch::NotFound => {
+                self.push_anchor_error(
+                    "SCOP-A501",
+                    format!("symbol `{path}` not found in `{file}`"),
+                    span,
+                );
+                None
+            }
+        }
     }
 
     fn resolve_file_anchor(
@@ -1105,9 +1165,21 @@ impl EngineRenderCtx<'_> {
     }
 
     fn push_anchor_error(&mut self, code: &str, message: String, span: Span) {
+        self.push_anchor_diag(code, SeverityIR::Error, message, span, None, Vec::new());
+    }
+
+    fn push_anchor_diag(
+        &mut self,
+        code: &str,
+        severity: SeverityIR,
+        message: String,
+        span: Span,
+        help: Option<&str>,
+        related: Vec<SourceSpanIR>,
+    ) {
         self.diagnostics.push(DiagnosticIR {
             code: code.to_owned(),
-            severity: SeverityIR::Error,
+            severity,
             message,
             port: Some(self.port_id.clone()),
             block: None,
@@ -1119,8 +1191,8 @@ impl EngineRenderCtx<'_> {
                 end_line: span.end_line,
                 end_col: span.end_col,
             }),
-            help: None,
-            related: Vec::new(),
+            help: help.map(str::to_owned),
+            related,
         });
     }
 }
@@ -1531,13 +1603,16 @@ impl RenderCtx for EngineRenderCtx<'_> {
         let Ok(file_syms) = ext.extract(&src_file, &opts) else {
             return (None, None);
         };
-        let norm_query = ext.split_path(sym_part).join(".");
-        let matched = file_syms.symbols.iter().find(|s| {
-            s.qualified == norm_query
-                || s.qualified
-                    .strip_suffix(&norm_query)
-                    .is_some_and(|prefix| prefix.ends_with('.'))
-        });
+        let (base, ordinal) = split_ordinal(sym_part);
+        let matched = match match_symbol(
+            &file_syms.symbols,
+            &ext.split_path(base),
+            ext.case_sensitive(),
+            ordinal,
+        ) {
+            SymbolMatch::Unique(rec) | SymbolMatch::Positional(rec) => Some(rec),
+            _ => None,
+        };
         let loc = matched.map(|rec| SymbolLocIR {
             file: norm_file,
             path: rec.qualified.clone(),
