@@ -119,4 +119,59 @@ impl Solver {
         assert_eq!(s1.symbols[1].qualified, "Integrator.advance");
         assert_eq!(s1.symbols[1].body_hash, s2.symbols[1].body_hash);
     }
+
+    #[test]
+    fn rust_trait_method_clashing_with_inherent_gets_trait_path() {
+        let ext = TreeSitterExtractor::new(&RUST_CONFIG);
+        let file = src_file(
+            "s.rs",
+            "struct Solver;\nimpl Solver { fn step(&self) {} }\nimpl Run for Solver { fn step(&self) {} }\nimpl Run for Other { fn go(&self) {} }\n",
+        );
+        let syms = ext
+            .extract(&file, &NormalizeOpts::default())
+            .expect("extract");
+        let q: Vec<&str> = syms.symbols.iter().map(|s| s.qualified.as_str()).collect();
+        assert_eq!(
+            q,
+            vec![
+                "Solver",
+                "Solver.step",
+                "Solver.Run.step",
+                "Solver.step",
+                "Other.go"
+            ]
+        );
+        let m = |path: &[&str]| scopic_plugin_api::match_symbol(&syms.symbols, path, true, None);
+        assert!(
+            matches!(m(&["Solver", "step"]), scopic_plugin_api::SymbolMatch::Ambiguous(c) if c.len() == 2)
+        );
+        assert!(
+            matches!(m(&["Solver", "Run", "step"]), scopic_plugin_api::SymbolMatch::Unique(r) if r.lines == (3, 3))
+        );
+        assert!(
+            matches!(
+                m(&["Other", "go"]),
+                scopic_plugin_api::SymbolMatch::Unique(_)
+            ),
+            "no alias without a clash"
+        );
+    }
+
+    #[test]
+    fn python_decorated_definition_range_includes_decorators() {
+        let ext = TreeSitterExtractor::new(&PYTHON_CONFIG);
+        let file = src_file(
+            "d.py",
+            "class A:\n    @property\n    def x(self):\n        return 1\n",
+        );
+        let syms = ext
+            .extract(&file, &NormalizeOpts::default())
+            .expect("extract");
+        let x = syms
+            .symbols
+            .iter()
+            .find(|s| s.qualified == "A.x")
+            .expect("A.x");
+        assert_eq!(x.lines, (2, 4));
+    }
 }
