@@ -147,6 +147,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         diagnostics,
         observed: anchors.observed,
         relocations: anchors.relocations,
+        unbaselined: anchors.unbaselined,
         implicit_ids: implicit_ids(&parsed_list),
     })
 }
@@ -156,6 +157,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
 struct AnchorOutputs {
     observed: BTreeMap<String, LockAnchor>,
     relocations: Vec<Relocation>,
+    unbaselined: Vec<String>,
 }
 
 /// Ports without a frontmatter `id` → their implicit id (`check --fix-ids`).
@@ -395,6 +397,7 @@ fn compile_all_ports(
             lock: inputs.lock,
             observed: Vec::new(),
             relocations: Vec::new(),
+            unbaselined: Vec::new(),
             drift_index: &drift_index,
         };
 
@@ -576,6 +579,7 @@ fn compile_all_ports(
             .observed
             .extend(ctx.observed.into_iter().map(|a| (a.key.clone(), a)));
         anchors.relocations.extend(ctx.relocations);
+        anchors.unbaselined.extend(ctx.unbaselined);
 
         let rts: Vec<RuntimeKindIR> = ctx.used_runtimes.into_iter().collect();
         port_runtimes.insert(p.id.clone(), rts);
@@ -970,6 +974,8 @@ struct EngineRenderCtx<'a> {
     observed: Vec<LockAnchor>,
     /// Moved anchors of this Port (`--fix-moved`).
     relocations: Vec<Relocation>,
+    /// Anchors of this Port resolved at S1 without an applicable baseline.
+    unbaselined: Vec<String>,
     /// Repository-wide body-hash index, shared by all Ports of one compile (§7.6).
     drift_index: &'a std::cell::RefCell<drift::DriftIndex>,
 }

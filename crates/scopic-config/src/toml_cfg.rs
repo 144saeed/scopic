@@ -21,6 +21,8 @@ pub struct MapConfig {
     pub content: ContentSection,
     #[serde(default)]
     pub build: BuildSection,
+    #[serde(default)]
+    pub serve: ServeSection,
     #[serde(flatten)]
     pub unknown: BTreeMap<String, toml::Value>,
 }
@@ -155,6 +157,19 @@ fn default_unbaselined() -> String {
 pub struct ContentSection {
     #[serde(default)]
     pub allow_raw_html: bool,
+}
+
+/// `[serve]` (§3.3): dev-server defaults.
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct ServeSection {
+    /// Port when `--port` is not given (`0` = any free port). Default 4747.
+    #[serde(default)]
+    pub port: Option<u16>,
+    /// Editor command template (`{file}`, `{line}`), split with shell words and run
+    /// without a shell (§14.3). Default: from `$VISUAL`/`$EDITOR`, else
+    /// `code --goto {file}:{line}`.
+    #[serde(default)]
+    pub editor: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]

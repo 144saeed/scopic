@@ -55,6 +55,10 @@ export interface RenderCallbacks {
   macros?: Record<string, string>;
   /** Drift badges and notes (`[drift].show_in_bundle`; always on in dev). Default true. */
   showDrift?: boolean;
+  /** Dev only: "Mark reviewed" on Changed/Moved anchors (§7.7). */
+  onAck?: (key: string) => void;
+  /** Dev only: open a source location in the editor (§10.8). */
+  onOpen?: (origin: "map" | "target", file: string, line: number) => void;
 }
 
 export function renderBlocks(
@@ -409,9 +413,17 @@ function renderAnchorBlock(
   left.appendChild(nameEl);
 
   if (anchor.slice) {
-    const loc = document.createElement("span");
+    const { file, start_line, end_line } = anchor.slice;
+    const text = `${file}:${start_line}–${end_line}`;
+    const onOpen = callbacks.onOpen;
+    const loc = document.createElement(onOpen ? "button" : "span");
     loc.className = "sc-anchor-loc";
-    loc.textContent = ` · ${anchor.slice.file}:${anchor.slice.start_line}–${anchor.slice.end_line}`;
+    loc.textContent = onOpen ? text : ` · ${text}`;
+    if (onOpen && loc instanceof HTMLButtonElement) {
+      loc.type = "button";
+      loc.title = "Open in editor";
+      loc.addEventListener("click", () => onOpen("target", file, start_line));
+    }
     left.appendChild(loc);
   }
   bar.appendChild(left);
@@ -434,6 +446,20 @@ function renderAnchorBlock(
 
   if (showDrift) {
     right.appendChild(driftPill(anchor));
+    const onAck = callbacks.onAck;
+    const state = anchor.drift.state;
+    if (onAck && (state === "changed" || state === "moved")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sc-ack-btn";
+      btn.textContent = "Mark reviewed";
+      btn.title = "Record the current code as reviewed in scop.lock";
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        onAck(anchor.key);
+      });
+      right.appendChild(btn);
+    }
   }
 
   bar.appendChild(right);

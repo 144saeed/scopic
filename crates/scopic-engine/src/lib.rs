@@ -43,6 +43,9 @@ pub struct CompileOutput {
     pub observed: BTreeMap<String, LockAnchor>,
     /// Moved anchors with a suggested new `{anchor}` argument (`check --fix-moved`).
     pub relocations: Vec<Relocation>,
+    /// Keys of anchors that resolve at S1 and have no applicable baseline (`serve`
+    /// auto-baseline, §7.7).
+    pub unbaselined: Vec<String>,
     /// Ports without a frontmatter `id`: map-relative file → implicit id (`--fix-ids`).
     pub implicit_ids: BTreeMap<String, PortId>,
 }

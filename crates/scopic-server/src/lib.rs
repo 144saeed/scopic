@@ -8,7 +8,7 @@ mod live;
 mod watch;
 mod ws;
 
-pub use live::{CompileFn, Live, Snapshot, diff};
+pub use live::{AUTO_BASELINE_QUIET, DevHost, Live, Snapshot, diff};
 pub use watch::{DEBOUNCE, WatchGuard, WatchRoots, start as start_watching};
 
 use axum::Router;
@@ -48,8 +48,8 @@ pub struct DevOptions {
     pub port: u16,
     /// `None`: serve the initial compile without watching (tests, `--no-watch`).
     pub watch: Option<WatchRoots>,
-    /// Recompiles on change.
-    pub compile: CompileFn,
+    /// Compiles, writes the lock, opens the editor.
+    pub host: Arc<dyn DevHost>,
 }
 
 /// Build the router over live state.
@@ -72,8 +72,8 @@ pub fn router(live: Arc<Live>) -> Router {
 
 /// Start the live state (scheduler) on the current runtime.
 #[must_use]
-pub fn start_live(initial: CompileOutput, compile: CompileFn) -> Arc<Live> {
-    live::start(initial, compile, new_session())
+pub fn start_live(initial: CompileOutput, host: Arc<dyn DevHost>) -> Arc<Live> {
+    live::start(initial, host, new_session())
 }
 
 /// Run `scopic serve` until interrupted (encapsulates the Tokio runtime, B-3).
@@ -101,7 +101,7 @@ pub async fn serve_dev(initial: CompileOutput, opts: DevOptions) -> Result<(), S
         })?;
     let local_addr: SocketAddr = listener.local_addr()?;
 
-    let live = start_live(initial, opts.compile);
+    let live = start_live(initial, opts.host);
     let _guard = match opts.watch {
         Some(roots) => {
             Some(watch::start(&roots, &live).map_err(|e| ServerError::Watch(e.to_string()))?)

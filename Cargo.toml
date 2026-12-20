@@ -70,6 +70,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 rayon = "1.12"
 ignore = "0.4"
 notify-debouncer-full = "0.8"
+shell-words = "1.1"
 tokio-tungstenite = "0.28"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 ts-rs = "12"

@@ -660,3 +660,40 @@ body {
 .sc-diag-summary[hidden] {
   display: none;
 }
+
+/* Dev: "Mark reviewed" and open-in-editor (§7.7, §10.8) */
+.sc-ack-btn {
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--sc-border);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.sc-ack-btn:hover,
+.sc-ack-btn:focus-visible {
+  border-color: var(--sc-accent);
+  color: var(--sc-accent);
+}
+
+.sc-ack-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+button.sc-anchor-loc {
+  margin-left: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+button.sc-anchor-loc:hover,
+button.sc-anchor-loc:focus-visible {
+  color: var(--sc-accent);
+}
