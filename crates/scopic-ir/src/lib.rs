@@ -1,10 +1,12 @@
 //! `scopic-ir` — The versioned JSON Intermediate Representation contract (H-06).
 
+pub mod dev;
 pub mod manifest;
 pub mod port;
 pub mod primitives;
 pub mod validate;
 
+pub use dev::{ClientMsg, ServerMsg};
 pub use manifest::*;
 pub use port::*;
 pub use primitives::*;

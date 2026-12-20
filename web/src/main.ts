@@ -17,9 +17,12 @@ import {
   parseRoute,
   resolveRoute,
 } from "./core/route";
+import { DevChannel } from "./ir/dev";
 import type {
   CrossLinkIR,
+  DiagnosticIR,
   LinkTypeIR,
+  MapIR,
   PortIR,
   PortSummaryIR,
 } from "./ir/generated";
@@ -47,6 +50,8 @@ const LINK_TYPES: readonly LinkTypeIR[] = [
 export interface ShellOptions {
   /** Override motion preferences (tests); defaults to the live system setting. */
   motionPrefs?: () => MotionPrefs;
+  /** Called with the Port now on screen (dev: subscribe to its updates). */
+  onShow?: (port: PortId) => void;
 }
 
 export class ScopicApp {
@@ -68,6 +73,10 @@ export class ScopicApp {
   private upBtn!: HTMLButtonElement;
   private announcer!: HTMLElement;
   private toast!: HTMLElement;
+  private mapTitle!: HTMLElement;
+  private diagBadge!: HTMLElement;
+  private banner!: HTMLElement;
+  private bannerText!: HTMLElement;
 
   constructor(
     private readonly rootEl: HTMLElement,
@@ -111,6 +120,16 @@ export class ScopicApp {
     });
   }
 
+  /** The Port on screen. */
+  currentPort(): PortId | null {
+    return this.state.current;
+  }
+
+  /** IR version of the loaded manifest (dev hello). */
+  irVersion(): string {
+    return this.index.manifest.ir_version;
+  }
+
   /** Apply one navigation event: reduce, sync browser history, then render. */
   async dispatch(event: NavEvent, cardEl?: HTMLElement): Promise<void> {
     // MG-1: a new event first finishes the running transition instantly.
@@ -136,6 +155,62 @@ export class ScopicApp {
     if (gen !== this.generation) return; // superseded while loading
 
     this.show(port, effect, cardEl ?? null);
+  }
+
+  // ── live updates (dev, §10.7 / §12.11) ──────────────────────────────────
+
+  /** A new manifest: refresh chrome; leave a removed Port for the root. */
+  applyMap(manifest: MapIR, changed: readonly PortId[], removed: readonly PortId[]): void {
+    this.index = new MapIndex(manifest);
+    this.dataSource.evict?.([...changed, ...removed]);
+    this.setBanner(null);
+    this.rootEl.removeAttribute("data-compiling");
+    this.mapTitle.textContent = manifest.map.title;
+    this.renderDiagSummary();
+    const current = this.state.current;
+    if (current === null) return;
+    if (removed.includes(current) || !this.index.has(current)) {
+      this.showToast("This Port was removed");
+      void this.dispatch({ type: "DEEP_LINK", port: this.index.root, focus: null });
+      return;
+    }
+    this.updateChrome(current);
+  }
+
+  /** A pushed Port: cache it; re-render in place if it is on screen (no navigation). */
+  applyPort(port: PortIR): void {
+    this.dataSource.prime?.(port);
+    const old = this.layer;
+    if (port.id !== this.state.current || !old) return;
+    this.motion.settle();
+    const top = old.scrollTop;
+    const inn = this.renderLayer(port);
+    inn.dataset.active = "";
+    this.stage.replaceChild(inn, old);
+    inn.scrollTop = top;
+    this.layer = inn;
+  }
+
+  /** Dev: a compile started. */
+  markCompiling(): void {
+    this.rootEl.dataset.compiling = "";
+  }
+
+  /** Dev: a fatal error; the last good map stays navigable (§10.6). */
+  showFatal(diagnostic: DiagnosticIR): void {
+    this.rootEl.removeAttribute("data-compiling");
+    this.setBanner(`${diagnostic.code}: ${diagnostic.message}`);
+  }
+
+  private setBanner(text: string | null): void {
+    this.banner.hidden = text === null;
+    this.bannerText.textContent = text ?? "";
+  }
+
+  private renderDiagSummary(): void {
+    const counts = this.index.manifest.diagnostics;
+    this.diagBadge.hidden = counts.error === 0 && counts.warning === 0;
+    this.diagBadge.textContent = `⚠ ${counts.error} err · ${counts.warning} warn`;
   }
 
   // ── rendering ────────────────────────────────────────────────────────────
@@ -179,6 +254,7 @@ export class ScopicApp {
     inn.dataset.active = "";
     this.layer = inn;
     this.updateChrome(port.id);
+    this.options.onShow?.(port.id);
 
     this.motion.run(
       t,
@@ -258,10 +334,10 @@ export class ScopicApp {
     const header = document.createElement("header");
     header.className = "sc-topbar";
 
-    const mapTitle = document.createElement("span");
-    mapTitle.className = "sc-map-title";
-    mapTitle.textContent = this.index.manifest.map.title;
-    header.appendChild(mapTitle);
+    this.mapTitle = document.createElement("span");
+    this.mapTitle.className = "sc-map-title";
+    this.mapTitle.textContent = this.index.manifest.map.title;
+    header.appendChild(this.mapTitle);
 
     this.upBtn = document.createElement("button");
     this.upBtn.type = "button";
@@ -279,14 +355,26 @@ export class ScopicApp {
     nav.appendChild(this.crumbs);
     header.appendChild(nav);
 
-    const counts = this.index.manifest.diagnostics;
-    if (counts.error > 0 || counts.warning > 0) {
-      const badge = document.createElement("span");
-      badge.className = "sc-diag-summary";
-      badge.textContent = `⚠ ${counts.error} err · ${counts.warning} warn`;
-      header.appendChild(badge);
-    }
+    this.diagBadge = document.createElement("span");
+    this.diagBadge.className = "sc-diag-summary";
+    header.appendChild(this.diagBadge);
+    this.renderDiagSummary();
     this.rootEl.appendChild(header);
+
+    this.banner = document.createElement("div");
+    this.banner.className = "sc-dev-banner";
+    this.banner.setAttribute("role", "alert");
+    this.banner.hidden = true;
+    this.bannerText = document.createElement("span");
+    this.banner.appendChild(this.bannerText);
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "sc-dev-banner-close";
+    dismiss.setAttribute("aria-label", "Dismiss");
+    dismiss.textContent = "×";
+    dismiss.addEventListener("click", () => this.setBanner(null));
+    this.banner.appendChild(dismiss);
+    this.rootEl.appendChild(this.banner);
 
     this.stage = document.createElement("main");
     this.stage.className = "scop-stage";
@@ -580,7 +668,25 @@ function cssEscape(s: string): string {
 if (typeof document !== "undefined") {
   const mountNode = document.getElementById("scopic-app");
   if (mountNode) {
-    const app = new ScopicApp(mountNode, createDataSource());
-    void app.mount();
+    const dev = window.__SCOPIC_DEV__;
+    let channel: DevChannel | null = null;
+    const app = new ScopicApp(mountNode, createDataSource(), {
+      onShow: (port) => channel?.subscribe([port]),
+    });
+    void app.mount().then(() => {
+      if (!dev) return;
+      const url = new URL(dev.ws, window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      channel = new DevChannel(url.toString(), app.irVersion(), {
+        onMap: (m, changed, removed) => app.applyMap(m, changed, removed),
+        onPort: (p) => app.applyPort(p),
+        onCompiling: () => app.markCompiling(),
+        onFatal: (d) => app.showFatal(d),
+        onReload: () => window.location.reload(),
+      });
+      channel.connect();
+      const current = app.currentPort();
+      if (current) channel.subscribe([current]);
+    });
   }
 }

@@ -35,6 +35,10 @@ export interface MapDataSource {
   loadManifest(): Promise<MapIR>;
   loadPort(id: PortId): Promise<PortIR>;
   resolveAssetUrl(asset: AssetRefIR): string;
+  /** Dev: replace a cached Port with a pushed one. */
+  prime?(port: PortIR): void;
+  /** Dev: drop cached Ports. */
+  evict?(ids: readonly PortId[]): void;
 }
 
 export function createDataSource(): MapDataSource {
@@ -84,6 +88,12 @@ export function createDataSource(): MapDataSource {
     },
     resolveAssetUrl(asset: AssetRefIR): string {
       return `./assets/${asset.hash}.${asset.ext}`;
+    },
+    prime(port: PortIR): void {
+      cache.set(port.id, port);
+    },
+    evict(ids: readonly PortId[]): void {
+      for (const id of ids) cache.delete(id);
     },
   };
 }

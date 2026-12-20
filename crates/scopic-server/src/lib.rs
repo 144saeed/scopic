@@ -1,13 +1,27 @@
-//! `scopic-server` — Local HTTP server for `scopic serve` (§11.3, §18.1).
+//! `scopic-server` — the live dev server for `scopic serve` (§10).
+//!
+//! The router serves the shell and the *current* snapshot; a watcher feeds the
+//! scheduler, which recompiles (latest wins) and pushes updates over the dev
+//! `WebSocket` (§4.7, §10.7).
+
+mod live;
+mod watch;
+mod ws;
+
+pub use live::{CompileFn, Live, Snapshot, diff};
+pub use watch::{DEBOUNCE, WatchGuard, WatchRoots, start as start_watching};
 
 use axum::Router;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::ws::WebSocketUpgrade;
+use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use scopic_engine::CompileOutput;
 use scopic_ir::RuntimeKindIR;
 use scopic_shell::{KATEX_FONTS, KATEX_JS, SHELL_CSS, SHELL_JS, katex_css_with_font_urls};
+use std::fmt::Write as _;
+use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use thiserror::Error;
@@ -24,65 +38,125 @@ pub enum ServerError {
 
     #[error("HTTP server error: {0}")]
     Serve(#[from] std::io::Error),
+
+    #[error("cannot watch for changes: {0}")]
+    Watch(String),
 }
 
-struct AppState {
-    compiled: CompileOutput,
+/// `scopic serve` settings.
+pub struct DevOptions {
+    pub port: u16,
+    /// `None`: serve the initial compile without watching (tests, `--no-watch`).
+    pub watch: Option<WatchRoots>,
+    /// Recompiles on change.
+    pub compile: CompileFn,
 }
 
-/// Build the Axum router serving the Web Shell and compiled IR shards.
-pub fn build_router(compiled: CompileOutput) -> Router {
-    let state = Arc::new(AppState { compiled });
+/// Build the router over live state.
+pub fn router(live: Arc<Live>) -> Router {
     Router::new()
         .route("/", get(serve_index))
         .route("/app.js", get(serve_js))
         .route("/app.css", get(serve_css))
         .route("/manifest.json", get(serve_manifest))
+        .route("/__scop/manifest", get(serve_manifest))
         .route("/ports/{file}", get(serve_port))
+        .route("/__scop/port/{file}", get(serve_port))
+        .route("/__scop/ws", get(serve_ws))
         .route("/assets/{file}", get(serve_asset))
         .route("/rt/katex.min.css", get(serve_katex_css))
         .route("/rt/katex.min.js", get(serve_katex_js))
         .route("/rt/fonts/{file}", get(serve_katex_font))
-        .with_state(state)
+        .with_state(live)
 }
 
-/// Start serving the compiled map synchronously on `127.0.0.1:<port>` (encapsulates Tokio runtime, B-3).
+/// Start the live state (scheduler) on the current runtime.
+#[must_use]
+pub fn start_live(initial: CompileOutput, compile: CompileFn) -> Arc<Live> {
+    live::start(initial, compile, new_session())
+}
+
+/// Run `scopic serve` until interrupted (encapsulates the Tokio runtime, B-3).
 ///
 /// # Errors
-/// Returns [`ServerError`] if building the runtime, binding, or serving fails.
-pub fn serve_map_blocking(compiled: CompileOutput, port: u16) -> Result<(), ServerError> {
+/// Returns [`ServerError`] if building the runtime, binding, watching or serving fails.
+pub fn serve_dev_blocking(initial: CompileOutput, opts: DevOptions) -> Result<(), ServerError> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    rt.block_on(serve_map(compiled, port))
+    rt.block_on(serve_dev(initial, opts))
 }
 
-/// Start serving the compiled map on `127.0.0.1:<port>`.
+/// Run `scopic serve` on `127.0.0.1:<port>`.
 ///
 /// # Errors
-/// Returns [`ServerError`] if binding or serving fails.
-pub async fn serve_map(compiled: CompileOutput, port: u16) -> Result<(), ServerError> {
-    let bind_addr = format!("127.0.0.1:{port}");
+/// Returns [`ServerError`] if binding, watching or serving fails.
+pub async fn serve_dev(initial: CompileOutput, opts: DevOptions) -> Result<(), ServerError> {
+    let bind_addr = format!("127.0.0.1:{}", opts.port);
     let listener = TcpListener::bind(&bind_addr)
         .await
         .map_err(|source| ServerError::Bind {
             addr: bind_addr.clone(),
             source,
         })?;
-
     let local_addr: SocketAddr = listener.local_addr()?;
-    println!("ScOpic serving map at http://{local_addr}");
 
-    let router = build_router(compiled);
-    axum::serve(listener, router).await?;
+    let live = start_live(initial, opts.compile);
+    let _guard = match opts.watch {
+        Some(roots) => {
+            Some(watch::start(&roots, &live).map_err(|e| ServerError::Watch(e.to_string()))?)
+        }
+        None => None,
+    };
+    println!("ScOpic serving map at http://{local_addr} (live reload on)");
+    axum::serve(listener, router(live)).await?;
     Ok(())
 }
 
-async fn serve_index(State(state): State<Arc<AppState>>) -> Html<String> {
-    let title = escape_html(&state.compiled.manifest.map.title);
-    let katex_head = if state
-        .compiled
-        .manifest
+/// 128 random bits from the process-seeded std hasher (no extra dependency).
+fn new_session() -> String {
+    let mut out = String::new();
+    for salt in [0x5c0b_u64, 0x1c_u64] {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(salt);
+        if let Ok(t) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+            h.write_u128(t.as_nanos());
+        }
+        h.write_u32(std::process::id());
+        let _ = write!(out, "{:016x}", h.finish());
+    }
+    out
+}
+
+#[derive(serde::Deserialize)]
+struct WsQuery {
+    #[serde(default)]
+    session: String,
+}
+
+/// The session token keeps other origins' pages from opening the socket.
+async fn serve_ws(
+    ws: WebSocketUpgrade,
+    Query(q): Query<WsQuery>,
+    State(live): State<Arc<Live>>,
+) -> Response {
+    if q.session != live.session {
+        return (StatusCode::FORBIDDEN, "invalid session").into_response();
+    }
+    ws.on_upgrade(move |socket| ws::client(socket, live))
+}
+
+const NO_STORE: (header::HeaderName, &str) = (header::CACHE_CONTROL, "no-store");
+
+async fn serve_index(State(live): State<Arc<Live>>) -> Response {
+    let snap = live.snapshot();
+    let manifest = &snap.output.manifest;
+    let title = escape_html(&manifest.map.title);
+    let dev = format!(
+        "  <script>window.__SCOPIC_DEV__ = {{ ws: \"/__scop/ws?session={}\" }};</script>\n",
+        live.session
+    );
+    let katex_head = if manifest
         .runtimes
         .iter()
         .any(|r| r.kind == RuntimeKindIR::Katex)
@@ -91,7 +165,7 @@ async fn serve_index(State(state): State<Arc<AppState>>) -> Html<String> {
     } else {
         ""
     };
-    Html(format!(
+    let html = Html(format!(
         r#"<!doctype html>
 <html lang="en">
 <head>
@@ -100,14 +174,15 @@ async fn serve_index(State(state): State<Arc<AppState>>) -> Html<String> {
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="/app.css">
-{katex_head}</head>
+{dev}{katex_head}</head>
 <body>
   <div id="scopic-app"></div>
   <script src="/app.js" defer></script>
 </body>
 </html>
 "#
-    ))
+    ));
+    ([NO_STORE], html).into_response()
 }
 
 async fn serve_js() -> impl IntoResponse {
@@ -127,23 +202,29 @@ async fn serve_css() -> impl IntoResponse {
     )
 }
 
-async fn serve_manifest(State(state): State<Arc<AppState>>) -> Response {
-    match serde_json::to_vec_pretty(&state.compiled.manifest) {
-        Ok(bytes) => ([(header::CONTENT_TYPE, "application/json")], bytes).into_response(),
+async fn serve_manifest(State(live): State<Arc<Live>>) -> Response {
+    match serde_json::to_vec(&live.snapshot().output.manifest) {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, "application/json"), NO_STORE],
+            bytes,
+        )
+            .into_response(),
         Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
     }
 }
 
-async fn serve_port(
-    State(state): State<Arc<AppState>>,
-    AxumPath(file): AxumPath<String>,
-) -> Response {
+async fn serve_port(State(live): State<Arc<Live>>, AxumPath(file): AxumPath<String>) -> Response {
     let id = file.strip_suffix(".json").unwrap_or(&file);
-    let Some(shard) = state.compiled.ports.get(id) else {
+    let snap = live.snapshot();
+    let Some(shard) = snap.output.ports.get(id) else {
         return (StatusCode::NOT_FOUND, format!("unknown port `{id}`")).into_response();
     };
-    match serde_json::to_vec_pretty(shard) {
-        Ok(bytes) => ([(header::CONTENT_TYPE, "application/json")], bytes).into_response(),
+    match serde_json::to_vec(shard) {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, "application/json"), NO_STORE],
+            bytes,
+        )
+            .into_response(),
         Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
     }
 }
@@ -173,12 +254,10 @@ async fn serve_katex_font(AxumPath(file): AxumPath<String>) -> Response {
 }
 
 /// Content-addressed assets only (`<hash>.<ext>`); no path-based file serving (§14.2).
-async fn serve_asset(
-    State(state): State<Arc<AppState>>,
-    AxumPath(file): AxumPath<String>,
-) -> Response {
+async fn serve_asset(State(live): State<Arc<Live>>, AxumPath(file): AxumPath<String>) -> Response {
     let hash = file.split_once('.').map_or(file.as_str(), |(h, _)| h);
-    match state.compiled.assets.entries.get(hash) {
+    let snap = live.snapshot();
+    match snap.output.assets.entries.get(hash) {
         Some(entry) => (
             [(header::CONTENT_TYPE, entry.mime.clone())],
             entry.bytes.to_vec(),

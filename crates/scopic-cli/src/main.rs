@@ -11,7 +11,7 @@ use scopic_engine::{CompileInputs, CompileMode, CompileOutput, Relocation, compi
 use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR};
 use scopic_plugin_api::Registry;
 use scopic_scaffold::{ScaffoldError, init_map};
-use scopic_server::serve_map_blocking;
+use scopic_server::{DevOptions, WatchRoots, serve_dev_blocking};
 use scopic_source::{DiskMapFs, WorktreeSource};
 use std::fmt::Write as _;
 use std::fs;
@@ -19,6 +19,7 @@ use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -76,6 +77,9 @@ enum Command {
     Serve {
         #[arg(long, short = 'p', default_value_t = 4747)]
         port: u16,
+        /// Serve one compile; do not watch for changes.
+        #[arg(long)]
+        no_watch: bool,
         #[command(flatten)]
         legacy: LegacyRoot,
     },
@@ -250,13 +254,47 @@ fn run(cli: Cli) -> Result<(), Failure> {
             let compiled = project.compile(CompileMode::Check)?;
             report_check(&compiled, &project, format, deny)
         }
-        Command::Serve { port, legacy } => {
+        Command::Serve {
+            port,
+            no_watch,
+            legacy,
+        } => {
             let project = Project::locate(cli.map, legacy.root, cli.repo)?;
             let compiled = project.compile(CompileMode::Dev)?;
             print_human(&compiled.diagnostics);
-            serve_map_blocking(compiled, port).map_err(|e| Failure::Internal(e.to_string()))
+            let map_dir = project.map_dir.clone();
+            let watch = (!no_watch).then(|| WatchRoots {
+                map_dir: map_dir.clone().into_std_path_buf(),
+                target_root: project.target_root.clone().into_std_path_buf(),
+            });
+            let opts = DevOptions {
+                port,
+                watch,
+                compile: Arc::new(move || recompile(&map_dir)),
+            };
+            serve_dev_blocking(compiled, opts).map_err(|e| Failure::Internal(e.to_string()))
         }
     }
+}
+
+/// One live recompile for `serve`: `scop.toml` and `scop.lock` are re-read, so
+/// config and lock edits apply. `Err` keeps the last good map (§10.6).
+fn recompile(map_dir: &Utf8Path) -> Result<CompileOutput, String> {
+    let project = Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| match f {
+        Failure::Usage(m) | Failure::Internal(m) => m,
+        Failure::Diagnostics => "configuration errors".to_owned(),
+    })?;
+    let out = project.compile(CompileMode::Dev).map_err(|f| match f {
+        Failure::Usage(m) | Failure::Internal(m) => m,
+        Failure::Diagnostics => "compile errors".to_owned(),
+    })?;
+    let errors = count(&out.diagnostics, SeverityIR::Error);
+    let warnings = count(&out.diagnostics, SeverityIR::Warning);
+    println!(
+        "rebuilt: {} port(s), {errors} error(s), {warnings} warning(s)",
+        out.manifest.ports.len()
+    );
+    Ok(out)
 }
 
 /// Print check diagnostics in the requested format; error diagnostics (or warnings
