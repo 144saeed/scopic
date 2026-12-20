@@ -41,6 +41,25 @@ pub struct CompileOutput {
     /// What every resolved anchor resolves to now, as lock entries keyed by anchor
     /// key — the input for `check --baseline/--ack` (§7.7). Broken anchors are absent.
     pub observed: BTreeMap<String, LockAnchor>,
+    /// Moved anchors with a suggested new `{anchor}` argument (`check --fix-moved`).
+    pub relocations: Vec<Relocation>,
+    /// Ports without a frontmatter `id`: map-relative file → implicit id (`--fix-ids`).
+    pub implicit_ids: BTreeMap<String, PortId>,
+}
+
+/// A Moved anchor (same code as its baseline, found elsewhere, §7.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relocation {
+    /// `<port-id>/<anchor-name>`.
+    pub key: String,
+    /// Map-relative Port file holding the `{anchor}` directive.
+    pub port_file: String,
+    /// 1-based line of the directive's opening fence.
+    pub line: u32,
+    /// The argument as resolved (`file#path`, `file:L1-L9`).
+    pub from: String,
+    /// The argument that resolves at S1 now.
+    pub to: String,
 }
 
 /// Pure compilation function turning `(config, map_files, source, registry)` into IR (H-01).

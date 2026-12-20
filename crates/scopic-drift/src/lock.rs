@@ -133,6 +133,73 @@ impl LockFile {
         })
     }
 
+    /// Whether `text` contains Git merge-conflict markers.
+    #[must_use]
+    pub fn has_conflict_markers(text: &str) -> bool {
+        text.lines().any(|l| l.starts_with("<<<<<<<"))
+    }
+
+    /// Parse a lock with Git conflict markers (§3.5): both sides are parsed and
+    /// merged; keys whose entries differ between the sides (or exist on one side
+    /// only) are left out and returned, to be rebuilt from current sources.
+    ///
+    /// # Errors
+    /// If either side is not a valid lock.
+    pub fn parse_conflicted(text: &str) -> Result<(Self, Vec<String>), LockError> {
+        #[derive(PartialEq)]
+        enum Side {
+            Both,
+            Ours,
+            Base,
+            Theirs,
+        }
+        let (mut ours, mut theirs) = (String::new(), String::new());
+        let mut side = Side::Both;
+        for line in text.lines() {
+            if line.starts_with("<<<<<<<") {
+                side = Side::Ours;
+            } else if line.starts_with("|||||||") && side == Side::Ours {
+                side = Side::Base;
+            } else if line.starts_with("=======") && side != Side::Both {
+                side = Side::Theirs;
+            } else if line.starts_with(">>>>>>>") {
+                side = Side::Both;
+            } else {
+                if matches!(side, Side::Both | Side::Ours) {
+                    ours.push_str(line);
+                    ours.push('\n');
+                }
+                if matches!(side, Side::Both | Side::Theirs) {
+                    theirs.push_str(line);
+                    theirs.push('\n');
+                }
+            }
+        }
+        let ours = Self::parse(&ours)?;
+        let theirs = Self::parse(&theirs)?;
+        let mut merged = Self {
+            anchors: BTreeMap::new(),
+            scaffold: ours.scaffold.clone(),
+        };
+        let mut conflicted = Vec::new();
+        let keys: std::collections::BTreeSet<&String> =
+            ours.anchors.keys().chain(theirs.anchors.keys()).collect();
+        for key in keys {
+            match (ours.anchors.get(key), theirs.anchors.get(key)) {
+                (Some(a), Some(b)) if a == b => {
+                    merged.anchors.insert(key.clone(), a.clone());
+                }
+                _ => conflicted.push(key.clone()),
+            }
+        }
+        for s in theirs.scaffold {
+            if !merged.scaffold.contains(&s) {
+                merged.scaffold.push(s);
+            }
+        }
+        Ok((merged, conflicted))
+    }
+
     /// Deterministic text: header, sorted entries, fixed field order, LF, trailing
     /// newline. `parse(to_toml_string())` round-trips.
     #[must_use]
@@ -257,5 +324,34 @@ mod tests {
             LockFile::parse("lock_version = 1\nfuture_key = true\n"),
             Ok(LockFile::default())
         );
+    }
+
+    #[test]
+    fn merge_conflicts_keep_agreeing_entries_and_list_the_rest() {
+        let entry_text = |key: &str, lines: &str| {
+            format!(
+                "[[anchor]]\nkey = \"{key}\"\ntarget = \"f.py\"\nkind = \"file\"\nfile = \"f.py\"\nnormalizer = 1\nlines = {lines}\nregion_hash = \"h\"\n"
+            )
+        };
+        // p/a differs between the sides, p/c exists on our side only, p/b agrees.
+        let text = format!(
+            "lock_version = 1\n\n{}\n<<<<<<< HEAD\n{}\n{}||||||| base\n{}=======\n{}>>>>>>> theirs\n\n{}",
+            entry_text("p/0", "[1, 1]"),
+            entry_text("p/a", "[1, 2]"),
+            entry_text("p/c", "[5, 6]"),
+            entry_text("p/a", "[9, 9]"),
+            entry_text("p/a", "[3, 4]"),
+            entry_text("p/b", "[7, 8]"),
+        );
+        assert!(LockFile::has_conflict_markers(&text));
+        assert!(LockFile::parse(&text).is_err());
+        let (merged, conflicted) = LockFile::parse_conflicted(&text).expect("both sides parse");
+        assert_eq!(conflicted, vec!["p/a".to_owned(), "p/c".to_owned()]);
+        assert_eq!(
+            merged.anchors.keys().collect::<Vec<_>>(),
+            vec!["p/0", "p/b"]
+        );
+        assert_eq!(merged.anchors["p/b"].lines, [7, 8]);
+        assert!(!LockFile::has_conflict_markers(&merged.to_toml_string()));
     }
 }

@@ -7,7 +7,7 @@ use crate::references::{
 use crate::topology::{
     PortTopologyInput, Topology, UNPLACED_GROUP, resolve_target_id, resolve_topology,
 };
-use crate::{CompileInputs, CompileOutput};
+use crate::{CompileInputs, CompileOutput, Relocation};
 use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id, is_valid_port_id};
 use scopic_drift::{LockAnchor, LockFile};
@@ -111,7 +111,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
     let mut assets = AssetTable::default();
     let mut cross_links = Vec::new();
     let mut port_runtimes: BTreeMap<PortId, Vec<RuntimeKindIR>> = BTreeMap::new();
-    let mut observed: BTreeMap<String, LockAnchor> = BTreeMap::new();
+    let mut anchors = AnchorOutputs::default();
 
     let (compiled_ports, mut diagnostics) = compile_all_ports(
         inputs,
@@ -123,7 +123,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         &mut assets,
         &mut cross_links,
         &mut port_runtimes,
-        &mut observed,
+        &mut anchors,
     )?;
     diagnostics.extend(map_diagnostics.iter().cloned());
 
@@ -145,8 +145,26 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         ports: compiled_ports,
         assets,
         diagnostics,
-        observed,
+        observed: anchors.observed,
+        relocations: anchors.relocations,
+        implicit_ids: implicit_ids(&parsed_list),
     })
+}
+
+/// Per-anchor results collected over all Ports (`check --baseline/--ack/--fix-moved`).
+#[derive(Default)]
+struct AnchorOutputs {
+    observed: BTreeMap<String, LockAnchor>,
+    relocations: Vec<Relocation>,
+}
+
+/// Ports without a frontmatter `id` → their implicit id (`check --fix-ids`).
+fn implicit_ids(parsed: &[ParsedPort]) -> BTreeMap<RelPath, PortId> {
+    parsed
+        .iter()
+        .filter(|p| p.frontmatter.id.is_none())
+        .map(|p| (p.source_path.clone(), p.id.clone()))
+        .collect()
 }
 
 /// Choose a Port's id (F-1..F-3), recording `SCOP-I202` / `SCOP-I203` on its AST.
@@ -332,7 +350,7 @@ fn compile_all_ports(
     assets: &mut AssetTable,
     cross_links: &mut Vec<CrossLinkIR>,
     port_runtimes: &mut BTreeMap<PortId, Vec<RuntimeKindIR>>,
-    observed: &mut BTreeMap<String, LockAnchor>,
+    anchors: &mut AnchorOutputs,
 ) -> Result<(BTreeMap<PortId, PortIR>, Vec<DiagnosticIR>), CompileError> {
     let title_map: BTreeMap<PortId, String> = parsed_list
         .iter()
@@ -376,6 +394,7 @@ fn compile_all_ports(
             diagnostics: p.ast.diagnostics.clone(),
             lock: inputs.lock,
             observed: Vec::new(),
+            relocations: Vec::new(),
             drift_index: &drift_index,
         };
 
@@ -553,7 +572,10 @@ fn compile_all_ports(
             }
         }
         all_diagnostics.extend(ctx.diagnostics.iter().cloned());
-        observed.extend(ctx.observed.into_iter().map(|a| (a.key.clone(), a)));
+        anchors
+            .observed
+            .extend(ctx.observed.into_iter().map(|a| (a.key.clone(), a)));
+        anchors.relocations.extend(ctx.relocations);
 
         let rts: Vec<RuntimeKindIR> = ctx.used_runtimes.into_iter().collect();
         port_runtimes.insert(p.id.clone(), rts);
@@ -944,6 +966,8 @@ struct EngineRenderCtx<'a> {
     lock: Option<&'a LockFile>,
     /// Current resolutions of this Port's anchors, as lock entries.
     observed: Vec<LockAnchor>,
+    /// Moved anchors of this Port (`--fix-moved`).
+    relocations: Vec<Relocation>,
     /// Repository-wide body-hash index, shared by all Ports of one compile (§7.6).
     drift_index: &'a std::cell::RefCell<drift::DriftIndex>,
 }

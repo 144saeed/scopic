@@ -10,6 +10,7 @@
 //! window of the same height over the file looking for the baseline's hash.
 
 use super::{EngineRenderCtx, Pick, broken_anchor, fresh_anchor, target_string};
+use crate::Relocation;
 use rayon::prelude::*;
 use scopic_drift::{
     AnchorKind, Baseline, LockAnchor, NORMALIZER_VERSION, compare_with_baseline, find_region,
@@ -241,6 +242,18 @@ impl EngineRenderCtx<'_> {
         let related = vec![target_span(&record)];
         if same_body {
             anchor.drift.state = DriftStateIR::Moved;
+            let to_arg = if to.path.starts_with('L') {
+                format!("{}:{}", to.file, to.path)
+            } else {
+                format!("{}#{}", to.file, to.path)
+            };
+            self.relocations.push(Relocation {
+                key: record.key.clone(),
+                port_file: self.source_path.clone(),
+                line: span.line,
+                from: record.target.clone(),
+                to: to_arg,
+            });
             self.push_anchor_diag(
                 "SCOP-A503",
                 SeverityIR::Info,
