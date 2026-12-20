@@ -1,10 +1,12 @@
 //! `scopic-engine` — Pure Map Compiler (§1.3, §5, H-01).
 
+pub mod cache;
 pub mod compiler;
 pub mod error;
 pub mod references;
 pub mod topology;
 
+pub use cache::{CacheStats, CompileCache};
 pub use error::CompileError;
 pub use references::{AssetEntry, AssetTable};
 
@@ -30,6 +32,8 @@ pub struct CompileInputs<'a> {
     pub mode: CompileMode,
     /// Parsed `scop.lock` (§3.5); `None` → every anchor is unbaselined.
     pub lock: Option<&'a LockFile>,
+    /// Memoisation across compiles (`serve`, §10.4); `None` for one-shot commands.
+    pub cache: Option<&'a CompileCache>,
 }
 
 #[derive(Clone, Debug)]
@@ -73,7 +77,11 @@ pub struct Relocation {
 /// # Panics
 /// Panics in debug builds if compiled IR violates structural invariants. on fatal topology/config errors (such as missing root Port).
 pub fn compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError> {
-    let out = compiler::run_compile(inputs)?;
+    let out = compiler::run_compile(inputs);
+    if let Some(cache) = inputs.cache {
+        cache.end_compile();
+    }
+    let out = out?;
 
     #[cfg(debug_assertions)]
     if let Err(violations) =
@@ -168,6 +176,7 @@ title: Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock: None,
+            cache: None,
         })
         .expect("compile succeeds");
 
@@ -222,6 +231,7 @@ title: Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock: None,
+            cache: None,
         })
         .expect("compile")
     }
@@ -339,6 +349,16 @@ title: Solver
         sources: &[(&str, &str)],
         lock: Option<&LockFile>,
     ) -> CompileOutput {
+        compile_cached(toml, files, sources, lock, None)
+    }
+
+    fn compile_cached(
+        toml: &str,
+        files: &[(&str, &str)],
+        sources: &[(&str, &str)],
+        lock: Option<&LockFile>,
+        cache: Option<&CompileCache>,
+    ) -> CompileOutput {
         let cfg = MapConfig::from_toml_str(toml).expect("config");
         let mut map_fs = MemoryFiles::new();
         for (path, body) in files {
@@ -356,6 +376,7 @@ title: Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock,
+            cache,
         })
         .expect("compile must not fail on identity errors (AP-8)")
     }
@@ -468,6 +489,7 @@ title: Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock: None,
+            cache: None,
         })
         .expect("compile");
         let d = out
@@ -1305,6 +1327,7 @@ title: Solver
                 registry: &reg,
                 mode,
                 lock: None,
+                cache: None,
             })
             .expect("compile")
             .manifest
@@ -1313,5 +1336,134 @@ title: Solver
         };
         assert!(!show(CompileMode::Build));
         assert!(show(CompileMode::Dev));
+    }
+
+    /// Everything a compile produces, as one comparable string.
+    fn fingerprint(out: &CompileOutput) -> String {
+        let ports: Vec<_> = out.ports.values().collect();
+        let observed: Vec<_> = out
+            .observed
+            .values()
+            .map(|a| {
+                (
+                    &a.key,
+                    &a.file,
+                    &a.path,
+                    a.lines,
+                    &a.body_hash,
+                    &a.region_hash,
+                )
+            })
+            .collect();
+        format!(
+            "{}\n{}\n{:?}\n{:?}\n{:?}\n{:?}",
+            serde_json::to_string(&out.manifest).expect("manifest"),
+            serde_json::to_string(&ports).expect("ports"),
+            out.diagnostics,
+            observed,
+            out.relocations,
+            out.unbaselined,
+        )
+    }
+
+    /// §10.4 / §17.2: for a sequence of edits (Port prose, anchored code, a moved
+    /// symbol, a removed file, a revert), compiling with one shared cache gives
+    /// byte-identical output to a cold compile, and the cache only keeps entries the
+    /// latest compile used.
+    #[test]
+    fn incremental_equals_cold_over_an_edit_sequence() {
+        let base_py = "import math\n\n\nclass Model:\n    def rhs(self, u):\n        \"\"\"Right-hand side.\"\"\"\n        return 2 * u\n\n\ndef norm(u):\n    return math.sqrt(u)\n";
+        let base_rs = "pub struct Solver;\n\nimpl Solver {\n    pub fn step(&self, x: f64) -> f64 {\n        x * 0.5\n    }\n}\n";
+        let index = "---\nid: index\n---\n# Root\n\n```{anchor} src/m.py#Model.rhs\n```\n\n```{anchor} src/lib.rs#Solver.step\n```\n\nSee {sym}`src/m.py#norm`.\n";
+        let child = "---\nid: child\nparent: index\n---\n# Child\n\n```{anchor} src/m.py:L10-L11\n:name: norm-region\n```\n\n```python\nx = 1\n```\n";
+        let lock = {
+            let first = compile_with_sources(
+                DRIFT_TOML,
+                &[("index.md", index), ("child.md", child)],
+                &[("src/m.py", base_py), ("src/lib.rs", base_rs)],
+            );
+            LockFile {
+                anchors: first.observed,
+                scaffold: Vec::new(),
+            }
+        };
+
+        let edits: Vec<(&str, String, String, String, String)> = vec![
+            (
+                "baseline",
+                index.into(),
+                child.into(),
+                base_py.into(),
+                base_rs.into(),
+            ),
+            (
+                "prose edit",
+                index.replace("# Root", "# Root\n\nNew paragraph."),
+                child.into(),
+                base_py.into(),
+                base_rs.into(),
+            ),
+            (
+                "code edit",
+                index.into(),
+                child.into(),
+                base_py.replace("2 * u", "3 * u"),
+                base_rs.into(),
+            ),
+            (
+                "rename (S3)",
+                index.into(),
+                child.into(),
+                base_py.into(),
+                base_rs.replace("fn step(", "fn advance("),
+            ),
+            (
+                "shift region",
+                index.into(),
+                child.into(),
+                format!("# header\n\n{base_py}"),
+                base_rs.into(),
+            ),
+            (
+                "child removed",
+                index.into(),
+                String::new(),
+                base_py.into(),
+                base_rs.into(),
+            ),
+            (
+                "revert",
+                index.into(),
+                child.into(),
+                base_py.into(),
+                base_rs.into(),
+            ),
+            (
+                "revert again",
+                index.into(),
+                child.into(),
+                base_py.into(),
+                base_rs.into(),
+            ),
+        ];
+        let cache = CompileCache::new();
+        for (label, idx, ch, py, rs) in &edits {
+            let mut files = vec![("index.md", idx.as_str())];
+            if !ch.is_empty() {
+                files.push(("child.md", ch.as_str()));
+            }
+            let sources = [("src/m.py", py.as_str()), ("src/lib.rs", rs.as_str())];
+            let warm = compile_cached(DRIFT_TOML, &files, &sources, Some(&lock), Some(&cache));
+            let cold = compile_cached(DRIFT_TOML, &files, &sources, Some(&lock), None);
+            assert_eq!(
+                fingerprint(&warm),
+                fingerprint(&cold),
+                "{label}: incremental ≠ cold"
+            );
+        }
+        let stats = cache.stats();
+        assert!(stats.hits > stats.misses, "the cache is used: {stats:?}");
+        // Only the last state's inputs remain: 2 ASTs, 2 symbol tables, 2 highlighted files.
+        assert_eq!(cache.len(), (2, 2, 2));
     }
 }

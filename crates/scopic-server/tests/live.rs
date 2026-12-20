@@ -27,6 +27,7 @@ fn build(index: &str, other: &str) -> CompileOutput {
         registry: &Registry::builder().build(),
         mode: CompileMode::Dev,
         lock: None,
+        cache: None,
     })
     .expect("compile")
 }

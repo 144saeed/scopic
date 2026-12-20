@@ -21,8 +21,8 @@ use scopic_ir::{
 };
 use scopic_myst::{Align, Block, Inline, Node, PortAst, Span, parse_port};
 use scopic_plugin_api::{
-    AnchorOpts, NormalizeOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile,
-    SymbolMatch, match_symbol, split_ordinal,
+    AnchorOpts, PathBase, PendingEdge, RenderCtx, ResolvedPath, SourceFile, SymbolMatch,
+    match_symbol, split_ordinal,
 };
 use scopic_source::{SourceProvider, hash128, normalize_rel_path};
 use std::collections::{BTreeMap, BTreeSet};
@@ -254,7 +254,11 @@ fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError
         .par_iter()
         .map(|rel| {
             let bytes = inputs.map_files.read(rel)?;
-            Ok((rel.clone(), parse_port(&bytes, rel)))
+            let ast = match inputs.cache {
+                Some(cache) => cache.ast(&hash128(&bytes), rel, || parse_port(&bytes, rel)),
+                None => parse_port(&bytes, rel),
+            };
+            Ok((rel.clone(), ast))
         })
         .collect();
 
@@ -395,6 +399,7 @@ fn compile_all_ports(
             footnote_defs,
             diagnostics: p.ast.diagnostics.clone(),
             lock: inputs.lock,
+            cache: inputs.cache,
             observed: Vec::new(),
             relocations: Vec::new(),
             unbaselined: Vec::new(),
@@ -970,6 +975,8 @@ struct EngineRenderCtx<'a> {
     diagnostics: Vec<DiagnosticIR>,
     /// Baselines (§3.5).
     lock: Option<&'a LockFile>,
+    /// Memoisation across compiles (§10.4).
+    cache: Option<&'a crate::CompileCache>,
     /// Current resolutions of this Port's anchors, as lock entries.
     observed: Vec<LockAnchor>,
     /// Moved anchors of this Port (`--fix-moved`).
@@ -1554,10 +1561,7 @@ impl RenderCtx for EngineRenderCtx<'_> {
             content_hash: hash128(&bytes),
             bytes,
         };
-        let opts = NormalizeOpts {
-            ignore_comments: self.config.drift.ignore_comments,
-        };
-        let Ok(file_syms) = ext.extract(&src_file, &opts) else {
+        let Ok(file_syms) = self.file_symbols(ext, &src_file) else {
             return (None, None);
         };
         let (base, ordinal) = split_ordinal(sym_part);

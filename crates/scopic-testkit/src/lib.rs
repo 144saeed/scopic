@@ -89,6 +89,7 @@ title: Euler Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock: None,
+            cache: None,
         })
         .expect("compile");
 
@@ -161,6 +162,7 @@ title: Euler Solver
             registry: &reg,
             mode: CompileMode::Build,
             lock: None,
+            cache: None,
         })
         .expect("compile");
 
