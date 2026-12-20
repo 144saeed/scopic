@@ -781,7 +781,9 @@ fn assemble_manifest(
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
-            show_drift: inputs.config.drift.show_in_bundle,
+            // Authors always see drift while editing; bundles follow `show_in_bundle`.
+            show_drift: inputs.mode == crate::CompileMode::Dev
+                || inputs.config.drift.show_in_bundle,
         },
         target: TargetIR {
             mode: TargetModeIR::InRepo,

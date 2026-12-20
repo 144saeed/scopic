@@ -1282,4 +1282,33 @@ title: Solver
         assert_eq!(codes(&out), vec!["SCOP-A504"]);
         assert!(out.diagnostics[0].message.contains("records `m.py#b`"));
     }
+
+    /// `[drift].show_in_bundle = false` hides badges in bundles, never while editing.
+    #[test]
+    fn show_drift_follows_config_in_bundles_and_is_always_on_in_dev() {
+        let cfg =
+            MapConfig::from_toml_str(&format!("{DRIFT_TOML}[drift]\nshow_in_bundle = false\n"))
+                .expect("config");
+        let mut map_fs = MemoryFiles::new();
+        map_fs
+            .insert("index.md", "---\nid: index\n---\n# Root\n")
+            .expect("insert");
+        let reg = test_registry();
+        let show = |mode| {
+            compile(&CompileInputs {
+                config: &cfg,
+                map_files: &map_fs,
+                source: &MemoryFiles::new(),
+                registry: &reg,
+                mode,
+                lock: None,
+            })
+            .expect("compile")
+            .manifest
+            .map
+            .show_drift
+        };
+        assert!(!show(CompileMode::Build));
+        assert!(show(CompileMode::Dev));
+    }
 }

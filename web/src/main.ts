@@ -213,6 +213,7 @@ export class ScopicApp {
         this.dataSource.resolveAssetUrl(a),
       diagnostics: port.diagnostics,
       macros,
+      showDrift: this.index.manifest.map.show_drift,
     };
 
     const article = document.createElement("article");

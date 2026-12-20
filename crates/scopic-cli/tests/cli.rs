@@ -163,6 +163,10 @@ fn baseline_and_ack_update_scop_lock() {
     let base = scopic(dir.path(), &["check", "--baseline", "--deny", "warnings"]);
     assert_eq!(code(&base), 0, "{}", stderr(&base));
     assert!(String::from_utf8_lossy(&base.stdout).contains("2 baselined"));
+    assert!(
+        String::from_utf8_lossy(&base.stdout)
+            .contains("Drift: 2 fresh, 0 moved, 0 changed, 0 broken")
+    );
     let lock = fs::read_to_string(&lock_path).expect("lock written");
     assert!(lock.find("key = \"index/scale\"") < lock.find("key = \"index/step\""));
     assert!(!lock.contains('\r') && lock.ends_with('\n'));

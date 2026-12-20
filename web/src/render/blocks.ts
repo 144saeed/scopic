@@ -53,6 +53,8 @@ export interface RenderCallbacks {
   resolveAssetUrl: (asset: AssetRefIR) => string;
   diagnostics: readonly DiagnosticIR[];
   macros?: Record<string, string>;
+  /** Drift badges and notes (`[drift].show_in_bundle`; always on in dev). Default true. */
+  showDrift?: boolean;
 }
 
 export function renderBlocks(
@@ -389,8 +391,9 @@ function renderAnchorBlock(
   callbacks: RenderCallbacks,
   inlineCtx: InlineRenderContext,
 ): HTMLElement {
+  const showDrift = callbacks.showDrift !== false;
   const figure = document.createElement("figure");
-  figure.className = `sc-anchor sc-drift-${anchor.drift.state}`;
+  figure.className = showDrift ? `sc-anchor sc-drift-${anchor.drift.state}` : "sc-anchor";
   figure.dataset.anchorName = anchor.name;
   figure.dataset.anchorKey = anchor.key;
 
@@ -429,16 +432,26 @@ function renderAnchorBlock(
     right.appendChild(eqLink);
   }
 
-  const pill = document.createElement("span");
-  pill.className = `sc-drift-pill sc-drift-${anchor.drift.state}`;
-  pill.textContent = anchor.drift.state;
-  right.appendChild(pill);
+  if (showDrift) {
+    right.appendChild(driftPill(anchor));
+  }
 
   bar.appendChild(right);
   figure.appendChild(bar);
 
+  if (showDrift) {
+    const note = driftNote(anchor);
+    if (note) {
+      figure.appendChild(note);
+    }
+  }
+
   if (anchor.slice) {
-    figure.appendChild(renderSlice(anchor.slice, anchor.collapse === "signature"));
+    const slice = renderSlice(anchor.slice, anchor.collapse === "signature");
+    if (anchor.slice.stale) {
+      slice.classList.add("sc-slice-stale");
+    }
+    figure.appendChild(slice);
   } else {
     const missing = document.createElement("div");
     missing.className = "sc-anchor-missing";
@@ -512,4 +525,57 @@ function renderSlice(slice: CodeSliceIR, collapse: boolean): HTMLElement {
   wrap.appendChild(pre);
   wrap.appendChild(toggle);
   return wrap;
+}
+
+const DRIFT_LABELS: Record<AnchorIR["drift"]["state"], string> = {
+  fresh: "Code matches the last review.",
+  moved: "Same code, new location: review and run `scopic check --fix-moved` or `--ack`.",
+  changed: "Code changed since the last review: check that the prose still holds, then `scopic check --ack`.",
+  broken: "The target cannot be found.",
+};
+
+/** State pill; unreviewed anchors (no baseline yet) say so instead of "fresh". */
+function driftPill(anchor: AnchorIR): HTMLElement {
+  const { state, baselined } = anchor.drift;
+  const pill = document.createElement("span");
+  const unreviewed = state === "fresh" && !baselined;
+  pill.className = `sc-drift-pill sc-drift-${unreviewed ? "unbaselined" : state}`;
+  pill.textContent = unreviewed ? "unreviewed" : state;
+  pill.title = unreviewed
+    ? "No baseline in scop.lock yet: run `scopic check --baseline`."
+    : DRIFT_LABELS[state];
+  return pill;
+}
+
+function loc(l: { file: string; path: string; start_line: number }): string {
+  return l.path.startsWith("L") ? `${l.file}:${l.path}` : `${l.file}#${l.path} (line ${l.start_line})`;
+}
+
+/** Moved/Changed relocation, Broken candidates, stale slice (§7.4). */
+function driftNote(anchor: AnchorIR): HTMLElement | null {
+  const { state, relocated_to, candidates } = anchor.drift;
+  const lines: string[] = [];
+  if (relocated_to) {
+    lines.push(
+      state === "moved" ? `Moved to ${loc(relocated_to)}.` : `Not found; closest match at ${loc(relocated_to)}.`,
+    );
+  }
+  if (state === "broken" && candidates.length > 0) {
+    lines.push(`The code exists ${candidates.length} times: ${candidates.map(loc).join("; ")}.`);
+  }
+  if (anchor.slice?.stale) {
+    lines.push("Showing the last known lines; they may no longer be this code.");
+  }
+  if (lines.length === 0) {
+    return null;
+  }
+  const note = document.createElement("div");
+  note.className = `sc-drift-note sc-drift-${state}`;
+  note.setAttribute("role", "note");
+  for (const text of lines) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    note.appendChild(p);
+  }
+  return note;
 }

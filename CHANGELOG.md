@@ -191,3 +191,11 @@ All notable changes to ScOpic will be documented in this file.
 - `check --format json` includes the map-wide `drift` summary (`fresh`, `moved`, `changed`, `broken`).
 - Engine: `CompileOutput::relocations` (Moved anchors with their Port file, directive line and suggested argument) and `CompileOutput::implicit_ids`. The `SCOP-A503` help now names `--fix-moved`.
 - Port files are edited only by `--fix-moved` and `--fix-ids`, atomically (S-4).
+
+### M3d — drift in the shell and in `check` output (§7.4, §12, §13.2) — M3 complete
+
+- Shell drift badges: `fresh`, `moved` (blue), `changed` (amber), `broken` (red), and `unreviewed` for anchors without a baseline; each pill's tooltip says what to do (`--baseline`, `--fix-moved`, `--ack`).
+- A drift note under the anchor header: where a Moved anchor went (`file#path (line N)` or `file:La-Lb`), the closest match of a relocated Changed anchor, the `SCOP-A508` candidates of a Broken anchor, and a warning on stale slices; stale slices are dimmed and hatched.
+- `[drift].show_in_bundle = false` hides badges and notes in exported bundles; dev compiles (`serve`) always show them (`MapMetaIR.show_drift`).
+- `scopic check` (human) prints a one-line drift summary (`Drift: N fresh, M moved, K changed, B broken`) when the map has anchors.
+- M3 exit criterion met: the drift scenario suite (§17.1) passes.
