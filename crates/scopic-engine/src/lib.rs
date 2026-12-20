@@ -1012,8 +1012,8 @@ title: Solver
             .find(|(n, ..)| n == "rhs")
             .expect("rhs");
         assert_eq!(rhs_state, ("rhs".to_owned(), Fresh, true));
-        // The region L1-L2 now holds the new header → Changed (S4 sliding is M3b).
-        assert_eq!(codes(&same), vec!["SCOP-A502"]);
+        // The region's two lines moved down by two (S4 sliding window) → Moved.
+        assert_eq!(codes(&same), vec!["SCOP-A503"]);
 
         // Body edit → Changed with the current code as related span.
         let edited = compile_locked(
@@ -1059,5 +1059,208 @@ title: Solver
         let quiet = compile_with_sources(UNLOCKED_TOML, &files, &sources);
         assert!(quiet.diagnostics.is_empty(), "{:?}", quiet.diagnostics);
         assert_eq!(quiet.observed.len(), 3, "observed even when not reported");
+    }
+
+    const SCENARIO_SOLVER: &str = "def helper(x):\n    return x * 2\n\n\nclass Solver:\n    def step(self, u):\n        # explicit Euler\n        return u + 0.1 * u\n";
+    const SCENARIO_PORT: &str = "---\nid: index\n---\n\n```{anchor} src/solver.py#Solver.step\n```\n\n```{anchor} src/solver.py:L1-L2\n:name: helper\n```\n";
+
+    /// Expected outcome of one drift scenario.
+    struct Expect {
+        step: scopic_ir::DriftStateIR,
+        step_to: Option<(&'static str, &'static str)>,
+        helper: scopic_ir::DriftStateIR,
+        codes: &'static [&'static str],
+    }
+
+    fn scenario(lock: &LockFile, label: &str, sources: &[(&str, &str)], want: &Expect) {
+        let out = compile_locked(
+            DRIFT_TOML,
+            &[("index.md", SCENARIO_PORT)],
+            sources,
+            Some(lock),
+        );
+        let anchors = anchors_of(&out, "index");
+        let step = &anchors[0];
+        assert_eq!(step.drift.state, want.step, "{label}: step state");
+        assert_eq!(
+            step.drift
+                .relocated_to
+                .as_ref()
+                .map(|r| (r.file.as_str(), r.path.as_str())),
+            want.step_to,
+            "{label}: step relocation"
+        );
+        assert_eq!(anchors[1].drift.state, want.helper, "{label}: helper state");
+        assert_eq!(codes(&out), want.codes, "{label}: diagnostics");
+    }
+
+    /// The drift scenario suite (§17.1): each edit of the baselined sources yields
+    /// the documented state, relocation and diagnostics.
+    #[test]
+    fn drift_scenarios() {
+        use scopic_ir::DriftStateIR::{Broken, Changed, Fresh, Moved};
+        let solver = SCENARIO_SOLVER;
+        let baseline = compile_with_sources(
+            DRIFT_TOML,
+            &[("index.md", SCENARIO_PORT)],
+            &[("src/solver.py", solver)],
+        );
+        let lock = LockFile {
+            anchors: baseline.observed.clone(),
+            scaffold: Vec::new(),
+        };
+        let quiet = |step, step_to, codes| Expect {
+            step,
+            step_to,
+            helper: Fresh,
+            codes,
+        };
+        let path = "src/solver.py";
+        let method =
+            "    def step(self, u):\n        # explicit Euler\n        return u + 0.1 * u\n";
+
+        scenario(
+            &lock,
+            "unchanged",
+            &[(path, solver)],
+            &quiet(Fresh, None, &[]),
+        );
+        let reformatted = solver
+            .replace("u + 0.1 * u", "u+0.1*u")
+            .replace("# explicit Euler", "# forward Euler, first order");
+        scenario(
+            &lock,
+            "reformat + comment",
+            &[(path, &reformatted)],
+            &quiet(Fresh, None, &[]),
+        );
+        let edited = solver.replace("0.1 * u", "0.2 * u");
+        scenario(
+            &lock,
+            "body edit",
+            &[(path, &edited)],
+            &quiet(Changed, None, &["SCOP-A502"]),
+        );
+        let renamed = solver.replace("def step(", "def advance(");
+        let to = Some((path, "Solver.advance"));
+        scenario(
+            &lock,
+            "rename (S3)",
+            &[(path, &renamed)],
+            &quiet(Moved, to, &["SCOP-A503"]),
+        );
+        let top_level = solver.replace(
+            &format!("class Solver:\n{method}"),
+            "def step(self, u):\n    # explicit Euler\n    return u + 0.1 * u\n",
+        );
+        let to = Some((path, "step"));
+        scenario(
+            &lock,
+            "to module scope (S2)",
+            &[(path, &top_level)],
+            &quiet(Moved, to, &["SCOP-A503"]),
+        );
+        let helper_only = "def helper(x):\n    return x * 2\n";
+        let to = Some(("src/numerics/euler.py", "Solver.step"));
+        scenario(
+            &lock,
+            "move file (S3)",
+            &[(path, helper_only), ("src/numerics/euler.py", solver)],
+            &quiet(Moved, to, &["SCOP-A503"]),
+        );
+        let deleted = solver.replace(method, "    pass\n");
+        scenario(
+            &lock,
+            "delete",
+            &[(path, &deleted)],
+            &quiet(Broken, None, &["SCOP-A501"]),
+        );
+        let duplicated = format!(
+            "{}\n\nclass Other:\n    def run(self, u):\n        return u + 0.1 * u\n\n\nclass Third:\n    def go(self, u):\n        return u + 0.1 * u\n",
+            solver.replace("def step(", "def stepped(")
+        );
+        scenario(
+            &lock,
+            "duplicate body",
+            &[(path, &duplicated)],
+            &quiet(Broken, None, &["SCOP-A508"]),
+        );
+        let shifted = format!("import math\n\n\n{solver}");
+        let region_moved = Expect {
+            step: Fresh,
+            step_to: None,
+            helper: Moved,
+            codes: &["SCOP-A503"],
+        };
+        scenario(&lock, "region shift", &[(path, &shifted)], &region_moved);
+    }
+
+    /// Broken with a stale slice; candidates for A508; `--ack` of a move (S1b) is Fresh.
+    #[test]
+    fn drift_details_stale_candidates_and_acked_moves() {
+        use scopic_ir::DriftStateIR::{Fresh, Moved};
+        let src = "def a():\n    return 1\n\n\ndef b():\n    return 2\n";
+        let port = "---\nid: index\n---\n\n```{anchor} m.py#b\n```\n";
+        let files = [("index.md", port)];
+        let base = compile_with_sources(DRIFT_TOML, &files, &[("m.py", src)]);
+        let lock = LockFile {
+            anchors: base.observed.clone(),
+            scaffold: Vec::new(),
+        };
+
+        // Deleted: Broken, last-known lines shown as a stale slice.
+        let gone = compile_locked(
+            DRIFT_TOML,
+            &files,
+            &[("m.py", "def a():\n    return 1\n\n\n\n\n")],
+            Some(&lock),
+        );
+        let anchor = &anchors_of(&gone, "index")[0];
+        let stale = anchor.slice.as_ref().expect("stale slice");
+        assert!(stale.stale);
+        assert_eq!((stale.start_line, stale.end_line), (5, 6));
+        assert!(gone.observed.is_empty(), "Broken anchors are never ackable");
+
+        // Two copies of the body: candidates in source order.
+        let twice = "def x():\n    return 2\n\n\ndef y():\n    return 2\n";
+        let dup = compile_locked(DRIFT_TOML, &files, &[("m.py", twice)], Some(&lock));
+        let anchor = &anchors_of(&dup, "index")[0];
+        let cands: Vec<_> = anchor
+            .drift
+            .candidates
+            .iter()
+            .map(|c| (c.path.as_str(), c.start_line))
+            .collect();
+        assert_eq!(cands, vec![("x", 1), ("y", 5)]);
+        assert_eq!(dup.diagnostics[0].related.len(), 2);
+
+        // Renamed b → c: Moved; acknowledging records file+path, and the next
+        // compile resolves at the acknowledged location (S1b) as Fresh.
+        let renamed = src.replace("def b()", "def c()");
+        let moved = compile_locked(DRIFT_TOML, &files, &[("m.py", &renamed)], Some(&lock));
+        assert_eq!(anchors_of(&moved, "index")[0].drift.state, Moved);
+        let entry = &moved.observed["index/b"];
+        assert_eq!(
+            (entry.path.as_deref(), entry.target.as_str()),
+            (Some("c"), "m.py#b")
+        );
+        let acked = LockFile {
+            anchors: moved.observed.clone(),
+            scaffold: Vec::new(),
+        };
+        let after = compile_locked(DRIFT_TOML, &files, &[("m.py", &renamed)], Some(&acked));
+        assert_eq!(anchors_of(&after, "index")[0].drift.state, Fresh);
+        assert!(after.diagnostics.is_empty(), "{:?}", after.diagnostics);
+
+        // Editing the `{anchor}` argument makes the old entry not apply (A504).
+        let retarget = "---\nid: index\n---\n\n```{anchor} m.py#a\n:name: b\n```\n";
+        let out = compile_locked(
+            DRIFT_TOML,
+            &[("index.md", retarget)],
+            &[("m.py", src)],
+            Some(&lock),
+        );
+        assert_eq!(codes(&out), vec!["SCOP-A504"]);
+        assert!(out.diagnostics[0].message.contains("records `m.py#b`"));
     }
 }

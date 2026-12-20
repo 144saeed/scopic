@@ -22,9 +22,33 @@ pub fn region_hash(text: &str) -> String {
     hex.as_str()[..32].to_owned()
 }
 
+/// 1-based start lines of every `height`-line window of `lines` whose
+/// [`region_hash`] is `want` (S4 sliding window, §7.4), ascending.
+#[must_use]
+pub fn find_region(lines: &[&str], height: u32, want: &str) -> Vec<u32> {
+    let h = height as usize;
+    if h == 0 || h > lines.len() {
+        return Vec::new();
+    }
+    (0..=lines.len() - h)
+        .filter(|&i| region_hash(&lines[i..i + h].join("\n")) == want)
+        .filter_map(|i| u32::try_from(i + 1).ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::region_hash;
+    use super::{find_region, region_hash};
+
+    #[test]
+    fn sliding_window_finds_every_position() {
+        let lines = ["a", "x = 1", "y = 2", "b", "x = 1", "y = 2"];
+        let want = region_hash("x = 1\ny = 2");
+        assert_eq!(find_region(&lines, 2, &want), vec![2, 5]);
+        assert_eq!(find_region(&lines, 3, &want), Vec::<u32>::new());
+        assert_eq!(find_region(&lines, 9, &want), Vec::<u32>::new());
+        assert_eq!(find_region(&lines, 0, &want), Vec::<u32>::new());
+    }
 
     #[test]
     fn whitespace_insensitive_but_content_sensitive() {

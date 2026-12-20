@@ -11,4 +11,4 @@ pub use lock::{
     AnchorKind, LOCK_FILE, LOCK_VERSION, LockAnchor, LockError, LockFile, LockScaffold,
     NORMALIZER_VERSION,
 };
-pub use region::region_hash;
+pub use region::{find_region, region_hash};

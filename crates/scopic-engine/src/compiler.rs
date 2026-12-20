@@ -1,3 +1,5 @@
+mod drift;
+
 use crate::error::CompileError;
 use crate::references::{
     AssetTable, PortAstRef, ReferenceIndex, build_reference_index, make_block_id,
@@ -8,10 +10,7 @@ use crate::topology::{
 use crate::{CompileInputs, CompileOutput};
 use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id, is_valid_port_id};
-use scopic_drift::{
-    AnchorKind, Baseline, LockAnchor, LockFile, NORMALIZER_VERSION, compare_with_baseline,
-    region_hash,
-};
+use scopic_drift::{LockAnchor, LockFile};
 use scopic_ir::{
     AlignIR, AnchorIR, AnchorRefIR, AnchorTargetIR, AssetRefIR, BlockIR, BlockKindIR, CodeSliceIR,
     CollapseIR, CrossLinkIR, DiagnosticCountsIR, DiagnosticIR, DriftIR, DriftStateIR,
@@ -350,6 +349,7 @@ fn compile_all_ports(
         .collect();
     let mut compiled_ports: BTreeMap<PortId, PortIR> = BTreeMap::new();
     let mut all_diagnostics: Vec<DiagnosticIR> = Vec::new();
+    let drift_index = std::cell::RefCell::new(drift::DriftIndex::default());
 
     for p in parsed_list {
         let children_of_p = topo.children.get(&p.id).cloned().unwrap_or_default();
@@ -376,6 +376,7 @@ fn compile_all_ports(
             diagnostics: p.ast.diagnostics.clone(),
             lock: inputs.lock,
             observed: Vec::new(),
+            drift_index: &drift_index,
         };
 
         // Frontmatter cross-links (T-5)
@@ -918,9 +919,6 @@ fn summarize_port_drift(port: &PortIR) -> DriftSummaryIR {
     sum
 }
 
-/// `:context:` upper bound (§6.5.2).
-const MAX_ANCHOR_CONTEXT: u32 = 10;
-
 struct EngineRenderCtx<'a> {
     port_id: &'a PortId,
     source_path: &'a RelPath,
@@ -946,6 +944,8 @@ struct EngineRenderCtx<'a> {
     lock: Option<&'a LockFile>,
     /// Current resolutions of this Port's anchors, as lock entries.
     observed: Vec<LockAnchor>,
+    /// Repository-wide body-hash index, shared by all Ports of one compile (§7.6).
+    drift_index: &'a std::cell::RefCell<drift::DriftIndex>,
 }
 
 impl<'a> EngineRenderCtx<'a> {
@@ -979,149 +979,6 @@ impl<'a> EngineRenderCtx<'a> {
             None => registry.extractor_for(file, &self.config.sources.languages),
         }
     }
-
-    fn resolve_symbol_anchor(
-        &mut self,
-        target: &AnchorTargetIR,
-        key: &str,
-        name: &str,
-        opts: &AnchorOpts,
-        span: Span,
-    ) -> AnchorIR {
-        let AnchorTargetIR::Symbol { file, path } = target else {
-            unreachable!("only symbol anchors resolve here");
-        };
-        let Ok(bytes) = self.source.read(file) else {
-            self.push_anchor_error(
-                "SCOP-A501",
-                format!("target file `{file}` not found for anchor `{name}`"),
-                span,
-            );
-            return broken_anchor(key.to_owned(), name, target.clone());
-        };
-        let Some(ext) = self.anchor_extractor(file, opts) else {
-            self.push_anchor_error(
-                "SCOP-A506",
-                format!("no symbol extractor registered for `{file}`"),
-                span,
-            );
-            return broken_anchor(key.to_owned(), name, target.clone());
-        };
-
-        let src_file = SourceFile {
-            path: file.clone(),
-            content_hash: hash128(&bytes),
-            bytes,
-        };
-        let opts = NormalizeOpts {
-            ignore_comments: self.config.drift.ignore_comments,
-        };
-        let Ok(file_syms) = ext.extract(&src_file, &opts) else {
-            self.push_anchor_error(
-                "SCOP-A501",
-                format!("failed to parse `{file}` for anchor `{name}`"),
-                span,
-            );
-            return broken_anchor(key.to_owned(), name, target.clone());
-        };
-
-        let Some(rec) = self.pick_symbol(&file_syms.symbols, ext, path, file, span) else {
-            return broken_anchor(key.to_owned(), name, target.clone());
-        };
-
-        let lines = ext.highlight(&src_file, rec.lines);
-        let sig_lines = rec
-            .signature_end_line
-            .saturating_sub(rec.lines.0)
-            .saturating_add(1);
-
-        let record = LockAnchor {
-            key: key.to_owned(),
-            target: target_string(target),
-            kind: AnchorKind::Symbol,
-            lang: Some(ext.id().to_owned()),
-            file: file.clone(),
-            path: Some(rec.qualified.clone()),
-            body_hash: Some(rec.body_hash.clone()),
-            normalizer: NORMALIZER_VERSION,
-            lines: [rec.lines.0, rec.lines.1],
-            region_hash: None,
-            acked_rev: None,
-        };
-        let mut anchor = fresh_anchor(
-            key.to_owned(),
-            name,
-            target.clone(),
-            CodeSliceIR {
-                file: file.clone(),
-                lang: Some(ext.id().to_owned()),
-                start_line: rec.lines.0,
-                end_line: rec.lines.1,
-                symbol_kind: Some(rec.kind),
-                qualified_path: Some(rec.qualified.clone()),
-                signature_lines: Some(sig_lines),
-                lines,
-                emphasize: Vec::new(),
-                stale: false,
-            },
-        );
-        self.apply_baseline(&mut anchor, record, span);
-        anchor
-    }
-
-    /// Compare a resolved anchor with `scop.lock` (§7.4): unbaselined → `SCOP-A504`
-    /// (severity per `[drift].unbaselined`), different hash → Changed + `SCOP-A502`.
-    fn apply_baseline(&mut self, anchor: &mut AnchorIR, record: LockAnchor, span: Span) {
-        let lock = self.lock;
-        let base = lock.and_then(|l| l.anchors.get(&record.key));
-        match compare_with_baseline(&record, base) {
-            Baseline::Unbaselined => {
-                let severity = match self.config.drift.unbaselined.as_str() {
-                    "ignore" => None,
-                    "error" => Some(SeverityIR::Error),
-                    _ => Some(SeverityIR::Warning),
-                };
-                if let Some(severity) = severity {
-                    self.push_anchor_diag(
-                        "SCOP-A504",
-                        severity,
-                        format!("anchor `{}` has no baseline in scop.lock", record.key),
-                        span,
-                        Some("run `scopic check --baseline` and commit scop.lock"),
-                        Vec::new(),
-                    );
-                }
-            }
-            Baseline::Fresh => anchor.drift.baselined = true,
-            Baseline::Changed => {
-                anchor.drift.baselined = true;
-                anchor.drift.state = DriftStateIR::Changed;
-                let related = vec![SourceSpanIR {
-                    file: record.file.clone(),
-                    origin: SpanOriginIR::Target,
-                    line: record.lines[0],
-                    col: 1,
-                    end_line: record.lines[1],
-                    end_col: 1,
-                }];
-                self.push_anchor_diag(
-                    "SCOP-A502",
-                    SeverityIR::Warning,
-                    format!(
-                        "anchor `{}` changed since it was acknowledged (`{}`)",
-                        record.key, record.target
-                    ),
-                    span,
-                    Some(
-                        "review the code and the prose, then run `scopic check --ack <anchor-key>`",
-                    ),
-                    related,
-                );
-            }
-        }
-        self.observed.push(record);
-    }
-
     /// Match an anchor path in one file's symbols, reporting A501/A505/A512 (§7.3).
     fn pick_symbol<'s>(
         &mut self,
@@ -1130,11 +987,11 @@ impl<'a> EngineRenderCtx<'a> {
         path: &str,
         file: &RelPath,
         span: Span,
-    ) -> Option<&'s scopic_plugin_api::SymbolRecord> {
+    ) -> Pick<'s> {
         let (base, ordinal) = split_ordinal(path);
         let segments = ext.split_path(base);
         match match_symbol(symbols, &segments, ext.case_sensitive(), ordinal) {
-            SymbolMatch::Unique(rec) => Some(rec),
+            SymbolMatch::Unique(rec) => Pick::Found(rec),
             SymbolMatch::Positional(rec) => {
                 self.push_anchor_diag(
                     "SCOP-A512",
@@ -1144,7 +1001,7 @@ impl<'a> EngineRenderCtx<'a> {
                     Some("positional anchors are fragile: reordering the code changes the target"),
                     Vec::new(),
                 );
-                Some(rec)
+                Pick::Found(rec)
             }
             SymbolMatch::Ambiguous(candidates) => {
                 let list: Vec<String> = candidates
@@ -1170,7 +1027,7 @@ impl<'a> EngineRenderCtx<'a> {
                     Some("qualify the path further, or pick one with `~N` (1-based, source order)"),
                     related,
                 );
-                None
+                Pick::Reported
             }
             SymbolMatch::OrdinalOutOfRange {
                 ordinal,
@@ -1181,117 +1038,12 @@ impl<'a> EngineRenderCtx<'a> {
                     format!("`{path}`: `~{ordinal}` but only {candidates} match(es) in `{file}`"),
                     span,
                 );
-                None
+                Pick::Reported
             }
-            SymbolMatch::NotFound => {
-                self.push_anchor_error(
-                    "SCOP-A501",
-                    format!("symbol `{path}` not found in `{file}`"),
-                    span,
-                );
-                None
-            }
+            // The drift chain (S1b–S4) decides what a miss means.
+            SymbolMatch::NotFound => Pick::NotFound,
         }
     }
-
-    /// File and region anchors (§6.5.2): whole file, or `L<start>-L<end>` plus
-    /// `:context:` lines, highlighted through the file's (or `:lang:`) extractor.
-    fn resolve_lines_anchor(
-        &mut self,
-        target: &AnchorTargetIR,
-        key: &str,
-        name: &str,
-        opts: &AnchorOpts,
-        span: Span,
-    ) -> AnchorIR {
-        let (file, region) = match target {
-            AnchorTargetIR::File { file } => (file, None),
-            AnchorTargetIR::Region { file, start, end } => (file, Some((*start, *end))),
-            AnchorTargetIR::Symbol { .. } => unreachable!("symbol anchors resolve elsewhere"),
-        };
-        let Ok(bytes) = self.source.read(file) else {
-            self.push_anchor_error("SCOP-A501", format!("target file `{file}` not found"), span);
-            return broken_anchor(key.to_owned(), name, target.clone());
-        };
-        let text = String::from_utf8_lossy(&bytes);
-        let total = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
-        let (start_line, end_line) = match region {
-            None => (1, total.max(1)),
-            Some((start, end)) => {
-                if start == 0 || end < start || end > total {
-                    self.push_anchor_error(
-                        "SCOP-A509",
-                        format!(
-                            "region `L{start}-L{end}` of anchor `{name}` is outside `{file}` \
-                             ({total} lines)"
-                        ),
-                        span,
-                    );
-                    return broken_anchor(key.to_owned(), name, target.clone());
-                }
-                let context = opts.context.min(MAX_ANCHOR_CONTEXT);
-                (
-                    start.saturating_sub(context).max(1),
-                    end.saturating_add(context).min(total),
-                )
-            }
-        };
-        let ext = self.anchor_extractor(file, opts);
-        let all = match ext {
-            Some(ext) => ext.highlight_text(&text),
-            None => scopic_plugin_api::plain_lines(&text),
-        };
-        let lines: Vec<HlLineIR> = all
-            .into_iter()
-            .skip(start_line.saturating_sub(1) as usize)
-            .take(end_line.saturating_sub(start_line) as usize + 1)
-            .collect();
-        let lang = ext.map(|e| e.id().to_owned()).or_else(|| opts.lang.clone());
-        let (base_start, base_end) = region.unwrap_or((1, total.max(1)));
-        let region_text: Vec<&str> = text
-            .lines()
-            .skip(base_start.saturating_sub(1) as usize)
-            .take(base_end.saturating_sub(base_start) as usize + 1)
-            .collect();
-        let record = LockAnchor {
-            key: key.to_owned(),
-            target: target_string(target),
-            kind: if region.is_some() {
-                AnchorKind::Region
-            } else {
-                AnchorKind::File
-            },
-            lang: lang.clone(),
-            file: file.clone(),
-            path: None,
-            body_hash: None,
-            normalizer: NORMALIZER_VERSION,
-            lines: [base_start, base_end],
-            region_hash: Some(region_hash(&region_text.join("\n"))),
-            acked_rev: None,
-        };
-
-        let mut anchor = fresh_anchor(
-            key.to_owned(),
-            name,
-            target.clone(),
-            CodeSliceIR {
-                file: file.clone(),
-                lang,
-                start_line,
-                end_line,
-                symbol_kind: None,
-                qualified_path: None,
-                signature_lines: None,
-                lines,
-                emphasize: Vec::new(),
-                stale: false,
-            },
-        );
-        self.apply_baseline(&mut anchor, record, span);
-        anchor
-    }
-
     /// Record a `SCOP-P107` warning for a link whose scheme is not allowed (§14.4)
     /// and return its index into this Port's diagnostics.
     fn push_disallowed_link(&mut self, href: &str, span: Span) -> u32 {
@@ -1602,6 +1354,15 @@ fn map_span(file: &RelPath, span: Span) -> SourceSpanIR {
         end_line: span.end_line.max(1),
         end_col: span.end_col.max(1),
     }
+}
+
+/// Outcome of matching an anchor path in one file (S1).
+enum Pick<'s> {
+    Found(&'s scopic_plugin_api::SymbolRecord),
+    /// No match; nothing reported yet.
+    NotFound,
+    /// Ambiguous or `~N` out of range; already reported.
+    Reported,
 }
 
 /// The `{anchor}` argument in canonical form (lock `target`).

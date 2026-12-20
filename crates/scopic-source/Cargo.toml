@@ -11,5 +11,9 @@ scopic-ir.workspace = true
 camino.workspace = true
 blake3.workspace = true
 thiserror.workspace = true
+ignore.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

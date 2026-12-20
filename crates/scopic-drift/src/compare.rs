@@ -7,6 +7,9 @@ use crate::lock::{AnchorKind, LockAnchor};
 pub enum Baseline {
     /// No entry → Fresh + `SCOP-A504`.
     Unbaselined,
+    /// The entry records another target or anchor kind (the `{anchor}` argument was
+    /// edited) → treated as unbaselined; `--baseline` replaces it.
+    Retargeted,
     /// Same normalised hash (line shifts are invisible by design).
     Fresh,
     /// Different hash, kind or normaliser → Changed (`SCOP-A502`).
@@ -20,7 +23,10 @@ pub fn compare_with_baseline(current: &LockAnchor, baseline: Option<&LockAnchor>
     let Some(base) = baseline else {
         return Baseline::Unbaselined;
     };
-    if base.kind != current.kind || base.normalizer != current.normalizer {
+    if base.kind != current.kind || base.target != current.target {
+        return Baseline::Retargeted;
+    }
+    if base.normalizer != current.normalizer {
         return Baseline::Changed;
     }
     let same = match current.kind {
@@ -75,7 +81,13 @@ mod tests {
         let other_kind = rec(AnchorKind::Region, None, Some("h1"), [10, 20]);
         assert_eq!(
             compare_with_baseline(&now, Some(&other_kind)),
-            Baseline::Changed
+            Baseline::Retargeted
+        );
+        let mut other_target = shifted.clone();
+        other_target.target = "src/b.py#f".to_owned();
+        assert_eq!(
+            compare_with_baseline(&now, Some(&other_target)),
+            Baseline::Retargeted
         );
         let mut old_norm = shifted.clone();
         old_norm.normalizer = 0;

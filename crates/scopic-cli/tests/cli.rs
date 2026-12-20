@@ -189,6 +189,26 @@ fn baseline_and_ack_update_scop_lock() {
     let unknown = scopic(dir.path(), &["check", "--ack", "nope"]);
     assert_eq!(code(&unknown), 2);
 
+    // Rename: Moved (info, not a warning); acknowledging it makes it quiet.
+    let code_now = fs::read_to_string(&src).expect("src");
+    fs::write(&src, code_now.replace("pub fn step(", "pub fn advance(")).expect("rename");
+    let moved = scopic(dir.path(), &["check", "--deny", "warnings"]);
+    assert_eq!(code(&moved), 0, "{}", stderr(&moved));
+    assert!(
+        stderr(&moved).contains("info[SCOP-A503]"),
+        "{}",
+        stderr(&moved)
+    );
+    let acked = scopic(dir.path(), &["check", "--ack", "index/step"]);
+    assert_eq!(code(&acked), 0, "{}", stderr(&acked));
+    let quiet = scopic(dir.path(), &["check"]);
+    assert!(!stderr(&quiet).contains("SCOP-A503"), "{}", stderr(&quiet));
+    assert!(
+        fs::read_to_string(&lock_path)
+            .expect("lock")
+            .contains("path = \"advance\"")
+    );
+
     fs::write(&lock_path, "lock_version = 7\n").expect("corrupt");
     let bad = scopic(dir.path(), &["check"]);
     assert_eq!(code(&bad), 2);

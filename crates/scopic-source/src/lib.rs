@@ -12,6 +12,9 @@ pub enum SourceError {
     #[error("disallowed or escaping relative path `{path}`: {reason}")]
     InvalidPath { path: String, reason: &'static str },
 
+    #[error("invalid `[sources]` glob: {0}")]
+    InvalidGlob(String),
+
     #[error("I/O error reading `{path}`: {source}")]
     Io {
         path: String,
@@ -98,6 +101,50 @@ pub trait SourceProvider: Send + Sync {
     /// Returns [`SourceError`] if the path is invalid or cannot be read.
     fn read(&self, path: &RelPath) -> Result<Arc<[u8]>, SourceError>;
     fn exists(&self, path: &RelPath) -> bool;
+    /// All target files selected by `filter`, sorted (repository-wide drift search, §7.6).
+    ///
+    /// # Errors
+    /// Returns [`SourceError`] if traversal fails or a glob is invalid.
+    fn list_files(&self, filter: &FileFilter) -> Result<Vec<RelPath>, SourceError>;
+}
+
+/// `[sources]` selection (§3.3): include/exclude globs relative to the target root.
+/// Hidden files and directories (`.git`, `.scopic`) are never listed.
+#[derive(Clone, Debug)]
+pub struct FileFilter {
+    pub include: Vec<String>,
+    pub exclude: Vec<String>,
+    pub respect_gitignore: bool,
+}
+
+impl Default for FileFilter {
+    fn default() -> Self {
+        Self {
+            include: vec!["**".to_owned()],
+            exclude: Vec::new(),
+            respect_gitignore: true,
+        }
+    }
+}
+
+impl FileFilter {
+    fn overrides(&self, root: &Utf8Path) -> Result<ignore::overrides::Override, SourceError> {
+        let invalid = |e: ignore::Error| SourceError::InvalidGlob(e.to_string());
+        let mut b = ignore::overrides::OverrideBuilder::new(root.as_std_path());
+        for g in &self.include {
+            b.add(g).map_err(invalid)?;
+        }
+        for g in &self.exclude {
+            b.add(&format!("!{g}")).map_err(invalid)?;
+        }
+        b.build().map_err(invalid)
+    }
+
+    /// Whether a normalised relative path is selected (globs only; no `.gitignore`).
+    fn selects(ov: &ignore::overrides::Override, path: &str) -> bool {
+        let hidden = path.split('/').any(|seg| seg.starts_with('.'));
+        !hidden && !ov.matched(path, false).is_ignore()
+    }
 }
 
 /// Read-only view of the map directory (`.scopic/` or external map dir).
@@ -150,6 +197,39 @@ impl SourceProvider for WorktreeSource {
 
     fn exists(&self, path: &RelPath) -> bool {
         normalize_rel_path(path).is_ok_and(|norm| self.root.join(norm).is_file())
+    }
+
+    fn list_files(&self, filter: &FileFilter) -> Result<Vec<RelPath>, SourceError> {
+        let ov = filter.overrides(&self.root)?;
+        let walker = ignore::WalkBuilder::new(self.root.as_std_path())
+            .hidden(true)
+            .git_ignore(filter.respect_gitignore)
+            .git_global(false)
+            .git_exclude(filter.respect_gitignore)
+            .require_git(false)
+            .parents(false)
+            .build();
+        let mut out = Vec::new();
+        for entry in walker {
+            let entry = entry.map_err(|e| SourceError::InvalidGlob(e.to_string()))?;
+            if !entry.file_type().is_some_and(|t| t.is_file()) {
+                continue;
+            }
+            let Ok(rel) = entry.path().strip_prefix(self.root.as_std_path()) else {
+                continue;
+            };
+            // Non-UTF-8 paths are skipped (they cannot be anchored either).
+            let Some(rel) = rel.to_str() else { continue };
+            // Globs are applied here, not as walker overrides: a whitelist override
+            // would beat `.gitignore`.
+            if let Ok(norm) = normalize_rel_path(&rel.replace('\\', "/"))
+                && FileFilter::selects(&ov, &norm)
+            {
+                out.push(norm);
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 }
 
@@ -275,6 +355,17 @@ impl SourceProvider for MemoryFiles {
     fn exists(&self, path: &RelPath) -> bool {
         normalize_rel_path(path).is_ok_and(|norm| self.files.contains_key(&norm))
     }
+
+    /// Globs only (there is no `.gitignore` in memory).
+    fn list_files(&self, filter: &FileFilter) -> Result<Vec<RelPath>, SourceError> {
+        let ov = filter.overrides(Utf8Path::new(""))?;
+        Ok(self
+            .files
+            .keys()
+            .filter(|p| FileFilter::selects(&ov, p))
+            .cloned()
+            .collect())
+    }
 }
 
 impl MapFileSystem for MemoryFiles {
@@ -326,5 +417,62 @@ mod tests {
 
         let files = mem.list_markdown_files().expect("list");
         assert_eq!(files, vec!["index.md", "solver.md"]);
+    }
+
+    #[test]
+    fn list_files_honours_globs_hidden_and_gitignore() {
+        let filter = FileFilter {
+            include: vec!["src/**".to_owned(), "lib/*.py".to_owned()],
+            exclude: vec!["**/tests/**".to_owned()],
+            respect_gitignore: true,
+        };
+        let mut mem = MemoryFiles::new();
+        for p in [
+            "src/a.rs",
+            "src/tests/t.rs",
+            "src/.hidden/x.rs",
+            "lib/m.py",
+            "lib/deep/n.py",
+            "README.md",
+        ] {
+            mem.insert(p, "x").expect("insert");
+        }
+        assert_eq!(
+            mem.list_files(&filter).expect("list"),
+            vec!["lib/m.py".to_owned(), "src/a.rs".to_owned()]
+        );
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = Utf8PathBuf::from_path_buf(dir.path().to_owned()).expect("utf8");
+        for p in [
+            "src/a.rs",
+            "src/gen.rs",
+            "src/tests/t.rs",
+            "lib/m.py",
+            ".git/config",
+        ] {
+            let full = root.join(p);
+            fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
+            fs::write(full, "x").expect("write");
+        }
+        fs::write(root.join(".gitignore"), "src/gen.rs\n").expect("gitignore");
+        let disk = WorktreeSource::new(root);
+        assert_eq!(
+            disk.list_files(&filter).expect("list"),
+            vec!["lib/m.py".to_owned(), "src/a.rs".to_owned()]
+        );
+        let everything = FileFilter {
+            respect_gitignore: false,
+            ..FileFilter::default()
+        };
+        assert_eq!(
+            disk.list_files(&everything).expect("list"),
+            vec![
+                "lib/m.py".to_owned(),
+                "src/a.rs".to_owned(),
+                "src/gen.rs".to_owned(),
+                "src/tests/t.rs".to_owned()
+            ]
+        );
     }
 }
