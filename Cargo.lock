@@ -1102,6 +1102,7 @@ dependencies = [
  "clap",
  "scopic-bundle",
  "scopic-config",
+ "scopic-drift",
  "scopic-engine",
  "scopic-ir",
  "scopic-plugin-api",
@@ -1130,6 +1131,11 @@ dependencies = [
 [[package]]
 name = "scopic-drift"
 version = "0.1.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "toml",
+]
 
 [[package]]
 name = "scopic-engine"
@@ -1139,6 +1145,7 @@ dependencies = [
  "blake3",
  "rayon",
  "scopic-config",
+ "scopic-drift",
  "scopic-ir",
  "scopic-myst",
  "scopic-plugin-api",
@@ -1265,6 +1272,7 @@ dependencies = [
  "camino",
  "scopic-bundle",
  "scopic-config",
+ "scopic-drift",
  "scopic-engine",
  "scopic-ir",
  "scopic-plugin-api",

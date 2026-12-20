@@ -3,3 +3,5 @@ fixtures/** text eol=lf
 crates/scopic-myst/tests/conformance/** text eol=lf
 examples/** text eol=lf
 crates/scopic-symbols/tests/golden/** text eol=lf
+# scop.lock is written with LF; keep checkouts byte-identical so --baseline/--ack produce no spurious diffs.
+**/scop.lock text eol=lf

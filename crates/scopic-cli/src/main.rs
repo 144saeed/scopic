@@ -6,6 +6,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
 use scopic_bundle::{EmitMode, emit_bundle};
 use scopic_config::MapConfig;
+use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
 use scopic_engine::{CompileInputs, CompileMode, CompileOutput, compile};
 use scopic_ir::{DiagnosticIR, IR_VERSION, SeverityIR};
 use scopic_plugin_api::Registry;
@@ -67,6 +68,8 @@ enum Command {
         #[arg(long, value_enum)]
         deny: Option<Deny>,
         #[command(flatten)]
+        lock: LockWrites,
+        #[command(flatten)]
         legacy: LegacyRoot,
     },
     /// Live preview over HTTP on localhost.
@@ -78,6 +81,27 @@ enum Command {
     },
     /// Print scopic, IR and embedded runtime versions.
     Version,
+}
+
+/// `scop.lock` updates (§7.7). Without any of these, `check` never writes.
+#[derive(clap::Args, Debug, Default)]
+struct LockWrites {
+    /// Add lock entries for anchors that have none.
+    #[arg(long)]
+    baseline: bool,
+    /// Acknowledge the current code of these anchors (`<port-id>/<name>`) or of every
+    /// anchor in these Ports (`<port-id>`).
+    #[arg(long, value_name = "KEY|PORT", num_args = 1..)]
+    ack: Vec<String>,
+    /// Acknowledge every baselined anchor whose code changed.
+    #[arg(long)]
+    ack_all: bool,
+}
+
+impl LockWrites {
+    fn any(&self) -> bool {
+        self.baseline || self.ack_all || !self.ack.is_empty()
+    }
 }
 
 /// `--root <REPO>` from v0.1 pre-releases; prefer `--map`.
@@ -197,33 +221,15 @@ fn run(cli: Cli) -> Result<(), Failure> {
         Command::Check {
             format,
             deny,
+            lock,
             legacy,
         } => {
-            let project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            let mut project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            if lock.any() {
+                update_lock(&mut project, &lock)?;
+            }
             let compiled = project.compile(CompileMode::Check)?;
-            let errors = count(&compiled.diagnostics, SeverityIR::Error);
-            let warnings = count(&compiled.diagnostics, SeverityIR::Warning);
-            let ok = errors == 0 && (deny.is_none() || warnings == 0);
-            match format {
-                Format::Human => {
-                    print_human(&compiled.diagnostics);
-                    if ok {
-                        println!(
-                            "Check passed ({} port(s), {warnings} warning(s))",
-                            compiled.manifest.ports.len()
-                        );
-                    } else {
-                        eprintln!("check failed: {errors} error(s), {warnings} warning(s)");
-                    }
-                }
-                Format::Json => print_json(&compiled.diagnostics, ok)?,
-                Format::Github => print_github(&compiled.diagnostics, &project.map_dir),
-            }
-            if ok {
-                Ok(())
-            } else {
-                Err(Failure::Diagnostics)
-            }
+            report_check(&compiled, &project, format, deny)
         }
         Command::Serve { port, legacy } => {
             let project = Project::locate(cli.map, legacy.root, cli.repo)?;
@@ -234,12 +240,111 @@ fn run(cli: Cli) -> Result<(), Failure> {
     }
 }
 
+/// Print check diagnostics in the requested format; error diagnostics (or warnings
+/// with `--deny warnings`) fail with exit code 1.
+fn report_check(
+    compiled: &CompileOutput,
+    project: &Project,
+    format: Format,
+    deny: Option<Deny>,
+) -> Result<(), Failure> {
+    let errors = count(&compiled.diagnostics, SeverityIR::Error);
+    let warnings = count(&compiled.diagnostics, SeverityIR::Warning);
+    let ok = errors == 0 && (deny.is_none() || warnings == 0);
+    match format {
+        Format::Human => {
+            print_human(&compiled.diagnostics);
+            if ok {
+                println!(
+                    "Check passed ({} port(s), {warnings} warning(s))",
+                    compiled.manifest.ports.len()
+                );
+            } else {
+                eprintln!("check failed: {errors} error(s), {warnings} warning(s)");
+            }
+        }
+        Format::Json => print_json(&compiled.diagnostics, ok)?,
+        Format::Github => print_github(&compiled.diagnostics, &project.map_dir),
+    }
+    if ok {
+        Ok(())
+    } else {
+        Err(Failure::Diagnostics)
+    }
+}
+
+/// Apply `--baseline` / `--ack` / `--ack-all` to `scop.lock` (§7.7) and write it
+/// atomically when it changed. Broken anchors are never written.
+fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure> {
+    let compiled = project.compile(CompileMode::Check)?;
+    let observed = &compiled.observed;
+    let mut lock = project.lock.clone().unwrap_or_default();
+    let (mut baselined, mut acked) = (0usize, 0usize);
+
+    if writes.baseline {
+        for (key, entry) in observed {
+            if !lock.anchors.contains_key(key) {
+                lock.anchors.insert(key.clone(), entry.clone());
+                baselined += 1;
+            }
+        }
+    }
+    let mut ack = |lock: &mut LockFile, key: &String, entry: &LockAnchor| {
+        if lock.anchors.get(key) != Some(entry) {
+            lock.anchors.insert(key.clone(), entry.clone());
+            acked += 1;
+        }
+    };
+    for sel in &writes.ack {
+        let prefix = format!("{sel}/");
+        let matched: Vec<_> = observed
+            .iter()
+            .filter(|(key, _)| *key == sel || key.starts_with(&prefix))
+            .collect();
+        if matched.is_empty() {
+            return Err(Failure::Usage(format!(
+                "--ack `{sel}`: no resolvable anchor with that key or in that Port"
+            )));
+        }
+        for (key, entry) in matched {
+            ack(&mut lock, key, entry);
+        }
+    }
+    if writes.ack_all {
+        let baselined_keys: Vec<String> = lock.anchors.keys().cloned().collect();
+        for key in &baselined_keys {
+            if let Some(entry) = observed.get(key) {
+                ack(&mut lock, key, entry);
+            }
+        }
+    }
+
+    if project.lock.as_ref() != Some(&lock) {
+        write_atomic(&project.map_dir.join(LOCK_FILE), &lock.to_toml_string())?;
+        project.lock = Some(lock);
+    }
+    println!("{LOCK_FILE}: {baselined} baselined, {acked} acknowledged");
+    Ok(())
+}
+
+/// Temp file in the same directory + rename (§7.7 writer rules).
+fn write_atomic(path: &Utf8Path, text: &str) -> Result<(), Failure> {
+    let dir = path.parent().unwrap_or_else(|| Utf8Path::new("."));
+    let fail = |e: &dyn std::fmt::Display| Failure::Internal(format!("cannot write `{path}`: {e}"));
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| fail(&e))?;
+    tmp.write_all(text.as_bytes()).map_err(|e| fail(&e))?;
+    tmp.persist(path).map_err(|e| fail(&e.error))?;
+    Ok(())
+}
+
 /// A located map: its directory, parsed config and target root.
 struct Project {
     /// As given or found (relative to the current directory when discovered).
     map_dir: Utf8PathBuf,
     config: MapConfig,
     target_root: Utf8PathBuf,
+    /// `scop.lock`, if present.
+    lock: Option<LockFile>,
 }
 
 impl Project {
@@ -267,10 +372,24 @@ impl Project {
                 "SCOP-C004: target root `{target_root}` does not exist (check `[target].path` or pass --repo)"
             )));
         }
+        let lock_path = map_dir.join(LOCK_FILE);
+        let lock =
+            match fs::read_to_string(&lock_path) {
+                Ok(text) => Some(LockFile::parse(&text).map_err(|e| {
+                    Failure::Usage(format!("SCOP-C001: invalid `{lock_path}`: {e}"))
+                })?),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => {
+                    return Err(Failure::Usage(format!(
+                        "SCOP-C001: cannot read `{lock_path}`: {e}"
+                    )));
+                }
+            };
         Ok(Self {
             map_dir,
             config,
             target_root,
+            lock,
         })
     }
 
@@ -284,6 +403,7 @@ impl Project {
             source: &src_fs,
             registry: &reg,
             mode,
+            lock: self.lock.as_ref(),
         })
         .map_err(|e| match e {
             scopic_engine::CompileError::MissingRootPort(_) => {

@@ -228,3 +228,31 @@ fn highlight_handles_crlf_and_trailing_lines() {
     assert_eq!(lines[2].0, vec![(6, "// x".to_owned())]);
     assert_eq!(lines[0].0.first(), Some(&(1, "fn".to_owned())));
 }
+
+/// Normaliser v1 (§7.5): a CRLF checkout hashes like the LF original, also inside
+/// multi-line string literals.
+#[test]
+fn body_hash_ignores_line_endings() {
+    use scopic_plugin_api::{NormalizeOpts, SourceFile};
+    let cfg = ALL_CONFIGS.iter().find(|c| c.id == "rust").expect("rust");
+    let ext = TreeSitterExtractor::new(cfg);
+    let lf = "fn f() -> &'static str {\n    // c\n    \"a\nb\"\n}\n";
+    let hash = |text: &str| {
+        let file = SourceFile {
+            path: "a.rs".to_owned(),
+            content_hash: String::new(),
+            bytes: text.as_bytes().to_vec().into(),
+        };
+        let syms = ext
+            .extract(
+                &file,
+                &NormalizeOpts {
+                    ignore_comments: true,
+                },
+            )
+            .expect("extract");
+        syms.symbols[0].body_hash.clone()
+    };
+    assert_eq!(hash(lf), hash(&lf.replace('\n', "\r\n")));
+    assert_ne!(hash(lf), hash(&lf.replace("\"a\nb\"", "\"a\nc\"")));
+}

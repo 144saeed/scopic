@@ -139,3 +139,58 @@ fn configuration_problems_exit_2() {
     .expect("write");
     assert_eq!(code(&scopic(dir.path(), &["check"])), 2);
 }
+
+/// §7.7: `--baseline` adds entries, `check` never writes, `--ack` / `--ack-all`
+/// acknowledge changed code; the lock is sorted LF text.
+#[test]
+fn baseline_and_ack_update_scop_lock() {
+    let dir =
+        repo_with_map("\n```{anchor} src/lib.rs#step\n```\n\n```{anchor} src/lib.rs#scale\n```\n");
+    let src = dir.path().join("src/lib.rs");
+    fs::create_dir_all(src.parent().expect("parent")).expect("mkdir");
+    fs::write(
+        &src,
+        "pub fn step(x: f64) -> f64 { x }\n\npub fn scale(x: f64) -> f64 { 2.0 * x }\n",
+    )
+    .expect("write src");
+    let lock_path = dir.path().join(".scopic/scop.lock");
+
+    let unbaselined = scopic(dir.path(), &["check", "--deny", "warnings"]);
+    assert_eq!(code(&unbaselined), 1);
+    assert!(stderr(&unbaselined).contains("SCOP-A504"));
+    assert!(!lock_path.exists(), "plain check never writes");
+
+    let base = scopic(dir.path(), &["check", "--baseline", "--deny", "warnings"]);
+    assert_eq!(code(&base), 0, "{}", stderr(&base));
+    assert!(String::from_utf8_lossy(&base.stdout).contains("2 baselined"));
+    let lock = fs::read_to_string(&lock_path).expect("lock written");
+    assert!(lock.find("key = \"index/scale\"") < lock.find("key = \"index/step\""));
+    assert!(!lock.contains('\r') && lock.ends_with('\n'));
+
+    // Reformatting is invisible; a body edit is Changed (warning).
+    fs::write(
+        &src,
+        "pub fn step(x: f64) -> f64 {\n    x + 1.0\n}\n\npub fn scale(x: f64) -> f64 { 3.0 * x }\n",
+    )
+    .expect("edit");
+    let changed = scopic(dir.path(), &["check", "--deny", "warnings"]);
+    assert_eq!(code(&changed), 1);
+    assert_eq!(stderr(&changed).matches("SCOP-A502").count(), 2);
+    assert_eq!(fs::read_to_string(&lock_path).expect("lock"), lock);
+
+    let one = scopic(dir.path(), &["check", "--ack", "index/step"]);
+    assert_eq!(code(&one), 0, "{}", stderr(&one));
+    assert!(String::from_utf8_lossy(&one.stdout).contains("1 acknowledged"));
+    assert_eq!(stderr(&one).matches("SCOP-A502").count(), 1);
+
+    let all = scopic(dir.path(), &["check", "--ack-all", "--deny", "warnings"]);
+    assert_eq!(code(&all), 0, "{}", stderr(&all));
+
+    let unknown = scopic(dir.path(), &["check", "--ack", "nope"]);
+    assert_eq!(code(&unknown), 2);
+
+    fs::write(&lock_path, "lock_version = 7\n").expect("corrupt");
+    let bad = scopic(dir.path(), &["check"]);
+    assert_eq!(code(&bad), 2);
+    assert!(stderr(&bad).contains("SCOP-C001"));
+}

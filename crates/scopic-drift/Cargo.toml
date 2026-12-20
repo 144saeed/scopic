@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "ScOpic internal crate: scopic-drift"
-# Dependencies are added back in M3 when drift detection is implemented.
+description = "ScOpic internal crate: scop.lock model and drift normalisation (§3.5, §7.4, §7.5)"
+
 [dependencies]
+blake3.workspace = true
+serde.workspace = true
+toml.workspace = true
+
 [lints]
 workspace = true

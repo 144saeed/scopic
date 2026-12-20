@@ -8,6 +8,10 @@ use crate::topology::{
 use crate::{CompileInputs, CompileOutput};
 use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id, is_valid_port_id};
+use scopic_drift::{
+    AnchorKind, Baseline, LockAnchor, LockFile, NORMALIZER_VERSION, compare_with_baseline,
+    region_hash,
+};
 use scopic_ir::{
     AlignIR, AnchorIR, AnchorRefIR, AnchorTargetIR, AssetRefIR, BlockIR, BlockKindIR, CodeSliceIR,
     CollapseIR, CrossLinkIR, DiagnosticCountsIR, DiagnosticIR, DriftIR, DriftStateIR,
@@ -108,6 +112,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
     let mut assets = AssetTable::default();
     let mut cross_links = Vec::new();
     let mut port_runtimes: BTreeMap<PortId, Vec<RuntimeKindIR>> = BTreeMap::new();
+    let mut observed: BTreeMap<String, LockAnchor> = BTreeMap::new();
 
     let (compiled_ports, mut diagnostics) = compile_all_ports(
         inputs,
@@ -119,6 +124,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         &mut assets,
         &mut cross_links,
         &mut port_runtimes,
+        &mut observed,
     )?;
     diagnostics.extend(map_diagnostics.iter().cloned());
 
@@ -140,6 +146,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         ports: compiled_ports,
         assets,
         diagnostics,
+        observed,
     })
 }
 
@@ -326,6 +333,7 @@ fn compile_all_ports(
     assets: &mut AssetTable,
     cross_links: &mut Vec<CrossLinkIR>,
     port_runtimes: &mut BTreeMap<PortId, Vec<RuntimeKindIR>>,
+    observed: &mut BTreeMap<String, LockAnchor>,
 ) -> Result<(BTreeMap<PortId, PortIR>, Vec<DiagnosticIR>), CompileError> {
     let title_map: BTreeMap<PortId, String> = parsed_list
         .iter()
@@ -366,6 +374,8 @@ fn compile_all_ports(
             footnote_numbers,
             footnote_defs,
             diagnostics: p.ast.diagnostics.clone(),
+            lock: inputs.lock,
+            observed: Vec::new(),
         };
 
         // Frontmatter cross-links (T-5)
@@ -542,6 +552,7 @@ fn compile_all_ports(
             }
         }
         all_diagnostics.extend(ctx.diagnostics.iter().cloned());
+        observed.extend(ctx.observed.into_iter().map(|a| (a.key.clone(), a)));
 
         let rts: Vec<RuntimeKindIR> = ctx.used_runtimes.into_iter().collect();
         port_runtimes.insert(p.id.clone(), rts);
@@ -931,6 +942,10 @@ struct EngineRenderCtx<'a> {
     footnote_numbers: BTreeMap<String, u32>,
     footnote_defs: BTreeSet<String>,
     diagnostics: Vec<DiagnosticIR>,
+    /// Baselines (§3.5).
+    lock: Option<&'a LockFile>,
+    /// Current resolutions of this Port's anchors, as lock entries.
+    observed: Vec<LockAnchor>,
 }
 
 impl<'a> EngineRenderCtx<'a> {
@@ -1020,7 +1035,20 @@ impl<'a> EngineRenderCtx<'a> {
             .saturating_sub(rec.lines.0)
             .saturating_add(1);
 
-        fresh_anchor(
+        let record = LockAnchor {
+            key: key.to_owned(),
+            target: target_string(target),
+            kind: AnchorKind::Symbol,
+            lang: Some(ext.id().to_owned()),
+            file: file.clone(),
+            path: Some(rec.qualified.clone()),
+            body_hash: Some(rec.body_hash.clone()),
+            normalizer: NORMALIZER_VERSION,
+            lines: [rec.lines.0, rec.lines.1],
+            region_hash: None,
+            acked_rev: None,
+        };
+        let mut anchor = fresh_anchor(
             key.to_owned(),
             name,
             target.clone(),
@@ -1036,7 +1064,62 @@ impl<'a> EngineRenderCtx<'a> {
                 emphasize: Vec::new(),
                 stale: false,
             },
-        )
+        );
+        self.apply_baseline(&mut anchor, record, span);
+        anchor
+    }
+
+    /// Compare a resolved anchor with `scop.lock` (§7.4): unbaselined → `SCOP-A504`
+    /// (severity per `[drift].unbaselined`), different hash → Changed + `SCOP-A502`.
+    fn apply_baseline(&mut self, anchor: &mut AnchorIR, record: LockAnchor, span: Span) {
+        let lock = self.lock;
+        let base = lock.and_then(|l| l.anchors.get(&record.key));
+        match compare_with_baseline(&record, base) {
+            Baseline::Unbaselined => {
+                let severity = match self.config.drift.unbaselined.as_str() {
+                    "ignore" => None,
+                    "error" => Some(SeverityIR::Error),
+                    _ => Some(SeverityIR::Warning),
+                };
+                if let Some(severity) = severity {
+                    self.push_anchor_diag(
+                        "SCOP-A504",
+                        severity,
+                        format!("anchor `{}` has no baseline in scop.lock", record.key),
+                        span,
+                        Some("run `scopic check --baseline` and commit scop.lock"),
+                        Vec::new(),
+                    );
+                }
+            }
+            Baseline::Fresh => anchor.drift.baselined = true,
+            Baseline::Changed => {
+                anchor.drift.baselined = true;
+                anchor.drift.state = DriftStateIR::Changed;
+                let related = vec![SourceSpanIR {
+                    file: record.file.clone(),
+                    origin: SpanOriginIR::Target,
+                    line: record.lines[0],
+                    col: 1,
+                    end_line: record.lines[1],
+                    end_col: 1,
+                }];
+                self.push_anchor_diag(
+                    "SCOP-A502",
+                    SeverityIR::Warning,
+                    format!(
+                        "anchor `{}` changed since it was acknowledged (`{}`)",
+                        record.key, record.target
+                    ),
+                    span,
+                    Some(
+                        "review the code and the prose, then run `scopic check --ack <anchor-key>`",
+                    ),
+                    related,
+                );
+            }
+        }
+        self.observed.push(record);
     }
 
     /// Match an anchor path in one file's symbols, reporting A501/A505/A512 (§7.3).
@@ -1137,7 +1220,7 @@ impl<'a> EngineRenderCtx<'a> {
             Some((start, end)) => {
                 if start == 0 || end < start || end > total {
                     self.push_anchor_error(
-                        "SCOP-A501",
+                        "SCOP-A509",
                         format!(
                             "region `L{start}-L{end}` of anchor `{name}` is outside `{file}` \
                              ({total} lines)"
@@ -1164,8 +1247,31 @@ impl<'a> EngineRenderCtx<'a> {
             .take(end_line.saturating_sub(start_line) as usize + 1)
             .collect();
         let lang = ext.map(|e| e.id().to_owned()).or_else(|| opts.lang.clone());
+        let (base_start, base_end) = region.unwrap_or((1, total.max(1)));
+        let region_text: Vec<&str> = text
+            .lines()
+            .skip(base_start.saturating_sub(1) as usize)
+            .take(base_end.saturating_sub(base_start) as usize + 1)
+            .collect();
+        let record = LockAnchor {
+            key: key.to_owned(),
+            target: target_string(target),
+            kind: if region.is_some() {
+                AnchorKind::Region
+            } else {
+                AnchorKind::File
+            },
+            lang: lang.clone(),
+            file: file.clone(),
+            path: None,
+            body_hash: None,
+            normalizer: NORMALIZER_VERSION,
+            lines: [base_start, base_end],
+            region_hash: Some(region_hash(&region_text.join("\n"))),
+            acked_rev: None,
+        };
 
-        fresh_anchor(
+        let mut anchor = fresh_anchor(
             key.to_owned(),
             name,
             target.clone(),
@@ -1181,7 +1287,9 @@ impl<'a> EngineRenderCtx<'a> {
                 emphasize: Vec::new(),
                 stale: false,
             },
-        )
+        );
+        self.apply_baseline(&mut anchor, record, span);
+        anchor
     }
 
     /// Record a `SCOP-P107` warning for a link whose scheme is not allowed (§14.4)
@@ -1493,6 +1601,15 @@ fn map_span(file: &RelPath, span: Span) -> SourceSpanIR {
         col: span.col.max(1),
         end_line: span.end_line.max(1),
         end_col: span.end_col.max(1),
+    }
+}
+
+/// The `{anchor}` argument in canonical form (lock `target`).
+fn target_string(target: &AnchorTargetIR) -> String {
+    match target {
+        AnchorTargetIR::Symbol { file, path } => format!("{file}#{path}"),
+        AnchorTargetIR::Region { file, start, end } => format!("{file}:L{start}-L{end}"),
+        AnchorTargetIR::File { file } => file.clone(),
     }
 }
 
