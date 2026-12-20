@@ -199,3 +199,12 @@ All notable changes to ScOpic will be documented in this file.
 - `[drift].show_in_bundle = false` hides badges and notes in exported bundles; dev compiles (`serve`) always show them (`MapMetaIR.show_drift`).
 - `scopic check` (human) prints a one-line drift summary (`Drift: N fresh, M moved, K changed, B broken`) when the map has anchors.
 - M3 exit criterion met: the drift scenario suite (§17.1) passes.
+
+### M4a — live dev server: watcher, scheduler, WebSocket, in-place updates (§4.7, §10.1–§10.7, §12.11)
+
+- `scopic serve` is live: a watcher (`notify` 9 + `notify-debouncer-full` 0.8, 75 ms debounce) on the map directory and the target root drops `.git/`, `.cache/`, `dist/`, `target/`, `node_modules/` and `.gitignore`d target paths (root `.gitignore`); when the OS watch limit is reached it falls back to polling every second with `SCOP-S701`. `--no-watch` serves one compile.
+- Scheduler (latest wins): one compile at a time on `spawn_blocking`, requests arriving meanwhile coalesce into one follow-up compile. Each compile re-reads `scop.toml` and `scop.lock`. The immutable snapshot is swapped atomically; `manifest.dev_rev` carries the revision.
+- Robustness (§10.6): configuration errors broadcast `Fatal` (`SCOP-C001`) and panics are caught (`SCOP-X900`); the last good map stays served and the server keeps watching.
+- Dev protocol (§4.7) in `scopic-ir::dev` (`ServerMsg`, `ClientMsg`, generated TS types) over `/__scop/ws`, guarded by a random per-run session token inlined in the page. `Hello` → current `MapUpdated`; `Subscribe` → `PortUpdated` for newly subscribed Ports; each compile → `Compiling`, `MapUpdated { changed, removed }` (by `shard_hash`), `PortUpdated` for `changed ∩ subscribed`. `/__scop/manifest` and `/__scop/port/<id>` serve the current snapshot (`no-store`).
+- Shell: `DevChannel` (reconnect with backoff, re-subscribe on connect). The Port on screen is re-rendered **in place** — no navigation, no zoom reset, scroll position kept; chrome (title, breadcrumbs, diagnostics badge) refreshes from the new manifest; a removed Port sends the reader to the root with a toast; fatal errors show a dismissible banner; a dot pulses on the map title while compiling.
+- Not yet (M4b–M4d): auto-baseline and "Mark reviewed" (`Ack` answers "not available"), open-in-editor, self-write suppression for lock writes, `CompileCache` / per-Port fingerprints (every change recompiles the map), scroll anchoring by block, NFR-2 latency gate.

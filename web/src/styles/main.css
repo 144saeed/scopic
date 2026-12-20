@@ -613,3 +613,50 @@ body {
     transform: none;
   }
 }
+
+/* Dev server (§10.6): fatal banner and compile indicator */
+.sc-dev-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  background: #fef2f2;
+  color: #7f1d1d;
+  border-bottom: 1px solid #fecaca;
+  font-size: 0.85rem;
+}
+
+.sc-dev-banner[hidden] {
+  display: none;
+}
+
+.sc-dev-banner-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.scop-root[data-compiling] .sc-map-title::after {
+  content: " ●";
+  color: var(--sc-accent);
+  animation: sc-pulse 1s ease-in-out infinite;
+}
+
+@keyframes sc-pulse {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scop-root[data-compiling] .sc-map-title::after {
+    animation: none;
+  }
+}
+
+.sc-diag-summary[hidden] {
+  display: none;
+}
