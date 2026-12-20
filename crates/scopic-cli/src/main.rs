@@ -7,8 +7,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use scopic_bundle::{EmitMode, emit_bundle};
 use scopic_config::MapConfig;
 use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
-use scopic_engine::{CompileInputs, CompileMode, CompileOutput, compile};
-use scopic_ir::{DiagnosticIR, IR_VERSION, SeverityIR};
+use scopic_engine::{CompileInputs, CompileMode, CompileOutput, Relocation, compile};
+use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR};
 use scopic_plugin_api::Registry;
 use scopic_scaffold::{ScaffoldError, init_map};
 use scopic_server::serve_map_blocking;
@@ -85,6 +85,7 @@ enum Command {
 
 /// `scop.lock` updates (§7.7). Without any of these, `check` never writes.
 #[derive(clap::Args, Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent CLI flags
 struct LockWrites {
     /// Add lock entries for anchors that have none (or whose entry records another
     /// target).
@@ -97,11 +98,22 @@ struct LockWrites {
     /// Acknowledge every baselined anchor whose code changed.
     #[arg(long)]
     ack_all: bool,
+    /// Rewrite the `{anchor}` argument of Moved anchors in their Port files to the
+    /// new location, and update `scop.lock`.
+    #[arg(long)]
+    fix_moved: bool,
+    /// With `--baseline`: rebuild `scop.lock` entries that have Git conflict markers
+    /// from current sources.
+    #[arg(long, requires = "baseline")]
+    resolve_lock_conflicts: bool,
+    /// Write each Port's implicit id into its frontmatter.
+    #[arg(long)]
+    fix_ids: bool,
 }
 
 impl LockWrites {
     fn any(&self) -> bool {
-        self.baseline || self.ack_all || !self.ack.is_empty()
+        self.baseline || self.ack_all || self.fix_moved || !self.ack.is_empty()
     }
 }
 
@@ -226,6 +238,12 @@ fn run(cli: Cli) -> Result<(), Failure> {
             legacy,
         } => {
             let mut project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            if lock.resolve_lock_conflicts {
+                resolve_lock_conflicts(&mut project)?;
+            }
+            if lock.fix_ids {
+                fix_ids(&project)?;
+            }
             if lock.any() {
                 update_lock(&mut project, &lock)?;
             }
@@ -264,7 +282,7 @@ fn report_check(
                 eprintln!("check failed: {errors} error(s), {warnings} warning(s)");
             }
         }
-        Format::Json => print_json(&compiled.diagnostics, ok)?,
+        Format::Json => print_json(compiled, ok)?,
         Format::Github => print_github(&compiled.diagnostics, &project.map_dir),
     }
     if ok {
@@ -316,6 +334,20 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
             ack(&mut lock, key, entry);
         }
     }
+    let mut fixed = 0usize;
+    if writes.fix_moved {
+        for r in &compiled.relocations {
+            let Some(entry) = observed.get(&r.key) else {
+                continue;
+            };
+            if rewrite_anchor_argument(&project.map_dir, r)? {
+                let mut entry = entry.clone();
+                entry.target.clone_from(&r.to);
+                lock.anchors.insert(r.key.clone(), entry);
+                fixed += 1;
+            }
+        }
+    }
     if writes.ack_all {
         let baselined_keys: Vec<String> = lock.anchors.keys().cloned().collect();
         for key in &baselined_keys {
@@ -325,11 +357,90 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
         }
     }
 
-    if project.lock.as_ref() != Some(&lock) {
+    if project.lock_dirty || project.lock.as_ref() != Some(&lock) {
         write_atomic(&project.map_dir.join(LOCK_FILE), &lock.to_toml_string())?;
         project.lock = Some(lock);
+        project.lock_dirty = false;
     }
-    println!("{LOCK_FILE}: {baselined} baselined, {acked} acknowledged");
+    println!(
+        "{LOCK_FILE}: {baselined} baselined, {acked} acknowledged, {fixed} moved anchor(s) rewritten"
+    );
+    Ok(())
+}
+
+/// `--fix-moved`: replace the old argument on the directive's line with the new one.
+/// Returns `false` (with a note) when the line no longer holds the old argument.
+fn rewrite_anchor_argument(map_dir: &Utf8Path, r: &Relocation) -> Result<bool, Failure> {
+    let path = map_dir.join(&r.port_file);
+    let text = fs::read_to_string(&path)
+        .map_err(|e| Failure::Internal(format!("cannot read `{path}`: {e}")))?;
+    let idx = r.line.saturating_sub(1) as usize;
+    let mut out = String::with_capacity(text.len() + r.to.len());
+    let mut done = false;
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        if i == idx && line.contains("{anchor}") && line.contains(&r.from) {
+            out.push_str(&line.replacen(&r.from, &r.to, 1));
+            done = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    if !done {
+        eprintln!(
+            "note: {}:{}: `{}` not found on the `{{anchor}}` line; not rewritten",
+            r.port_file, r.line, r.from
+        );
+        return Ok(false);
+    }
+    write_atomic(&path, &out)?;
+    println!("{}:{}: `{}` → `{}`", r.port_file, r.line, r.from, r.to);
+    Ok(true)
+}
+
+/// `--fix-ids` (§5.2): pin each implicit id in the Port's frontmatter.
+fn fix_ids(project: &Project) -> Result<(), Failure> {
+    let compiled = project.compile(CompileMode::Check)?;
+    for (rel, id) in &compiled.implicit_ids {
+        let path = project.map_dir.join(rel);
+        let text = fs::read_to_string(&path)
+            .map_err(|e| Failure::Internal(format!("cannot read `{path}`: {e}")))?;
+        write_atomic(&path, &pin_id(&text, id))?;
+        println!("{rel}: id: {id}");
+    }
+    println!("{} Port id(s) pinned", compiled.implicit_ids.len());
+    Ok(())
+}
+
+/// Insert `id:` as the first frontmatter key, creating frontmatter if there is none.
+fn pin_id(text: &str, id: &str) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let opener = format!("---{nl}");
+    match text.strip_prefix(&opener) {
+        Some(rest) => format!("{opener}id: {id}{nl}{rest}"),
+        None => format!("{opener}id: {id}{nl}---{nl}{nl}{text}"),
+    }
+}
+
+/// `--baseline --resolve-lock-conflicts` (§3.5): keep the entries both sides agree
+/// on; conflicted ones are re-baselined from current sources by `--baseline`.
+fn resolve_lock_conflicts(project: &mut Project) -> Result<(), Failure> {
+    let Some(text) = project.lock_conflict.take() else {
+        println!("{LOCK_FILE}: no merge conflicts");
+        return Ok(());
+    };
+    let (merged, conflicted) = LockFile::parse_conflicted(&text)
+        .map_err(|e| Failure::Usage(format!("SCOP-C001: cannot resolve `{LOCK_FILE}`: {e}")))?;
+    println!(
+        "{LOCK_FILE}: {} conflicted entr{} rebuilt from current sources (review them):",
+        conflicted.len(),
+        if conflicted.len() == 1 { "y" } else { "ies" }
+    );
+    for key in &conflicted {
+        println!("  {key}");
+    }
+    // Force a write even if nothing else changes: the file on disk has markers.
+    project.lock = Some(merged);
+    project.lock_dirty = true;
     Ok(())
 }
 
@@ -351,6 +462,10 @@ struct Project {
     target_root: Utf8PathBuf,
     /// `scop.lock`, if present.
     lock: Option<LockFile>,
+    /// Raw `scop.lock` text when it has Git conflict markers.
+    lock_conflict: Option<String>,
+    /// The lock on disk differs from `lock` (resolved conflicts) and must be written.
+    lock_dirty: bool,
 }
 
 impl Project {
@@ -379,8 +494,13 @@ impl Project {
             )));
         }
         let lock_path = map_dir.join(LOCK_FILE);
+        let mut lock_conflict = None;
         let lock =
             match fs::read_to_string(&lock_path) {
+                Ok(text) if LockFile::has_conflict_markers(&text) => {
+                    lock_conflict = Some(text);
+                    None
+                }
                 Ok(text) => Some(LockFile::parse(&text).map_err(|e| {
                     Failure::Usage(format!("SCOP-C001: invalid `{lock_path}`: {e}"))
                 })?),
@@ -396,10 +516,18 @@ impl Project {
             config,
             target_root,
             lock,
+            lock_conflict,
+            lock_dirty: false,
         })
     }
 
     fn compile(&self, mode: CompileMode) -> Result<CompileOutput, Failure> {
+        if self.lock_conflict.is_some() {
+            return Err(Failure::Usage(format!(
+                "SCOP-C001: `{}` has Git merge-conflict markers; run `scopic check --baseline --resolve-lock-conflicts`",
+                self.map_dir.join(LOCK_FILE)
+            )));
+        }
         let map_fs = DiskMapFs::new(self.map_dir.clone());
         let src_fs = WorktreeSource::new(self.target_root.clone());
         let reg = build_registry();
@@ -504,12 +632,20 @@ fn print_human(diags: &[DiagnosticIR]) {
     let _ = std::io::stderr().write_all(out.as_bytes());
 }
 
-/// §13.2 json: one document on stdout.
-fn print_json(diags: &[DiagnosticIR], ok: bool) -> Result<(), Failure> {
+/// §13.2 json: one document on stdout, with the map-wide drift summary.
+fn print_json(compiled: &CompileOutput, ok: bool) -> Result<(), Failure> {
+    let mut drift = DriftSummaryIR::default();
+    for p in &compiled.manifest.ports {
+        drift.fresh += p.drift.fresh;
+        drift.moved += p.drift.moved;
+        drift.changed += p.drift.changed;
+        drift.broken += p.drift.broken;
+    }
     let doc = serde_json::json!({
         "scopic": env!("CARGO_PKG_VERSION"),
         "ir_version": IR_VERSION,
-        "diagnostics": diags,
+        "diagnostics": compiled.diagnostics,
+        "drift": drift,
         "ok": ok,
     });
     let text = serde_json::to_string_pretty(&doc).map_err(|e| Failure::Internal(e.to_string()))?;
@@ -567,4 +703,22 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
         .map(|s| (*s).to_owned())
         .or_else(|| p.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "panic".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pin_id;
+
+    #[test]
+    fn pin_id_keeps_line_endings_and_creates_frontmatter() {
+        assert_eq!(
+            pin_id("---\ntitle: A\n---\n# A\n", "a"),
+            "---\nid: a\ntitle: A\n---\n# A\n"
+        );
+        assert_eq!(
+            pin_id("---\r\ntitle: A\r\n---\r\n", "a"),
+            "---\r\nid: a\r\ntitle: A\r\n---\r\n"
+        );
+        assert_eq!(pin_id("# A\n", "a"), "---\nid: a\n---\n\n# A\n");
+    }
 }

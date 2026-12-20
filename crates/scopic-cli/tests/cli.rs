@@ -214,3 +214,100 @@ fn baseline_and_ack_update_scop_lock() {
     assert_eq!(code(&bad), 2);
     assert!(stderr(&bad).contains("SCOP-C001"));
 }
+
+/// §7.7 `--fix-moved`: the Port's `{anchor}` argument follows a rename and the lock
+/// follows the new argument; `--fix-ids` pins implicit ids; JSON carries drift.
+#[test]
+fn fix_moved_and_fix_ids_edit_port_files_only_on_request() {
+    let dir = repo_with_map("\n```{anchor} src/lib.rs#step\n:name: step\n```\n");
+    let src = dir.path().join("src/lib.rs");
+    fs::create_dir_all(src.parent().expect("parent")).expect("mkdir");
+    fs::write(&src, "pub fn step(x: f64) -> f64 { x }\n").expect("write src");
+    let index = dir.path().join(".scopic/index.md");
+    let lock_path = dir.path().join(".scopic/scop.lock");
+    assert_eq!(code(&scopic(dir.path(), &["check", "--baseline"])), 0);
+
+    fs::write(&src, "pub fn advance(x: f64) -> f64 { x }\n").expect("rename");
+    let json = scopic(dir.path(), &["check", "--format", "json"]);
+    let doc: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json");
+    assert_eq!(doc["drift"]["moved"], 1);
+    let before = fs::read_to_string(&index).expect("index");
+    assert!(
+        before.contains("src/lib.rs#step"),
+        "plain check never edits Ports"
+    );
+
+    let fix = scopic(dir.path(), &["check", "--fix-moved", "--deny", "warnings"]);
+    assert_eq!(code(&fix), 0, "{}", stderr(&fix));
+    assert!(String::from_utf8_lossy(&fix.stdout).contains("1 moved anchor(s) rewritten"));
+    let after = fs::read_to_string(&index).expect("index");
+    assert_eq!(
+        after,
+        before.replace("src/lib.rs#step", "src/lib.rs#advance")
+    );
+    assert!(!stderr(&fix).contains("SCOP-A50"), "{}", stderr(&fix));
+    assert!(
+        fs::read_to_string(&lock_path)
+            .expect("lock")
+            .contains("target = \"src/lib.rs#advance\"")
+    );
+
+    // A second Port without an id: --fix-ids pins both implicit ids.
+    let notes = dir.path().join(".scopic/notes/intro.md");
+    fs::create_dir_all(notes.parent().expect("parent")).expect("mkdir");
+    fs::write(&notes, "---\nparent: index\n---\n\n# Intro\n").expect("notes");
+    let ids = scopic(dir.path(), &["check", "--fix-ids"]);
+    assert_eq!(code(&ids), 0, "{}", stderr(&ids));
+    assert!(
+        fs::read_to_string(&notes)
+            .expect("notes")
+            .starts_with("---\nid: notes-intro\nparent: index\n---\n")
+    );
+    let again = scopic(dir.path(), &["check", "--fix-ids"]);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("0 Port id(s) pinned"));
+}
+
+/// §3.5: a `scop.lock` with Git conflict markers is refused, then rebuilt with
+/// `--baseline --resolve-lock-conflicts`.
+#[test]
+fn lock_merge_conflicts_are_resolved_from_sources() {
+    let dir = repo_with_map("\n```{anchor} src/lib.rs#step\n```\n");
+    let src = dir.path().join("src/lib.rs");
+    fs::create_dir_all(src.parent().expect("parent")).expect("mkdir");
+    fs::write(&src, "pub fn step(x: f64) -> f64 { x }\n").expect("write src");
+    assert_eq!(code(&scopic(dir.path(), &["check", "--baseline"])), 0);
+    let lock_path = dir.path().join(".scopic/scop.lock");
+    let clean = fs::read_to_string(&lock_path).expect("lock");
+    let line = clean
+        .lines()
+        .find(|l| l.starts_with("body_hash"))
+        .expect("hash line");
+    let conflicted = clean.replace(
+        line,
+        &format!("<<<<<<< HEAD\n{line}\n=======\nbody_hash = \"00000000000000000000000000000000\"\n>>>>>>> other"),
+    );
+    fs::write(&lock_path, &conflicted).expect("conflict");
+
+    let refused = scopic(dir.path(), &["check"]);
+    assert_eq!(code(&refused), 2);
+    assert!(stderr(&refused).contains("--resolve-lock-conflicts"));
+    assert_eq!(
+        code(&scopic(dir.path(), &["check", "--resolve-lock-conflicts"])),
+        2,
+        "requires --baseline"
+    );
+
+    let fixed = scopic(
+        dir.path(),
+        &[
+            "check",
+            "--baseline",
+            "--resolve-lock-conflicts",
+            "--deny",
+            "warnings",
+        ],
+    );
+    assert_eq!(code(&fixed), 0, "{}", stderr(&fixed));
+    assert!(String::from_utf8_lossy(&fixed.stdout).contains("index/step"));
+    assert_eq!(fs::read_to_string(&lock_path).expect("lock"), clean);
+}

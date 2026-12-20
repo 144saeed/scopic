@@ -182,3 +182,12 @@ All notable changes to ScOpic will be documented in this file.
 - **Normaliser v1 change:** the definition's own name is not part of `body_hash`, so a renamed symbol is found by S3 (Moved) instead of being Broken. All committed `scop.lock` files were regenerated (v0.x preview; no released locks exist yet).
 - A lock entry that records another target or kind (the `{anchor}` argument was edited) no longer applies: `SCOP-A504` naming the recorded target; `--baseline` replaces it.
 - Tests: the drift scenario suite (§17.1) — unchanged, reformat + comment (Fresh), body edit (Changed), rename and move-file (S3 → Moved), move into module scope (S2 → Moved), delete (Broken + stale slice), duplicate body (A508 + candidates), region shift (Moved) — plus acked moves (S1b), retargeting, `list_files` on disk and in memory, and a CLI rename → `--ack` flow. Scripted git histories (`gix`) are left for later; the scenarios use in-memory sources.
+
+### M3c — explicit Port-file edits and lock conflicts (§3.5, §5.2, §7.7, §13.1–§13.2)
+
+- `scopic check --fix-moved`: for every **Moved** anchor, the old argument on its `{anchor}` line is replaced with the new location (`file#path` or `file:L<a>-L<b>`) and `scop.lock` records the new target, so the anchor resolves at S1 next time. Lines that no longer hold the old argument are left alone with a note. Changed anchors (different code) are never rewritten.
+- `scopic check --fix-ids`: writes each Port's implicit id as the first frontmatter key (frontmatter is created if missing; CRLF files stay CRLF).
+- `scop.lock` with Git conflict markers is refused (`SCOP-C001`, exit 2) by every command, with a pointer to `scopic check --baseline --resolve-lock-conflicts`, which keeps the entries both sides agree on, re-baselines the conflicted ones from current sources and lists them.
+- `check --format json` includes the map-wide `drift` summary (`fresh`, `moved`, `changed`, `broken`).
+- Engine: `CompileOutput::relocations` (Moved anchors with their Port file, directive line and suggested argument) and `CompileOutput::implicit_ids`. The `SCOP-A503` help now names `--fix-moved`.
+- Port files are edited only by `--fix-moved` and `--fix-ids`, atomically (S-4).
