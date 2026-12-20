@@ -88,11 +88,17 @@ title: Euler Solver
             source: &src_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock: None,
         })
         .expect("compile");
 
         assert_eq!(out.manifest.ports.len(), 2);
-        assert_eq!(out.diagnostics.len(), 0);
+        // No scop.lock yet (init writes baselines in M5): only "unbaselined" warnings.
+        assert!(
+            out.diagnostics.iter().all(|d| d.code == "SCOP-A504"),
+            "{:?}",
+            out.diagnostics
+        );
 
         // 4. Emit both Directory bundle and Single-file HTML bundle
         let dist_dir = map_dir.join("dist");
@@ -154,6 +160,7 @@ title: Euler Solver
             source: &src_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock: None,
         })
         .expect("compile");
 

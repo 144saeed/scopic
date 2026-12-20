@@ -245,6 +245,8 @@ impl TreeSitterExtractor {
             if node.child_count() == 0 {
                 hasher.update(&node.kind_id().to_le_bytes());
                 if let Ok(text) = node.utf8_text(src) {
+                    // CRLF checkouts (Windows `core.autocrlf`) hash like LF ones.
+                    let text = text.replace("\r\n", "\n");
                     if self.cfg.case_sensitive {
                         hasher.update(text.as_bytes());
                     } else {

@@ -36,12 +36,16 @@ fn compile_map_dir(map_dir: &camino::Utf8Path) -> CompileOutput {
     let config = MapConfig::from_toml_str(&raw).expect("valid scop.toml");
     let target = map_dir.join(&config.target.path);
     let reg = registry();
+    let lock = fs::read_to_string(map_dir.join(scopic_drift::LOCK_FILE))
+        .ok()
+        .map(|t| scopic_drift::LockFile::parse(&t).expect("valid scop.lock"));
     compile(&CompileInputs {
         config: &config,
         map_files: &DiskMapFs::new(map_dir),
         source: &WorktreeSource::new(target),
         registry: &reg,
         mode: CompileMode::Build,
+        lock: lock.as_ref(),
     })
     .expect("fixture maps compile; problems are diagnostics (AP-8)")
 }

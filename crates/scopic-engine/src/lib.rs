@@ -9,6 +9,7 @@ pub use error::CompileError;
 pub use references::{AssetEntry, AssetTable};
 
 use scopic_config::MapConfig;
+use scopic_drift::{LockAnchor, LockFile};
 use scopic_ir::{DiagnosticIR, MapIR, PortIR, PortId};
 use scopic_plugin_api::Registry;
 use scopic_source::{MapFileSystem, SourceProvider};
@@ -27,6 +28,8 @@ pub struct CompileInputs<'a> {
     pub source: &'a dyn SourceProvider,
     pub registry: &'a Registry,
     pub mode: CompileMode,
+    /// Parsed `scop.lock` (§3.5); `None` → every anchor is unbaselined.
+    pub lock: Option<&'a LockFile>,
 }
 
 #[derive(Clone, Debug)]
@@ -35,6 +38,9 @@ pub struct CompileOutput {
     pub ports: BTreeMap<PortId, PortIR>,
     pub assets: AssetTable,
     pub diagnostics: Vec<DiagnosticIR>,
+    /// What every resolved anchor resolves to now, as lock entries keyed by anchor
+    /// key — the input for `check --baseline/--ack` (§7.7). Broken anchors are absent.
+    pub observed: BTreeMap<String, LockAnchor>,
 }
 
 /// Pure compilation function turning `(config, map_files, source, registry)` into IR (H-01).
@@ -139,6 +145,7 @@ title: Solver
             source: &repo_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock: None,
         })
         .expect("compile succeeds");
 
@@ -192,6 +199,7 @@ title: Solver
             source: &repo_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock: None,
         })
         .expect("compile")
     }
@@ -291,10 +299,23 @@ title: Solver
         compile_with_sources(toml, files, &[])
     }
 
+    /// Tests without a `scop.lock` that are not about baselines.
+    const UNLOCKED_TOML: &str =
+        "format_version = 1\n[map]\ntitle = \"T\"\n[drift]\nunbaselined = \"ignore\"\n";
+
     fn compile_with_sources(
         toml: &str,
         files: &[(&str, &str)],
         sources: &[(&str, &str)],
+    ) -> CompileOutput {
+        compile_locked(toml, files, sources, None)
+    }
+
+    fn compile_locked(
+        toml: &str,
+        files: &[(&str, &str)],
+        sources: &[(&str, &str)],
+        lock: Option<&LockFile>,
     ) -> CompileOutput {
         let cfg = MapConfig::from_toml_str(toml).expect("config");
         let mut map_fs = MemoryFiles::new();
@@ -312,6 +333,7 @@ title: Solver
             source: &repo_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock,
         })
         .expect("compile must not fail on identity errors (AP-8)")
     }
@@ -423,6 +445,7 @@ title: Solver
             source: &repo_fs,
             registry: &reg,
             mode: CompileMode::Build,
+            lock: None,
         })
         .expect("compile");
         let d = out
@@ -785,7 +808,7 @@ title: Solver
     #[test]
     fn cpp_and_fortran_anchors_resolve_end_to_end() {
         let out = compile_with_sources(
-            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            UNLOCKED_TOML,
             &[(
                 "index.md",
                 "---\nid: index\n---\n\n```{anchor} src/foo.cpp#ns::Foo::bar\n```\n\n```{anchor} src/phys.f90#physics%state%advance\n```\n",
@@ -847,7 +870,7 @@ title: Solver
     #[test]
     fn region_and_file_anchors_resolve_with_context_and_highlighting() {
         let out = compile_with_sources(
-            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            UNLOCKED_TOML,
             &[(
                 "index.md",
                 "---\nid: index\n---\n\n```{anchor} src/solver.py:L9-L10\n```\n\n```{anchor} src/solver.py:L4\n:context: 1\n:name: step-head\n```\n\n```{anchor} src/solver.py\n```\n\n```{anchor} notes/plan.txt\n:lang: python\n```\n\n```{anchor} src/solver.py:L9-L99\n:name: bad\n```\n",
@@ -885,13 +908,13 @@ title: Solver
         let plan = anchors[3].slice.as_ref().expect(":lang: override");
         assert_eq!(plan.lines[0].0[0], (1, "def".to_owned()));
         assert_eq!(anchors[4].drift.state, scopic_ir::DriftStateIR::Broken);
-        assert_eq!(codes(&out), vec!["SCOP-A501".to_owned()]);
+        assert_eq!(codes(&out), vec!["SCOP-A509".to_owned()]);
     }
 
     #[test]
     fn code_blocks_are_highlighted_and_anchor_display_options_apply() {
         let out = compile_with_sources(
-            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            UNLOCKED_TOML,
             &[(
                 "index.md",
                 "---\nid: index\n---\n\n```rust\nlet x = 1;\n```\n\n```{code-block} py\n:emphasize-lines: 2\nx = 1\nreturn x\n```\n\n```text\nplain\n```\n\n```{anchor} src/solver.py#step\n:collapse: signature\n:emphasize-lines: 2-3\n```\n",
@@ -930,5 +953,111 @@ title: Solver
                 (4, "\"\"\"Advance.\"\"\"".to_owned())
             ]
         );
+    }
+
+    const DRIFT_TOML: &str = "format_version = 1\n[map]\ntitle = \"T\"\n";
+    const DRIFT_PORT: &str = "---\nid: index\n---\n\n```{anchor} src/m.py#Model.rhs\n```\n\n```{anchor} src/m.py:L1-L2\n:name: head\n```\n\n```{anchor} notes.txt\n```\n";
+    const DRIFT_PY: &str = "import math\nSCALE = 2\n\n\nclass Model:\n    def rhs(self, u):\n        \"\"\"Right-hand side.\"\"\"\n        return SCALE * u\n";
+
+    fn drift_states(out: &CompileOutput) -> Vec<(String, scopic_ir::DriftStateIR, bool)> {
+        anchors_of(out, "index")
+            .into_iter()
+            .map(|a| (a.name, a.drift.state, a.drift.baselined))
+            .collect()
+    }
+
+    /// §7.4 comparison after S1: unbaselined → A504; same normalised hash → Fresh
+    /// (reformatting, comments, line shifts); different hash → Changed + A502.
+    #[test]
+    fn baselines_drive_fresh_changed_and_unbaselined() {
+        use scopic_ir::DriftStateIR::{Changed, Fresh};
+        let files = [("index.md", DRIFT_PORT)];
+        let sources = [("src/m.py", DRIFT_PY), ("notes.txt", "todo\n")];
+
+        let first = compile_with_sources(DRIFT_TOML, &files, &sources);
+        assert_eq!(codes(&first), vec!["SCOP-A504"; 3]);
+        assert_eq!(
+            first.observed.keys().collect::<Vec<_>>(),
+            vec!["index/head", "index/notes", "index/rhs"]
+        );
+        let rhs = &first.observed["index/rhs"];
+        assert_eq!(
+            (rhs.target.as_str(), rhs.path.as_deref(), rhs.lines),
+            ("src/m.py#Model.rhs", Some("Model.rhs"), [6, 8])
+        );
+        assert_eq!(first.observed["index/head"].target, "src/m.py:L1-L2");
+        let lock = LockFile {
+            anchors: first.observed.clone(),
+            scaffold: Vec::new(),
+        };
+
+        // Reformat + comment + docstring edit + lines shifted: still Fresh.
+        let reformatted = format!(
+            "# header\n\n{}",
+            DRIFT_PY
+                .replace(
+                    "\"\"\"Right-hand side.\"\"\"",
+                    "\"\"\"RHS (edited).\"\"\"  # note"
+                )
+                .replace("SCALE * u", "SCALE*u")
+        );
+        let same = compile_locked(
+            DRIFT_TOML,
+            &files,
+            &[("src/m.py", &reformatted), ("notes.txt", "todo  \r\n")],
+            Some(&lock),
+        );
+        let rhs_state = drift_states(&same)
+            .into_iter()
+            .find(|(n, ..)| n == "rhs")
+            .expect("rhs");
+        assert_eq!(rhs_state, ("rhs".to_owned(), Fresh, true));
+        // The region L1-L2 now holds the new header → Changed (S4 sliding is M3b).
+        assert_eq!(codes(&same), vec!["SCOP-A502"]);
+
+        // Body edit → Changed with the current code as related span.
+        let edited = compile_locked(
+            DRIFT_TOML,
+            &files,
+            &[
+                ("src/m.py", &DRIFT_PY.replace("SCALE * u", "SCALE * u + 1")),
+                ("notes.txt", "done\n"),
+            ],
+            Some(&lock),
+        );
+        assert_eq!(
+            drift_states(&edited),
+            vec![
+                ("rhs".to_owned(), Changed, true),
+                ("head".to_owned(), Fresh, true),
+                ("notes".to_owned(), Changed, true),
+            ]
+        );
+        assert_eq!(codes(&edited), vec!["SCOP-A502", "SCOP-A502"]);
+        let a502 = &edited.diagnostics[0];
+        assert_eq!(a502.severity, SeverityIR::Warning);
+        assert_eq!(a502.related[0].file, "src/m.py");
+        assert_eq!(a502.related[0].line, 6);
+    }
+
+    #[test]
+    fn unbaselined_severity_follows_drift_config() {
+        let files = [("index.md", DRIFT_PORT)];
+        let sources = [("src/m.py", DRIFT_PY), ("notes.txt", "x\n")];
+        let strict = compile_with_sources(
+            &format!("{DRIFT_TOML}[drift]\nunbaselined = \"error\"\n"),
+            &files,
+            &sources,
+        );
+        assert!(
+            strict
+                .diagnostics
+                .iter()
+                .all(|d| d.code == "SCOP-A504" && d.severity == SeverityIR::Error)
+        );
+        assert_eq!(strict.diagnostics.len(), 3);
+        let quiet = compile_with_sources(UNLOCKED_TOML, &files, &sources);
+        assert!(quiet.diagnostics.is_empty(), "{:?}", quiet.diagnostics);
+        assert_eq!(quiet.observed.len(), 3, "observed even when not reported");
     }
 }

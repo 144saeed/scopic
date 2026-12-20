@@ -12,6 +12,7 @@
     blake3.workspace = true
     rayon.workspace = true
     scopic-config.workspace = true
+    scopic-drift.workspace = true
     scopic-ir.workspace = true
     scopic-myst.workspace = true
     scopic-plugin-api.workspace = true
