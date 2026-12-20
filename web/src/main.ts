@@ -52,6 +52,10 @@ export interface ShellOptions {
   motionPrefs?: () => MotionPrefs;
   /** Called with the Port now on screen (dev: subscribe to its updates). */
   onShow?: (port: PortId) => void;
+  /** Dev only: "Mark reviewed" (§7.7). */
+  onAck?: (key: string) => void;
+  /** Dev only: open in editor (§10.8). */
+  onOpen?: (origin: "map" | "target", file: string, line: number) => void;
 }
 
 export class ScopicApp {
@@ -191,6 +195,11 @@ export class ScopicApp {
     this.layer = inn;
   }
 
+  /** Dev: a short status message. */
+  notify(text: string): void {
+    this.showToast(text);
+  }
+
   /** Dev: a compile started. */
   markCompiling(): void {
     this.rootEl.dataset.compiling = "";
@@ -290,6 +299,8 @@ export class ScopicApp {
       diagnostics: port.diagnostics,
       macros,
       showDrift: this.index.manifest.map.show_drift,
+      onAck: this.options.onAck,
+      onOpen: this.options.onOpen,
     };
 
     const article = document.createElement("article");
@@ -672,6 +683,8 @@ if (typeof document !== "undefined") {
     let channel: DevChannel | null = null;
     const app = new ScopicApp(mountNode, createDataSource(), {
       onShow: (port) => channel?.subscribe([port]),
+      onAck: dev ? (key) => channel?.ack([key]) : undefined,
+      onOpen: dev ? (origin, file, line) => channel?.openInEditor(origin, file, line) : undefined,
     });
     void app.mount().then(() => {
       if (!dev) return;
@@ -683,6 +696,8 @@ if (typeof document !== "undefined") {
         onCompiling: () => app.markCompiling(),
         onFatal: (d) => app.showFatal(d),
         onReload: () => window.location.reload(),
+        onAckResult: (_keys, ok, message) =>
+          app.notify(ok ? (message ?? "Marked reviewed") : `Not recorded: ${message ?? "error"}`),
       });
       channel.connect();
       const current = app.currentPort();

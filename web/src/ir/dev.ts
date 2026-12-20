@@ -21,6 +21,7 @@ export interface DevHooks {
   onCompiling(): void;
   onFatal(diagnostic: DiagnosticIR): void;
   onReload(): void;
+  onAckResult(keys: string[], ok: boolean, message: string | null): void;
 }
 
 type SocketCtor = new (url: string) => WebSocket;
@@ -73,6 +74,16 @@ export class DevChannel {
     this.send({ type: "subscribe", ports: this.subscribed });
   }
 
+  /** "Mark reviewed" (§7.7). */
+  ack(keys: string[]): void {
+    this.send({ type: "ack", keys });
+  }
+
+  /** Open a source location in the configured editor (§10.8). */
+  openInEditor(origin: "map" | "target", file: string, line: number): void {
+    this.send({ type: "open_in_editor", origin, file, line });
+  }
+
   close(): void {
     this.closed = true;
     this.socket?.close();
@@ -95,8 +106,11 @@ export class DevChannel {
       case "shell_reload":
         this.hooks.onReload();
         break;
+      case "ack_result":
+        this.hooks.onAckResult(msg.keys, msg.ok, msg.message);
+        break;
       default:
-        break; // hello, ack_result: nothing to do yet
+        break; // hello
     }
   }
 

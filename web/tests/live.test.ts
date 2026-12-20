@@ -139,6 +139,7 @@ describe("DevChannel (§4.7)", () => {
         onCompiling: () => seen.push("compiling"),
         onFatal: (d) => seen.push(`fatal:${d.code}`),
         onReload: () => seen.push("reload"),
+        onAckResult: (keys, ok, message) => seen.push(`ack:${keys.join(",")}:${ok}:${message}`),
       },
       FakeSocket as unknown as new (url: string) => WebSocket,
     );
@@ -155,7 +156,21 @@ describe("DevChannel (§4.7)", () => {
     sock.push({ type: "port_updated", rev: 1, port: shard("a", "x") });
     sock.push({ type: "fatal", rev: 2, diagnostic: { code: "SCOP-X900" } });
     sock.push({ type: "shell_reload" });
+    sock.push({ type: "ack_result", keys: ["p/a"], ok: false, message: "conflict" });
     sock.push({ type: "from_the_future" });
-    expect(seen).toEqual(["compiling", "map:a", "port:a", "fatal:SCOP-X900", "reload"]);
+    expect(seen).toEqual([
+      "compiling",
+      "map:a",
+      "port:a",
+      "fatal:SCOP-X900",
+      "reload",
+      "ack:p/a:false:conflict",
+    ]);
+    ch.ack(["p/a"]);
+    ch.openInEditor("target", "src/a.rs", 3);
+    expect(sock.sent.slice(2)).toEqual([
+      { type: "ack", keys: ["p/a"] },
+      { type: "open_in_editor", origin: "target", file: "src/a.rs", line: 3 },
+    ]);
   });
 });

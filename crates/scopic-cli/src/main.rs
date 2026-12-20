@@ -8,11 +8,11 @@ use scopic_bundle::{EmitMode, emit_bundle};
 use scopic_config::MapConfig;
 use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
 use scopic_engine::{CompileInputs, CompileMode, CompileOutput, Relocation, compile};
-use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR};
+use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR, SpanOriginIR};
 use scopic_plugin_api::Registry;
 use scopic_scaffold::{ScaffoldError, init_map};
-use scopic_server::{DevOptions, WatchRoots, serve_dev_blocking};
-use scopic_source::{DiskMapFs, WorktreeSource};
+use scopic_server::{DevHost, DevOptions, WatchRoots, serve_dev_blocking};
+use scopic_source::{DiskMapFs, WorktreeSource, normalize_rel_path};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
@@ -75,8 +75,9 @@ enum Command {
     },
     /// Live preview over HTTP on localhost.
     Serve {
-        #[arg(long, short = 'p', default_value_t = 4747)]
-        port: u16,
+        /// Port (default: `[serve].port`, else 4747; `0` = any free port).
+        #[arg(long, short = 'p')]
+        port: Option<u16>,
         /// Serve one compile; do not watch for changes.
         #[arg(long)]
         no_watch: bool,
@@ -267,14 +268,139 @@ fn run(cli: Cli) -> Result<(), Failure> {
                 map_dir: map_dir.clone().into_std_path_buf(),
                 target_root: project.target_root.clone().into_std_path_buf(),
             });
+            let port = port.or(project.config.serve.port).unwrap_or(DEFAULT_PORT);
             let opts = DevOptions {
                 port,
                 watch,
-                compile: Arc::new(move || recompile(&map_dir)),
+                host: Arc::new(CliHost { map_dir }),
             };
             serve_dev_blocking(compiled, opts).map_err(|e| Failure::Internal(e.to_string()))
         }
     }
+}
+
+const DEFAULT_PORT: u16 = 4747;
+
+/// `serve`'s host: compiles, writes `scop.lock`, opens the editor.
+struct CliHost {
+    map_dir: Utf8PathBuf,
+}
+
+impl DevHost for CliHost {
+    fn compile(&self) -> Result<CompileOutput, String> {
+        recompile(&self.map_dir)
+    }
+
+    /// Auto-baseline and "Mark reviewed": the lock is re-read from disk, so edits
+    /// since the last compile (e.g. `git pull`) are kept.
+    fn write_lock(
+        &self,
+        keys: &[String],
+        observed: &CompileOutput,
+    ) -> Result<Option<String>, String> {
+        let project = locate_for_host(&self.map_dir)?;
+        if project.lock_conflict.is_some() {
+            return Err(format!(
+                "{LOCK_FILE} has merge conflicts; run `scopic check --baseline --resolve-lock-conflicts`"
+            ));
+        }
+        let mut lock = project.lock.clone().unwrap_or_default();
+        for key in keys {
+            let entry = observed
+                .observed
+                .get(key)
+                .ok_or_else(|| format!("anchor `{key}` does not resolve; nothing to record"))?;
+            lock.anchors.insert(key.clone(), entry.clone());
+        }
+        if project.lock.as_ref() == Some(&lock) {
+            return Ok(None);
+        }
+        let text = lock.to_toml_string();
+        write_atomic(&project.map_dir.join(LOCK_FILE), &text).map_err(|f| failure_text(&f))?;
+        Ok(Some(text))
+    }
+
+    fn open_in_editor(&self, origin: SpanOriginIR, file: &str, line: u32) -> Result<(), String> {
+        let project = locate_for_host(&self.map_dir)?;
+        let rel = normalize_rel_path(file).map_err(|e| e.to_string())?;
+        let base = match origin {
+            SpanOriginIR::Map => &project.map_dir,
+            SpanOriginIR::Target => &project.target_root,
+        };
+        let path = base.join(&rel);
+        if !path.is_file() {
+            return Err(format!("`{path}` does not exist"));
+        }
+        let template = project.config.serve.editor.clone().unwrap_or_else(|| {
+            default_editor_template(
+                std::env::var("VISUAL")
+                    .or_else(|_| std::env::var("EDITOR"))
+                    .ok(),
+            )
+        });
+        let argv = editor_command(&template, path.as_str(), line)?;
+        let mut child = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .spawn()
+            .map_err(|e| format!("cannot start `{}`: {e}", argv[0]))?;
+        // Reap the editor launcher when it exits; never block the server.
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
+}
+
+fn locate_for_host(map_dir: &Utf8Path) -> Result<Project, String> {
+    Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| failure_text(&f))
+}
+
+fn failure_text(f: &Failure) -> String {
+    match f {
+        Failure::Usage(m) | Failure::Internal(m) => m.clone(),
+        Failure::Diagnostics => "diagnostics".to_owned(),
+    }
+}
+
+/// `$VISUAL`/`$EDITOR` when it is a known GUI editor, else VS Code (§10.8).
+/// Terminal editors are skipped: the server has no terminal to give them.
+fn default_editor_template(env_editor: Option<String>) -> String {
+    const FALLBACK: &str = "code --goto {file}:{line}";
+    let Some(ed) = env_editor.filter(|e| !e.trim().is_empty()) else {
+        return FALLBACK.to_owned();
+    };
+    let program = shell_words::split(&ed)
+        .ok()
+        .and_then(|w| w.into_iter().next())
+        .unwrap_or_default();
+    let name = Utf8Path::new(&program)
+        .file_stem()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match name.as_str() {
+        "code" | "code-insiders" | "codium" | "cursor" | "windsurf" => {
+            format!("{ed} --goto {{file}}:{{line}}")
+        }
+        "subl" | "zed" | "idea" | "clion" | "pycharm" | "rustrover" => {
+            format!("{ed} {{file}}:{{line}}")
+        }
+        "gvim" | "mvim" | "kate" => format!("{ed} +{{line}} {{file}}"),
+        _ => FALLBACK.to_owned(),
+    }
+}
+
+/// Split the template into words first, then substitute, so paths with spaces stay
+/// one argument; no shell is involved (§14.3).
+fn editor_command(template: &str, file: &str, line: u32) -> Result<Vec<String>, String> {
+    let words = shell_words::split(template).map_err(|e| format!("invalid [serve].editor: {e}"))?;
+    if words.is_empty() {
+        return Err("empty [serve].editor".to_owned());
+    }
+    Ok(words
+        .into_iter()
+        .map(|w| {
+            w.replace("{file}", file)
+                .replace("{line}", &line.to_string())
+        })
+        .collect())
 }
 
 /// One live recompile for `serve`: `scop.toml` and `scop.lock` are re-read, so
@@ -758,7 +884,34 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::pin_id;
+    use super::{default_editor_template, editor_command, pin_id};
+
+    #[test]
+    fn editor_templates_never_go_through_a_shell() {
+        assert_eq!(
+            editor_command("code --goto {file}:{line}", "/a b/c.rs", 7).expect("ok"),
+            vec!["code", "--goto", "/a b/c.rs:7"]
+        );
+        assert_eq!(
+            editor_command("'my editor' {file}", "x; rm -rf /", 1).expect("ok"),
+            vec!["my editor", "x; rm -rf /"]
+        );
+        assert!(editor_command("code 'unclosed", "f", 1).is_err());
+        assert!(editor_command("  ", "f", 1).is_err());
+        assert_eq!(default_editor_template(None), "code --goto {file}:{line}");
+        assert_eq!(
+            default_editor_template(Some("vim".to_owned())),
+            "code --goto {file}:{line}"
+        );
+        assert_eq!(
+            default_editor_template(Some("/usr/bin/subl -n".to_owned())),
+            "/usr/bin/subl -n {file}:{line}"
+        );
+        assert_eq!(
+            default_editor_template(Some("codium".to_owned())),
+            "codium --goto {file}:{line}"
+        );
+    }
 
     #[test]
     fn pin_id_keeps_line_endings_and_creates_frontmatter() {
@@ -771,5 +924,56 @@ mod tests {
             "---\r\nid: a\r\ntitle: A\r\n---\r\n"
         );
         assert_eq!(pin_id("# A\n", "a"), "---\nid: a\n---\n\n# A\n");
+    }
+
+    /// `serve`'s lock writes: auto-baseline / "Mark reviewed" write the observed
+    /// entries once; an unchanged lock is not rewritten.
+    #[test]
+    fn host_writes_the_lock_only_when_it_changes() {
+        use super::{CliHost, DevHost, LOCK_FILE};
+        use camino::Utf8PathBuf;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = Utf8PathBuf::from_path_buf(dir.path().to_owned()).expect("utf8");
+        let map = root.join(".scopic");
+        std::fs::create_dir_all(&map).expect("map");
+        std::fs::create_dir_all(root.join("src")).expect("src");
+        std::fs::write(
+            map.join("scop.toml"),
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+        )
+        .expect("toml");
+        std::fs::write(
+            map.join("index.md"),
+            "---\nid: index\n---\n# T\n\n```{anchor} src/lib.rs#step\n```\n",
+        )
+        .expect("index");
+        std::fs::write(root.join("src/lib.rs"), "pub fn step() {}\n").expect("src");
+
+        let host = CliHost {
+            map_dir: map.clone(),
+        };
+        let out = host.compile().expect("compile");
+        assert_eq!(out.unbaselined, vec!["index/step".to_owned()]);
+        let text = host
+            .write_lock(&out.unbaselined, &out)
+            .expect("write")
+            .expect("changed");
+        assert_eq!(
+            std::fs::read_to_string(map.join(LOCK_FILE)).expect("lock"),
+            text
+        );
+        assert_eq!(
+            host.write_lock(&out.unbaselined, &out).expect("write"),
+            None
+        );
+        assert_eq!(
+            host.compile().expect("compile").unbaselined,
+            Vec::<String>::new()
+        );
+        assert!(host.write_lock(&["index/nope".to_owned()], &out).is_err());
+        assert!(
+            host.open_in_editor(scopic_ir::SpanOriginIR::Target, "../outside.rs", 1)
+                .is_err()
+        );
     }
 }

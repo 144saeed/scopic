@@ -7,14 +7,45 @@
 //! `Fatal`.
 
 use scopic_engine::CompileOutput;
-use scopic_ir::{DiagnosticIR, PortId, SeverityIR};
+use scopic_ir::{DiagnosticIR, PortId, SeverityIR, SpanOriginIR};
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::AssertUnwindSafe;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
 
-/// Produces a fresh compile; `Err` is a fatal configuration error (`SCOP-C…`).
-pub type CompileFn = Arc<dyn Fn() -> Result<CompileOutput, String> + Send + Sync>;
+/// What the server needs from its host (the CLI): compiling, writing `scop.lock`
+/// and opening an editor. All methods run on blocking threads.
+pub trait DevHost: Send + Sync + 'static {
+    /// A fresh compile; `Err` is a fatal configuration error (`SCOP-C…`).
+    ///
+    /// # Errors
+    /// A message for the `Fatal` banner.
+    fn compile(&self) -> Result<CompileOutput, String>;
+
+    /// Write lock entries from `observed` for `keys` (auto-baseline and "Mark
+    /// reviewed", §7.7). Returns the new lock text if the file changed.
+    ///
+    /// # Errors
+    /// A message for the client.
+    fn write_lock(
+        &self,
+        keys: &[String],
+        observed: &CompileOutput,
+    ) -> Result<Option<String>, String>;
+
+    /// Open `file:line` in the configured editor (§10.8).
+    ///
+    /// # Errors
+    /// A message for the client.
+    fn open_in_editor(&self, origin: SpanOriginIR, file: &str, line: u32) -> Result<(), String>;
+}
+
+/// Unbaselined anchors are written after this quiet period (§7.7).
+pub const AUTO_BASELINE_QUIET: Duration = Duration::from_secs(1);
 
 /// An immutable compile result, swapped atomically.
 pub struct Snapshot {
@@ -45,7 +76,12 @@ pub struct Live {
     pub events: broadcast::Sender<Event>,
     /// Random per server run; required on the `WebSocket` URL.
     pub session: String,
+    pub host: Arc<dyn DevHost>,
     trigger: mpsc::UnboundedSender<()>,
+    /// Hash of the last `scop.lock` text this server wrote (watcher ignores it).
+    self_write: Mutex<Option<u64>>,
+    /// Bumped by every successful compile; an auto-baseline waits for quiet.
+    generation: AtomicU64,
 }
 
 impl Live {
@@ -63,6 +99,36 @@ impl Live {
         let _ = self.trigger.send(());
     }
 
+    /// Write lock entries on a blocking thread, remember the write (so the watcher
+    /// ignores it) and recompile so drift states refresh.
+    ///
+    /// # Errors
+    /// The host's message.
+    pub async fn write_lock(self: &Arc<Self>, keys: Vec<String>) -> Result<bool, String> {
+        let live = Arc::clone(self);
+        let snapshot = self.snapshot();
+        let written =
+            tokio::task::spawn_blocking(move || live.host.write_lock(&keys, &snapshot.output))
+                .await
+                .map_err(|e| e.to_string())??;
+        let changed = written.is_some();
+        if let Some(text) = written {
+            if let Ok(mut slot) = self.self_write.lock() {
+                *slot = Some(text_hash(text.as_bytes()));
+            }
+            self.request_compile();
+        }
+        Ok(changed)
+    }
+
+    /// Whether `bytes` is the lock text this server wrote last.
+    #[must_use]
+    pub fn is_self_write(&self, bytes: &[u8]) -> bool {
+        self.self_write
+            .lock()
+            .is_ok_and(|slot| *slot == Some(text_hash(bytes)))
+    }
+
     fn swap(&self, next: Arc<Snapshot>) {
         match self.snapshot.write() {
             Ok(mut guard) => *guard = next,
@@ -73,7 +139,7 @@ impl Live {
 
 /// Create the shared state around an initial compile and start the scheduler on the
 /// current Tokio runtime.
-pub fn start(initial: CompileOutput, compile: CompileFn, session: String) -> Arc<Live> {
+pub fn start(initial: CompileOutput, host: Arc<dyn DevHost>, session: String) -> Arc<Live> {
     let (events, _) = broadcast::channel(64);
     let (trigger, rx) = mpsc::unbounded_channel();
     let live = Arc::new(Live {
@@ -83,22 +149,54 @@ pub fn start(initial: CompileOutput, compile: CompileFn, session: String) -> Arc
         })),
         events,
         session,
+        host,
         trigger,
+        self_write: Mutex::new(None),
+        generation: AtomicU64::new(0),
     });
-    tokio::spawn(scheduler(Arc::clone(&live), compile, rx));
+    tokio::spawn(scheduler(Arc::clone(&live), rx));
+    schedule_auto_baseline(&live);
     live
 }
 
-async fn scheduler(live: Arc<Live>, compile: CompileFn, mut rx: mpsc::UnboundedReceiver<()>) {
+fn text_hash(bytes: &[u8]) -> u64 {
+    let mut h = DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+/// After [`AUTO_BASELINE_QUIET`] without a newer compile, write baselines for the
+/// current snapshot's unbaselined anchors (`serve` only, §7.7).
+fn schedule_auto_baseline(live: &Arc<Live>) {
+    let generation = live.generation.load(Ordering::SeqCst);
+    let live = Arc::clone(live);
+    tokio::spawn(async move {
+        tokio::time::sleep(AUTO_BASELINE_QUIET).await;
+        if live.generation.load(Ordering::SeqCst) != generation {
+            return; // a newer compile will schedule its own
+        }
+        let keys = live.snapshot().output.unbaselined.clone();
+        if keys.is_empty() {
+            return;
+        }
+        match live.write_lock(keys).await {
+            Ok(true) => println!("scop.lock: new anchors baselined"),
+            Ok(false) => {}
+            Err(e) => eprintln!("scopic: auto-baseline failed: {e}"),
+        }
+    });
+}
+
+async fn scheduler(live: Arc<Live>, mut rx: mpsc::UnboundedReceiver<()>) {
     let mut rev = live.snapshot().rev;
     while rx.recv().await.is_some() {
         // Latest wins: everything queued so far is covered by this compile.
         while rx.try_recv().is_ok() {}
         rev += 1;
         let _ = live.events.send(Event::Compiling { rev });
-        let job = Arc::clone(&compile);
+        let host = Arc::clone(&live.host);
         let result = tokio::task::spawn_blocking(move || {
-            std::panic::catch_unwind(AssertUnwindSafe(|| job()))
+            std::panic::catch_unwind(AssertUnwindSafe(|| host.compile()))
         })
         .await;
         match result {
@@ -130,7 +228,7 @@ async fn scheduler(live: Arc<Live>, compile: CompileFn, mut rx: mpsc::UnboundedR
     }
 }
 
-fn publish(live: &Live, rev: u64, mut output: CompileOutput) {
+fn publish(live: &Arc<Live>, rev: u64, mut output: CompileOutput) {
     output.manifest.dev_rev = Some(rev);
     let previous = live.snapshot();
     let (changed, removed) = diff(&previous.output, &output);
@@ -141,6 +239,8 @@ fn publish(live: &Live, rev: u64, mut output: CompileOutput) {
         changed,
         removed,
     });
+    live.generation.fetch_add(1, Ordering::SeqCst);
+    schedule_auto_baseline(live);
 }
 
 fn fatal(live: &Live, rev: u64, code: &str, message: String) {

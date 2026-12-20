@@ -44,7 +44,7 @@ pub async fn client(mut socket: WebSocket, live: Arc<Live>) {
 
 async fn handle(
     socket: &mut WebSocket,
-    live: &Live,
+    live: &Arc<Live>,
     subscribed: &mut BTreeSet<PortId>,
     msg: ClientMsg,
 ) -> Result<(), axum::Error> {
@@ -82,19 +82,24 @@ async fn handle(
             Ok(())
         }
         ClientMsg::Ack { keys } => {
-            send(
-                socket,
-                &ServerMsg::AckResult {
-                    keys,
-                    ok: false,
-                    message: Some(
-                        "not available in this version; use `scopic check --ack`".to_owned(),
-                    ),
-                },
-            )
-            .await
+            let (ok, message) = match live.write_lock(keys.clone()).await {
+                Ok(true) => (true, None),
+                Ok(false) => (true, Some("already up to date".to_owned())),
+                Err(e) => (false, Some(e)),
+            };
+            send(socket, &ServerMsg::AckResult { keys, ok, message }).await
         }
-        ClientMsg::OpenInEditor { .. } => Ok(()),
+        ClientMsg::OpenInEditor { origin, file, line } => {
+            let host = Arc::clone(&live.host);
+            let opened =
+                tokio::task::spawn_blocking(move || host.open_in_editor(origin, &file, line)).await;
+            match opened {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => eprintln!("scopic: open in editor: {e}"),
+                Err(e) => eprintln!("scopic: open in editor: {e}"),
+            }
+            Ok(())
+        }
     }
 }
 

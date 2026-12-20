@@ -339,6 +339,7 @@ impl EngineRenderCtx<'_> {
         let base = lock.and_then(|l| l.anchors.get(&record.key));
         match compare_with_baseline(&record, base) {
             outcome @ (Baseline::Unbaselined | Baseline::Retargeted) => {
+                self.unbaselined.push(record.key.clone());
                 let severity = match self.config.drift.unbaselined.as_str() {
                     "ignore" => None,
                     "error" => Some(SeverityIR::Error),

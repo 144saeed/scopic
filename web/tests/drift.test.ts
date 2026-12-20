@@ -32,9 +32,15 @@ function anchor(drift: Partial<Drift>, stale = false, withSlice = true): BlockIR
   return { id: "b1", type: "anchor", ...a };
 }
 
-function render(block: BlockIR, showDrift?: boolean): HTMLElement {
+function render(block: BlockIR, showDrift?: boolean, dev?: { acks: string[]; opens: string[] }): HTMLElement {
   const host = document.createElement("div");
-  renderBlocks([block], host, { resolveAssetUrl: () => "", diagnostics: [], showDrift });
+  renderBlocks([block], host, {
+    resolveAssetUrl: () => "",
+    diagnostics: [],
+    showDrift,
+    onAck: dev ? (key) => dev.acks.push(key) : undefined,
+    onOpen: dev ? (origin, file, line) => dev.opens.push(`${origin}:${file}:${line}`) : undefined,
+  });
   return host;
 }
 
@@ -83,5 +89,22 @@ describe("drift badges (§7.4)", () => {
     expect(host.querySelector(".sc-drift-pill")).toBeNull();
     expect(host.querySelector(".sc-drift-note")).toBeNull();
     expect(host.querySelector("figure")!.className).toBe("sc-anchor");
+  });
+
+  it("dev: Mark reviewed on changed/moved anchors and open-in-editor on the location", () => {
+    const dev = { acks: [] as string[], opens: [] as string[] };
+    const changed = render(anchor({ state: "changed" }), true, dev);
+    const btn = changed.querySelector<HTMLButtonElement>(".sc-ack-btn")!;
+    btn.click();
+    expect(dev.acks).toEqual(["index/step"]);
+    expect(btn.disabled).toBe(true);
+    changed.querySelector<HTMLButtonElement>("button.sc-anchor-loc")!.click();
+    expect(dev.opens).toEqual(["target:src/a.py:4"]);
+
+    expect(render(anchor({}), true, dev).querySelector(".sc-ack-btn")).toBeNull();
+    // Bundles: no dev controls.
+    const bundle = render(anchor({ state: "changed" }));
+    expect(bundle.querySelector(".sc-ack-btn")).toBeNull();
+    expect(bundle.querySelector("button.sc-anchor-loc")).toBeNull();
   });
 });

@@ -67,6 +67,12 @@ impl Filter {
     }
 }
 
+/// The server's own `scop.lock` write (it recompiles by itself): no feedback loop.
+fn own_lock_write(path: &Path, live: &Live) -> bool {
+    path.file_name().is_some_and(|n| n == "scop.lock")
+        && std::fs::read(path).is_ok_and(|bytes| live.is_self_write(&bytes))
+}
+
 fn has_noise(rel: &Path) -> bool {
     rel.components().any(|c| {
         let name = c.as_os_str().to_string_lossy();
@@ -94,7 +100,7 @@ pub fn start(roots: &WatchRoots, live: &Arc<Live>) -> notify::Result<WatchGuard>
                 && events
                     .iter()
                     .flat_map(|e| e.paths.iter())
-                    .any(|p| filter.relevant(p))
+                    .any(|p| filter.relevant(p) && !own_lock_write(p, &live))
             {
                 live.request_compile();
             }

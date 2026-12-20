@@ -1,14 +1,16 @@
 //! Live server over a real socket (§4.7, §10.6, §10.7): hello → map, subscribe →
 //! port, edit → `compiling` + `map_updated` + `port_updated` (changed ∩ subscribed),
-//! failures and panics keep the last good map.
+//! failures and panics keep the last good map; "Mark reviewed", auto-baseline,
+//! self-write suppression and open-in-editor go through the host.
 
 use futures_util::{SinkExt, StreamExt};
 use scopic_config::MapConfig;
 use scopic_engine::{CompileInputs, CompileMode, CompileOutput, compile};
-use scopic_ir::ServerMsg;
+use scopic_ir::{ServerMsg, SpanOriginIR};
 use scopic_plugin_api::Registry;
-use scopic_server::{CompileFn, Live, router, start_live};
+use scopic_server::{DevHost, Live, router, start_live};
 use scopic_source::MemoryFiles;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
@@ -59,24 +61,65 @@ async fn send(ws: &mut Ws, json: &str) {
     ws.send(Message::Text(json.into())).await.expect("send");
 }
 
-type Next2 = Arc<Mutex<Next>>;
+/// Records what the server asks of its host.
+struct TestHost {
+    next: Mutex<Next>,
+    compiles: AtomicU32,
+    locks: Mutex<Vec<Vec<String>>>,
+    lock_file: Option<std::path::PathBuf>,
+    opened: Mutex<Vec<(SpanOriginIR, String, u32)>>,
+}
 
-/// A live server whose compile function follows `next`, and a connected client.
-async fn setup() -> (Next2, Arc<Live>, std::net::SocketAddr, Ws) {
-    let next = Arc::new(Mutex::new(Next::Ok(INDEX, OTHER)));
-    let compile_fn: CompileFn = {
-        let next = Arc::clone(&next);
-        Arc::new(move || {
-            // Copy out first: a panic must not poison the lock.
-            let mode = *next.lock().expect("lock");
-            match mode {
-                Next::Ok(i, o) => Ok(build(i, o)),
-                Next::Fail => Err("scop.toml: bad".to_owned()),
-                Next::Panic => panic!("boom"),
-            }
+impl TestHost {
+    fn new(lock_file: Option<std::path::PathBuf>) -> Arc<Self> {
+        Arc::new(Self {
+            next: Mutex::new(Next::Ok(INDEX, OTHER)),
+            compiles: AtomicU32::new(0),
+            locks: Mutex::new(Vec::new()),
+            lock_file,
+            opened: Mutex::new(Vec::new()),
         })
-    };
-    let live = start_live(build(INDEX, OTHER), compile_fn);
+    }
+
+    fn set(&self, next: Next) {
+        *self.next.lock().expect("lock") = next;
+    }
+}
+
+impl DevHost for TestHost {
+    fn compile(&self) -> Result<CompileOutput, String> {
+        self.compiles.fetch_add(1, Ordering::SeqCst);
+        // Copy out first: a panic must not poison the lock.
+        let mode = *self.next.lock().expect("lock");
+        match mode {
+            Next::Ok(i, o) => Ok(build(i, o)),
+            Next::Fail => Err("scop.toml: bad".to_owned()),
+            Next::Panic => panic!("boom"),
+        }
+    }
+
+    fn write_lock(&self, keys: &[String], _: &CompileOutput) -> Result<Option<String>, String> {
+        self.locks.lock().expect("lock").push(keys.to_vec());
+        let text = format!("lock_version = 1\n# {keys:?}\n");
+        if let Some(path) = &self.lock_file {
+            std::fs::write(path, &text).map_err(|e| e.to_string())?;
+        }
+        Ok(Some(text))
+    }
+
+    fn open_in_editor(&self, origin: SpanOriginIR, file: &str, line: u32) -> Result<(), String> {
+        self.opened
+            .lock()
+            .expect("lock")
+            .push((origin, file.to_owned(), line));
+        Ok(())
+    }
+}
+
+/// A live server over `host`, and a connected client past the handshake.
+async fn setup() -> (Arc<TestHost>, Arc<Live>, std::net::SocketAddr, Ws) {
+    let host = TestHost::new(None);
+    let live = start_live(build(INDEX, OTHER), Arc::clone(&host) as Arc<dyn DevHost>);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -99,12 +142,22 @@ async fn setup() -> (Next2, Arc<Live>, std::net::SocketAddr, Ws) {
         panic!("map first");
     };
     assert_eq!(manifest.ports.len(), 2);
-    (next, live, addr, ws)
+    (host, live, addr, ws)
+}
+
+/// Read until a message matches (other traffic may interleave).
+async fn recv_until(ws: &mut Ws, want: impl Fn(&ServerMsg) -> bool) -> ServerMsg {
+    loop {
+        let msg = recv(ws).await;
+        if want(&msg) {
+            return msg;
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn hello_subscribe_and_updates() {
-    let (next, live, addr, mut ws) = setup().await;
+    let (host, live, addr, mut ws) = setup().await;
 
     // A wrong session is refused; the index page inlines the right one.
     let bad = tokio_tungstenite::connect_async(format!("ws://{addr}/__scop/ws?session=nope")).await;
@@ -120,7 +173,7 @@ async fn hello_subscribe_and_updates() {
 
     // Edit only `other`: map_updated lists it, but no port_updated (not subscribed).
     let edited = "---\nid: other\nparent: index\n---\n# Other\n\nEdited.\n";
-    *next.lock().expect("lock") = Next::Ok(INDEX, edited);
+    host.set(Next::Ok(INDEX, edited));
     live.request_compile();
     assert!(matches!(
         recv(&mut ws).await,
@@ -139,7 +192,10 @@ async fn hello_subscribe_and_updates() {
     assert_eq!(manifest.dev_rev, Some(1));
 
     // Edit `index`: subscribed, so its new shard follows.
-    *next.lock().expect("lock") = Next::Ok("---\nid: index\n---\n# Root\n\nHello again.\n", edited);
+    host.set(Next::Ok(
+        "---\nid: index\n---\n# Root\n\nHello again.\n",
+        edited,
+    ));
     live.request_compile();
     assert!(matches!(
         recv(&mut ws).await,
@@ -162,9 +218,9 @@ async fn hello_subscribe_and_updates() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn failures_keep_the_last_good_map_and_bursts_coalesce() {
-    let (next, live, addr, mut ws) = setup().await;
+    let (host, live, addr, mut ws) = setup().await;
     for (mode, code) in [(Next::Fail, "SCOP-C001"), (Next::Panic, "SCOP-X900")] {
-        *next.lock().expect("lock") = mode;
+        host.set(mode);
         live.request_compile();
         assert!(matches!(recv(&mut ws).await, ServerMsg::Compiling { .. }));
         let ServerMsg::Fatal { diagnostic, .. } = recv(&mut ws).await else {
@@ -180,7 +236,7 @@ async fn failures_keep_the_last_good_map_and_bursts_coalesce() {
     );
 
     // Latest wins: a burst of requests is coalesced.
-    *next.lock().expect("lock") = Next::Ok(INDEX, OTHER);
+    host.set(Next::Ok(INDEX, OTHER));
     for _ in 0..20 {
         live.request_compile();
     }
@@ -204,6 +260,68 @@ async fn reqwest_get(addr: std::net::SocketAddr, path: &str) -> String {
     out
 }
 
+/// §7.7 "Mark reviewed" and §10.8 open-in-editor over the socket.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ack_and_open_in_editor_reach_the_host() {
+    let (host, _live, _addr, mut ws) = setup().await;
+    let before = host.compiles.load(Ordering::SeqCst);
+    send(&mut ws, r#"{"type":"ack","keys":["index/step"]}"#).await;
+    let ServerMsg::AckResult { keys, ok, message } =
+        recv_until(&mut ws, |m| matches!(m, ServerMsg::AckResult { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (keys, ok, message),
+        (vec!["index/step".to_owned()], true, None)
+    );
+    assert_eq!(
+        *host.locks.lock().expect("lock"),
+        vec![vec!["index/step".to_owned()]]
+    );
+    // The write refreshes drift states.
+    recv_until(&mut ws, |m| matches!(m, ServerMsg::MapUpdated { .. })).await;
+    assert!(host.compiles.load(Ordering::SeqCst) > before);
+
+    send(
+        &mut ws,
+        r#"{"type":"open_in_editor","origin":"target","file":"src/a.rs","line":12}"#,
+    )
+    .await;
+    for _ in 0..50 {
+        if !host.opened.lock().expect("lock").is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        *host.opened.lock().expect("lock"),
+        vec![(SpanOriginIR::Target, "src/a.rs".to_owned(), 12)]
+    );
+}
+
+/// §7.7: unbaselined anchors are written after a quiet second, once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unbaselined_anchors_are_auto_baselined_after_quiet() {
+    let host = TestHost::new(None);
+    let mut initial = build(INDEX, OTHER);
+    initial.unbaselined = vec!["index/new".to_owned()];
+    let _live = start_live(initial, Arc::clone(&host) as Arc<dyn DevHost>);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        host.locks.lock().expect("lock").is_empty(),
+        "waits for quiet"
+    );
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(
+        *host.locks.lock().expect("lock"),
+        vec![vec!["index/new".to_owned()]]
+    );
+    // The recompiled map (no unbaselined anchors) writes nothing more.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(host.locks.lock().expect("lock").len(), 1);
+}
+
 /// §10.2: a saved Port file triggers one compile; ignored paths do not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn watcher_recompiles_on_relevant_changes_only() {
@@ -212,15 +330,9 @@ async fn watcher_recompiles_on_relevant_changes_only() {
     let map_dir = root.join(".scopic");
     std::fs::create_dir_all(&map_dir).expect("map dir");
     std::fs::create_dir_all(root.join("target")).expect("target dir");
-    let calls = Arc::new(Mutex::new(0u32));
-    let compile_fn: CompileFn = {
-        let calls = Arc::clone(&calls);
-        Arc::new(move || {
-            *calls.lock().expect("lock") += 1;
-            Ok(build(INDEX, OTHER))
-        })
-    };
-    let live = start_live(build(INDEX, OTHER), compile_fn);
+    let host = TestHost::new(Some(map_dir.join("scop.lock")));
+    let live = start_live(build(INDEX, OTHER), Arc::clone(&host) as Arc<dyn DevHost>);
+    let calls = || host.compiles.load(Ordering::SeqCst);
     let roots = scopic_server::WatchRoots {
         map_dir: map_dir.clone(),
         target_root: root.clone(),
@@ -230,17 +342,25 @@ async fn watcher_recompiles_on_relevant_changes_only() {
 
     std::fs::write(root.join("target/noise.o"), "x").expect("noise");
     tokio::time::sleep(Duration::from_millis(600)).await;
-    assert_eq!(*calls.lock().expect("lock"), 0, "build output is ignored");
+    assert_eq!(calls(), 0, "build output is ignored");
 
     std::fs::write(map_dir.join("index.md"), INDEX).expect("save");
     let mut waited = 0;
-    while *calls.lock().expect("lock") == 0 && waited < 50 {
+    while calls() == 0 && waited < 50 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         waited += 1;
     }
     // Platforms may split one save into several debounce windows; at least one compile.
+    assert!(calls() >= 1, "a save triggers a compile");
+
+    // The server's own lock write recompiles once; the watcher ignores the file event.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let before = calls();
     assert!(
-        *calls.lock().expect("lock") >= 1,
-        "a save triggers a compile"
+        live.write_lock(vec!["index/x".to_owned()])
+            .await
+            .expect("write")
     );
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(calls(), before + 1, "no feedback loop from self-writes");
 }
