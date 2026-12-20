@@ -273,6 +273,13 @@ fn report_check(
     match format {
         Format::Human => {
             print_human(&compiled.diagnostics);
+            let drift = drift_summary(compiled);
+            if drift.fresh + drift.moved + drift.changed + drift.broken > 0 {
+                println!(
+                    "Drift: {} fresh, {} moved, {} changed, {} broken",
+                    drift.fresh, drift.moved, drift.changed, drift.broken
+                );
+            }
             if ok {
                 println!(
                     "Check passed ({} port(s), {warnings} warning(s))",
@@ -632,8 +639,8 @@ fn print_human(diags: &[DiagnosticIR]) {
     let _ = std::io::stderr().write_all(out.as_bytes());
 }
 
-/// §13.2 json: one document on stdout, with the map-wide drift summary.
-fn print_json(compiled: &CompileOutput, ok: bool) -> Result<(), Failure> {
+/// Map-wide drift counts (sum of the Ports' summaries).
+fn drift_summary(compiled: &CompileOutput) -> DriftSummaryIR {
     let mut drift = DriftSummaryIR::default();
     for p in &compiled.manifest.ports {
         drift.fresh += p.drift.fresh;
@@ -641,6 +648,12 @@ fn print_json(compiled: &CompileOutput, ok: bool) -> Result<(), Failure> {
         drift.changed += p.drift.changed;
         drift.broken += p.drift.broken;
     }
+    drift
+}
+
+/// §13.2 json: one document on stdout, with the map-wide drift summary.
+fn print_json(compiled: &CompileOutput, ok: bool) -> Result<(), Failure> {
+    let drift = drift_summary(compiled);
     let doc = serde_json::json!({
         "scopic": env!("CARGO_PKG_VERSION"),
         "ir_version": IR_VERSION,
