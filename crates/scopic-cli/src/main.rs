@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use scopic_bundle::{EmitMode, emit_bundle};
 use scopic_config::MapConfig;
 use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
-use scopic_engine::{CompileInputs, CompileMode, CompileOutput, Relocation, compile};
+use scopic_engine::{CompileCache, CompileInputs, CompileMode, CompileOutput, Relocation, compile};
 use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR, SpanOriginIR};
 use scopic_plugin_api::Registry;
 use scopic_scaffold::{ScaffoldError, init_map};
@@ -272,7 +272,10 @@ fn run(cli: Cli) -> Result<(), Failure> {
             let opts = DevOptions {
                 port,
                 watch,
-                host: Arc::new(CliHost { map_dir }),
+                host: Arc::new(CliHost {
+                    map_dir,
+                    cache: CompileCache::new(),
+                }),
             };
             serve_dev_blocking(compiled, opts).map_err(|e| Failure::Internal(e.to_string()))
         }
@@ -284,11 +287,12 @@ const DEFAULT_PORT: u16 = 4747;
 /// `serve`'s host: compiles, writes `scop.lock`, opens the editor.
 struct CliHost {
     map_dir: Utf8PathBuf,
+    cache: CompileCache,
 }
 
 impl DevHost for CliHost {
     fn compile(&self) -> Result<CompileOutput, String> {
-        recompile(&self.map_dir)
+        recompile(&self.map_dir, &self.cache)
     }
 
     /// Auto-baseline and "Mark reviewed": the lock is re-read from disk, so edits
@@ -405,19 +409,23 @@ fn editor_command(template: &str, file: &str, line: u32) -> Result<Vec<String>, 
 
 /// One live recompile for `serve`: `scop.toml` and `scop.lock` are re-read, so
 /// config and lock edits apply. `Err` keeps the last good map (§10.6).
-fn recompile(map_dir: &Utf8Path) -> Result<CompileOutput, String> {
+fn recompile(map_dir: &Utf8Path, cache: &CompileCache) -> Result<CompileOutput, String> {
     let project = Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| match f {
         Failure::Usage(m) | Failure::Internal(m) => m,
         Failure::Diagnostics => "configuration errors".to_owned(),
     })?;
-    let out = project.compile(CompileMode::Dev).map_err(|f| match f {
-        Failure::Usage(m) | Failure::Internal(m) => m,
-        Failure::Diagnostics => "compile errors".to_owned(),
-    })?;
+    let started = std::time::Instant::now();
+    let out = project
+        .compile_with(CompileMode::Dev, Some(cache))
+        .map_err(|f| match f {
+            Failure::Usage(m) | Failure::Internal(m) => m,
+            Failure::Diagnostics => "compile errors".to_owned(),
+        })?;
     let errors = count(&out.diagnostics, SeverityIR::Error);
     let warnings = count(&out.diagnostics, SeverityIR::Warning);
     println!(
-        "rebuilt: {} port(s), {errors} error(s), {warnings} warning(s)",
+        "rebuilt in {} ms: {} port(s), {errors} error(s), {warnings} warning(s)",
+        started.elapsed().as_millis(),
         out.manifest.ports.len()
     );
     Ok(out)
@@ -693,6 +701,15 @@ impl Project {
     }
 
     fn compile(&self, mode: CompileMode) -> Result<CompileOutput, Failure> {
+        self.compile_with(mode, None)
+    }
+
+    /// `serve` reuses one [`CompileCache`] across recompiles (§10.4).
+    fn compile_with(
+        &self,
+        mode: CompileMode,
+        cache: Option<&CompileCache>,
+    ) -> Result<CompileOutput, Failure> {
         if self.lock_conflict.is_some() {
             return Err(Failure::Usage(format!(
                 "SCOP-C001: `{}` has Git merge-conflict markers; run `scopic check --baseline --resolve-lock-conflicts`",
@@ -701,14 +718,15 @@ impl Project {
         }
         let map_fs = DiskMapFs::new(self.map_dir.clone());
         let src_fs = WorktreeSource::new(self.target_root.clone());
-        let reg = build_registry();
+        let reg = registry();
         compile(&CompileInputs {
             config: &self.config,
             map_files: &map_fs,
             source: &src_fs,
-            registry: &reg,
+            registry: reg,
             mode,
             lock: self.lock.as_ref(),
+            cache,
         })
         .map_err(|e| match e {
             scopic_engine::CompileError::MissingRootPort(_) => {
@@ -760,11 +778,17 @@ fn discover_map_dir() -> Result<Utf8PathBuf, Failure> {
     ))
 }
 
-fn build_registry() -> Registry {
-    let mut builder = Registry::builder();
-    scopic_symbols::register_builtins(&mut builder);
-    scopic_render::register_builtins(&mut builder);
-    builder.build()
+/// Built once per process: compiling the tree-sitter queries of every language
+/// (symbols + highlighting) costs hundreds of milliseconds, too much per `serve`
+/// recompile.
+fn registry() -> &'static Registry {
+    static REGISTRY: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let mut builder = Registry::builder();
+        scopic_symbols::register_builtins(&mut builder);
+        scopic_render::register_builtins(&mut builder);
+        builder.build()
+    })
 }
 
 fn count(diags: &[DiagnosticIR], severity: SeverityIR) -> usize {
@@ -951,6 +975,7 @@ mod tests {
 
         let host = CliHost {
             map_dir: map.clone(),
+            cache: scopic_engine::CompileCache::new(),
         };
         let out = host.compile().expect("compile");
         assert_eq!(out.unbaselined, vec!["index/step".to_owned()]);

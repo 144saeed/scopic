@@ -46,6 +46,7 @@ fn compile_map_dir(map_dir: &camino::Utf8Path) -> CompileOutput {
         registry: &reg,
         mode: CompileMode::Build,
         lock: lock.as_ref(),
+        cache: None,
     })
     .expect("fixture maps compile; problems are diagnostics (AP-8)")
 }

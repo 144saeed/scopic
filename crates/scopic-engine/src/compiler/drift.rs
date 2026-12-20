@@ -21,9 +21,12 @@ use scopic_ir::{
     SeverityIR, SourceSpanIR, SpanOriginIR, SymbolLocIR,
 };
 use scopic_myst::Span;
-use scopic_plugin_api::{AnchorOpts, Extractor, NormalizeOpts, SourceFile, SymbolRecord};
+use scopic_plugin_api::{
+    AnchorOpts, Extractor, FileSymbols, NormalizeOpts, SourceFile, SymbolRecord,
+};
 use scopic_source::{FileFilter, hash128};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Files larger than this are skipped by the repository-wide search (`SCOP-A507`).
 const MAX_INDEXED_FILE: usize = 2 * 1024 * 1024;
@@ -199,7 +202,11 @@ impl EngineRenderCtx<'_> {
                         .saturating_sub(rec.lines.0)
                         .saturating_add(1),
                 ),
-                lines: ext.highlight(&found.src, rec.lines),
+                lines: slice_lines(
+                    &self.highlight_file(ext, &found.src.content_hash, &found.src.bytes),
+                    rec.lines.0,
+                    rec.lines.1,
+                ),
                 emphasize: Vec::new(),
                 stale: false,
             },
@@ -386,6 +393,32 @@ impl EngineRenderCtx<'_> {
         self.observed.push(record);
     }
 
+    /// `FileSymbols` of a source file, memoised by content hash (§10.4).
+    pub(super) fn file_symbols(
+        &self,
+        ext: &dyn Extractor,
+        src: &SourceFile,
+    ) -> Result<Arc<FileSymbols>, ()> {
+        let opts = NormalizeOpts {
+            ignore_comments: self.config.drift.ignore_comments,
+        };
+        let extract = || ext.extract(src, &opts);
+        match self.cache {
+            Some(c) => c.symbols(&src.content_hash, ext.id(), opts.ignore_comments, extract),
+            None => extract().map(Arc::new),
+        }
+        .map_err(|_| ())
+    }
+
+    /// The whole file highlighted, memoised by content hash (§7.8, §10.4).
+    fn highlight_file(&self, ext: &dyn Extractor, hash: &str, bytes: &[u8]) -> Arc<Vec<HlLineIR>> {
+        let run = || ext.highlight_text(&String::from_utf8_lossy(bytes));
+        match self.cache {
+            Some(c) => c.highlight(hash, ext.id(), run),
+            None => Arc::new(run()),
+        }
+    }
+
     /// The lock entry for `key` if it describes this anchor (same target and kind).
     fn baseline_for(
         &self,
@@ -412,11 +445,8 @@ impl EngineRenderCtx<'_> {
             content_hash: hash128(&bytes),
             bytes,
         };
-        let opts = NormalizeOpts {
-            ignore_comments: self.config.drift.ignore_comments,
-        };
-        let syms = ext.extract(&src, &opts).map_err(|_| ())?;
-        Ok(Some((src, syms.symbols)))
+        let syms = self.file_symbols(ext, &src)?;
+        Ok(Some((src, syms.symbols.clone())))
     }
 
     /// S1b: `file` + `path` from the baseline, matched exactly.
@@ -482,6 +512,7 @@ impl EngineRenderCtx<'_> {
             ignore_comments: self.config.drift.ignore_comments,
         };
         let source = self.source;
+        let cache = self.cache;
         let results: Vec<IndexResult> = files
             .par_iter()
             .map(|file| {
@@ -499,20 +530,25 @@ impl EngineRenderCtx<'_> {
                     content_hash: hash128(&bytes),
                     bytes,
                 };
-                let syms = ext
-                    .extract(&src, &opts)
-                    .map_err(|_| (file.clone(), "unparsable"))?;
+                let extract = || ext.extract(&src, &opts);
+                let syms = match cache {
+                    Some(c) => {
+                        c.symbols(&src.content_hash, ext.id(), opts.ignore_comments, extract)
+                    }
+                    None => extract().map(Arc::new),
+                }
+                .map_err(|_| (file.clone(), "unparsable"))?;
                 Ok(syms
                     .symbols
-                    .into_iter()
+                    .iter()
                     .filter(|r| r.is_definition)
                     .map(|r| {
                         let hit = IndexedSymbol {
                             file: file.clone(),
                             lines: r.lines,
-                            qualified: r.qualified,
+                            qualified: r.qualified.clone(),
                         };
-                        (r.body_hash, hit)
+                        (r.body_hash.clone(), hit)
                     })
                     .collect())
             })
@@ -568,7 +604,11 @@ impl EngineRenderCtx<'_> {
             symbol_kind: None,
             qualified_path: base.path.clone(),
             signature_lines: None,
-            lines: slice_lines(ext.highlight_text(&text), start, end),
+            lines: slice_lines(
+                &self.highlight_file(ext, &hash128(&bytes), &bytes),
+                start,
+                end,
+            ),
             emphasize: Vec::new(),
             stale: true,
         })
@@ -642,8 +682,8 @@ impl EngineRenderCtx<'_> {
         let view_start = show_start.saturating_sub(context).max(1);
         let view_end = show_end.saturating_add(context).min(total);
         let all = match ext {
-            Some(ext) => ext.highlight_text(&text),
-            None => scopic_plugin_api::plain_lines(&text),
+            Some(ext) => self.highlight_file(ext, &hash128(&bytes), &bytes),
+            None => Arc::new(scopic_plugin_api::plain_lines(&text)),
         };
         let mut anchor = fresh_anchor(
             key.to_owned(),
@@ -657,7 +697,7 @@ impl EngineRenderCtx<'_> {
                 symbol_kind: None,
                 qualified_path: None,
                 signature_lines: None,
-                lines: slice_lines(all, view_start, view_end),
+                lines: slice_lines(&all, view_start, view_end),
                 emphasize: Vec::new(),
                 stale: false,
             },
@@ -737,10 +777,11 @@ fn window_hash(lines: &[&str], start: u32, end: u32) -> String {
     region_hash(&lines.get(from..to).unwrap_or_default().join("\n"))
 }
 
-fn slice_lines(all: Vec<HlLineIR>, start: u32, end: u32) -> Vec<HlLineIR> {
-    all.into_iter()
+fn slice_lines(all: &[HlLineIR], start: u32, end: u32) -> Vec<HlLineIR> {
+    all.iter()
         .skip(start.saturating_sub(1) as usize)
         .take(end.saturating_sub(start) as usize + 1)
+        .cloned()
         .collect()
 }
 
