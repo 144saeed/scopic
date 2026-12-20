@@ -86,7 +86,8 @@ enum Command {
 /// `scop.lock` updates (§7.7). Without any of these, `check` never writes.
 #[derive(clap::Args, Debug, Default)]
 struct LockWrites {
-    /// Add lock entries for anchors that have none.
+    /// Add lock entries for anchors that have none (or whose entry records another
+    /// target).
     #[arg(long)]
     baseline: bool,
     /// Acknowledge the current code of these anchors (`<port-id>/<name>`) or of every
@@ -283,7 +284,12 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
 
     if writes.baseline {
         for (key, entry) in observed {
-            if !lock.anchors.contains_key(key) {
+            // Missing, or recorded for another target/kind (the argument was edited).
+            let applies = lock
+                .anchors
+                .get(key)
+                .is_some_and(|b| b.target == entry.target && b.kind == entry.kind);
+            if !applies {
                 lock.anchors.insert(key.clone(), entry.clone());
                 baselined += 1;
             }

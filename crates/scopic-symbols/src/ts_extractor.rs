@@ -84,6 +84,8 @@ struct Container {
 /// One `@definition`/`@declaration` capture before qualification.
 struct RawDef<'t> {
     node: Node<'t>,
+    /// The `@name` node; excluded from the body hash so renames are found by S3.
+    name_node: Option<Node<'t>>,
     name: String,
     kind: SymbolKindIR,
     is_definition: bool,
@@ -192,7 +194,12 @@ impl TreeSitterExtractor {
             ),
             lines: (start_line, end_line),
             signature_end_line: signature_end(def.node).unwrap_or(start_line),
-            body_hash: self.hash_subtree(range_node, &file.bytes, opts),
+            body_hash: self.hash_subtree(
+                range_node,
+                def.name_node.map(|n| n.id()),
+                &file.bytes,
+                opts,
+            ),
             is_definition: def.is_definition,
         }
     }
@@ -227,11 +234,22 @@ impl TreeSitterExtractor {
         }
     }
 
-    fn hash_subtree(&self, root: Node<'_>, src: &[u8], opts: NormalizeOpts) -> String {
+    /// Normaliser v1 (§7.5) over the definition's leaves, skipping the definition's
+    /// own name node (`skip`), comments and docstrings.
+    fn hash_subtree(
+        &self,
+        root: Node<'_>,
+        skip: Option<usize>,
+        src: &[u8],
+        opts: NormalizeOpts,
+    ) -> String {
         let mut hasher = blake3::Hasher::new();
         let mut stack = vec![root];
 
         while let Some(node) = stack.pop() {
+            if Some(node.id()) == skip {
+                continue;
+            }
             if opts.ignore_comments && self.cfg.comment_kinds.contains(&node.kind()) {
                 continue;
             }
@@ -280,9 +298,11 @@ impl TreeSitterExtractor {
         let mut cursor = QueryCursor::new();
         let mut matches = cursor.matches(&self.query, root, src);
         while let Some(m) = matches.next() {
-            let Some(name) = name_idx
+            let name_node = name_idx
                 .and_then(|ni| m.captures().iter().find(|c| c.index == ni))
-                .and_then(|c| c.node.utf8_text(src).ok())
+                .map(|c| c.node);
+            let Some(name) = name_node
+                .and_then(|n| n.utf8_text(src).ok())
                 .map(strip_generic_args)
             else {
                 continue;
@@ -303,6 +323,7 @@ impl TreeSitterExtractor {
                 } else if let Some((kind, is_definition)) = parse_capture_kind(cap_name) {
                     defs.push(RawDef {
                         node: cap.node,
+                        name_node,
                         name: name.clone(),
                         kind,
                         is_definition,

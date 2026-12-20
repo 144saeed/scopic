@@ -8,7 +8,7 @@ kind = "symbol"
 lang = "rust"
 file = "crates/scopic-myst/src/parser.rs"
 path = "parse_port"
-body_hash = "710305488e46deb0b6591a292759fe26"
+body_hash = "11ec1e8ba29a2ebd6ce1c3cbf8d813be"
 normalizer = 1
 lines = [101, 138]
 
@@ -19,6 +19,6 @@ kind = "symbol"
 lang = "rust"
 file = "crates/scopic-symbols/src/ts_extractor.rs"
 path = "TreeSitterExtractor"
-body_hash = "b55dd65e8773823b9c9ad17ecb2f4323"
+body_hash = "cfabb0ac13772753e47616d3ecc9cafd"
 normalizer = 1
 lines = [71, 75]
