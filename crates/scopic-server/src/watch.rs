@@ -51,8 +51,13 @@ impl Filter {
     }
 
     fn relevant(&self, path: &Path) -> bool {
+        // Directory events (e.g. Windows reports the parent of a written file) carry
+        // no content change; the files inside report their own events.
+        if path.is_dir() {
+            return false;
+        }
         if let Ok(rel) = path.strip_prefix(&self.roots.map_dir) {
-            return !has_noise(rel);
+            return !rel.as_os_str().is_empty() && !has_noise(rel);
         }
         let Ok(rel) = path.strip_prefix(&self.roots.target_root) else {
             return false;
@@ -73,11 +78,17 @@ fn own_lock_write(path: &Path, live: &Live) -> bool {
         && std::fs::read(path).is_ok_and(|bytes| live.is_self_write(&bytes))
 }
 
+/// Noise directories, and hidden files such as the `.tmpXXXX` file of an atomic
+/// `scop.lock` write.
 fn has_noise(rel: &Path) -> bool {
-    rel.components().any(|c| {
-        let name = c.as_os_str().to_string_lossy();
-        NOISE_DIRS.contains(&name.as_ref())
-    })
+    let hidden_file = rel
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.') && n != ".gitignore");
+    hidden_file
+        || rel.components().any(|c| {
+            let name = c.as_os_str().to_string_lossy();
+            NOISE_DIRS.contains(&name.as_ref())
+        })
 }
 
 /// Start watching; relevant changes call [`Live::request_compile`].
@@ -171,5 +182,14 @@ mod tests {
         assert!(!f.relevant(&root.join("target/debug/x")));
         assert!(!f.relevant(Path::new("/elsewhere/file.rs")));
         assert!(!f.relevant(&root));
+        assert!(
+            !f.relevant(&root.join(".scopic/.tmpA1b2C3")),
+            "atomic-write temp file"
+        );
+        assert!(f.relevant(&root.join(".gitignore")));
+        std::fs::create_dir_all(root.join("src")).expect("src dir");
+        assert!(!f.relevant(&root.join("src")), "directory events");
+        std::fs::create_dir_all(root.join(".scopic")).expect("map dir");
+        assert!(!f.relevant(&root.join(".scopic")));
     }
 }

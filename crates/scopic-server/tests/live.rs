@@ -353,7 +353,9 @@ async fn watcher_recompiles_on_relevant_changes_only() {
     // Platforms may split one save into several debounce windows; at least one compile.
     assert!(calls() >= 1, "a save triggers a compile");
 
-    // The server's own lock write recompiles once; the watcher ignores the file event.
+    // The server's own lock write: the watcher recognises it, and the map settles
+    // instead of looping. (Exact counts are platform-dependent: Windows can split one
+    // write into several notifications.)
     tokio::time::sleep(Duration::from_millis(400)).await;
     let before = calls();
     assert!(
@@ -361,6 +363,15 @@ async fn watcher_recompiles_on_relevant_changes_only() {
             .await
             .expect("write")
     );
+    let written = std::fs::read(map_dir.join("scop.lock")).expect("lock");
+    assert!(live.is_self_write(&written));
+    assert!(!live.is_self_write(b"lock_version = 1\n# edited by git pull\n"));
     tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(calls(), before + 1, "no feedback loop from self-writes");
+    let settled = calls();
+    assert!(
+        (before + 1..=before + 2).contains(&settled),
+        "{before} → {settled}"
+    );
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(calls(), settled, "no feedback loop from self-writes");
 }
