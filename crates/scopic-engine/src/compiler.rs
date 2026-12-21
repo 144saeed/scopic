@@ -458,6 +458,11 @@ fn compile_all_ports(
                         LinkOriginIR::InlineRole {
                             block: block_id.clone(),
                         }
+                    } else if *link_type == LinkTypeIR::Validates {
+                        // `{plot}` with `:validates:` (§5.5).
+                        LinkOriginIR::Validates {
+                            block: block_id.clone(),
+                        }
                     } else {
                         LinkOriginIR::Frontmatter
                     };
@@ -688,6 +693,14 @@ fn assemble_manifest(
     let mut port_summaries = Vec::with_capacity(topo.preorder.len());
     let mut total_diag_counts = DiagnosticCountsIR::default();
     let mut all_used_runtimes = BTreeSet::new();
+    // One Plotly bundle per map (§11.6): the largest any plot needs. Plot blocks keep
+    // their own minimum; the shell uses whichever Plotly bundle the map ships.
+    let max_plotly = port_runtimes
+        .values()
+        .flatten()
+        .copied()
+        .filter(|k| is_plotly(*k))
+        .max();
 
     for d in &map_diagnostics {
         match d.severity {
@@ -708,7 +721,14 @@ fn assemble_manifest(
         total_diag_counts.info += dcounts.info;
         total_diag_counts.hint += dcounts.hint;
 
-        let rts = port_runtimes.get(pid).cloned().unwrap_or_default();
+        let rts: Vec<RuntimeKindIR> = port_runtimes
+            .get(pid)
+            .into_iter()
+            .flatten()
+            .map(|k| one_plotly(*k, max_plotly))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
         all_used_runtimes.extend(rts.iter().copied());
 
         port_summaries.push(PortSummaryIR {
@@ -2037,5 +2057,20 @@ impl EngineRenderCtx<'_> {
             None,
         );
         BlockKindIR::Error { diagnostic }
+    }
+}
+
+const fn is_plotly(kind: RuntimeKindIR) -> bool {
+    matches!(
+        kind,
+        RuntimeKindIR::PlotlyBasic | RuntimeKindIR::PlotlyCartesian | RuntimeKindIR::PlotlyFull
+    )
+}
+
+/// Every Plotly kind becomes the map's single Plotly bundle (§11.6).
+fn one_plotly(kind: RuntimeKindIR, max_plotly: Option<RuntimeKindIR>) -> RuntimeKindIR {
+    match max_plotly {
+        Some(max) if is_plotly(kind) => max,
+        _ => kind,
     }
 }

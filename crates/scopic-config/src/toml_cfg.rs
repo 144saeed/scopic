@@ -183,6 +183,14 @@ pub struct BuildSection {
     /// Opt-in external diagram renderers: `"dot"`, `"d2"` (§6.5.5, DT-7).
     #[serde(default)]
     pub diagram_tools: Vec<String>,
+    /// Plotly bundle: `"auto"` (smallest covering the map's traces), `"basic"`,
+    /// `"cartesian"` or `"full"` (§11.6).
+    #[serde(default = "default_plotly_bundle")]
+    pub plotly_bundle: String,
+}
+
+fn default_plotly_bundle() -> String {
+    "auto".to_owned()
 }
 
 impl Default for BuildSection {
@@ -192,6 +200,7 @@ impl Default for BuildSection {
             single_file_name: default_single_file_name(),
             strict: false,
             diagram_tools: Vec::new(),
+            plotly_bundle: default_plotly_bundle(),
         }
     }
 }

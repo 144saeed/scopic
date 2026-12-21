@@ -314,3 +314,35 @@ All notable changes to ScOpic will be documented in this file.
   - Deferred hydration and size budgets (M6d).
   - Diagram Portals (M6.5).
   - The static folder still fetches JSON, so it needs HTTP rather than `file://` (JSONP is M7).
+
+### M6b — `{plot}`: Plotly and Vega-Lite/Vega (§6.5.3, §11.6)
+
+- **`{plot}`:**
+  - The argument is a `.json` file. Options: `:kind:` (`auto`, `plotly`, `vega-lite`, `vega`), `:height:` (default `420px`), `:caption:`, `:name:`, `:validates:`.
+  - `auto` treats an object with a `data` array as a Plotly figure, and a `$schema` naming `vega-lite`/`vega` as a Vega spec.
+  - The file is stored unchanged as a content-addressed JSON asset.
+  - Files over 5 MiB, invalid JSON, or an undetectable kind give `SCOP-B607` (error).
+  - `:height:` must be a plain CSS length (`px`, `em`, `rem`, `vh`, `%`), so nothing can be injected into the style attribute.
+  - `:validates: <port>` adds a `Validates` cross-link (origin `Validates`, §5.5).
+- **Plotly bundle selection (`[build].plotly_bundle`, default `auto`):**
+  - Each plot records the smallest bundle that covers its trace types: `basic` ⊂ `cartesian` ⊂ `full`; the default type is `scatter`, and an unknown type needs `full`. The trace tables are vendored with the pin.
+  - The manifest and Port summaries list **one** Plotly bundle per map, the largest any plot needs, so a Bundle never ships two.
+  - The shell picks the smallest shipped bundle that covers each plot. In dev every holder exists, so a larger bundle replaces a smaller one when first needed.
+- **Vendored:**
+  - Plotly.js 4.3.1 `basic` (1.19 MB), `cartesian` (1.39 MB) and `full` (4.82 MB); only the chosen one ships.
+  - Vega 6.4.3 + Vega-Lite 6.5.0 + vega-interpreter 2.3.3 + vega-embed 8.0.0, as one `vega` runtime (1.25 MB).
+  - vega-interpreter ships only as an ES module. Its IIFE is built with esbuild, taking its three `vega-util` imports from the `vega` global. The command and the shim (`vega-interpreter.build.js`) are recorded in `runtimes.toml`, and every file is SHA-256 pinned.
+- **Shell (`render/plot.ts`):**
+  - A plot is drawn when it comes within a viewport. Until then the host shows "Loading plot…"; if drawing fails, the error appears in its place.
+  - Plotly:
+    - `responsive`, with no logo, "edit in Chart Studio", "send to cloud" or `showLink` (NFR-9).
+    - The figure's own `config` and `layout` are kept otherwise.
+  - Vega:
+    - Uses the expression **interpreter** (`ast: true`), never `new Function`, so it is ready for the CSP in M6c.
+    - Uses an **offline loader** that refuses external data URLs, `actions: false`, and the dark theme under `prefers-color-scheme: dark`.
+  - JSON assets inside a single file are decoded from their `data:` URL in place, with no `fetch` (CSP `connect-src 'none'`).
+- **Showcase:**
+  - *The Implementation* shows a Plotly log plot of max |u| per step for r = 0.45, 0.5 and 0.55, with `:validates: stability`.
+  - *Why r ≤ 1/2?* shows a Vega-Lite chart of |g(kΔx)|.
+  - `results/make_results.py` regenerates both files (standard library only).
+  - Checked in Chrome as a single file and with `scopic serve`.

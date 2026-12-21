@@ -97,8 +97,8 @@ pub fn compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError
 mod tests {
     use super::*;
     use scopic_ir::{
-        BlockKindIR, DiagnosticIR, DiagramSourceIR, InlineIR, LinkOriginIR, RuntimeKindIR,
-        SeverityIR,
+        BlockKindIR, DiagnosticIR, DiagramSourceIR, InlineIR, LinkOriginIR, PlotKindIR,
+        RuntimeKindIR, SeverityIR,
     };
     use scopic_source::MemoryFiles;
 
@@ -718,6 +718,92 @@ title: Solver
             matches!(&blocks[4].kind, BlockKindIR::Error { .. }),
             "unknown type"
         );
+    }
+
+    /// §6.5.3, §11.6: plots are JSON assets; the map ships one Plotly bundle (the
+    /// largest any plot needs); `:validates:` adds a cross-link; bad files are B607.
+    #[test]
+    fn plots_pick_one_plotly_bundle_per_map_and_validate() {
+        let big = format!("{{\"data\": [], \"pad\": \"{}\"}}", "x".repeat(5 << 20));
+        let out = compile_files(&[
+            (
+                "index.md",
+                "---\nid: index\n---\n\n```{plot} ./line.json\n:validates: other\n:height: 300px\n```\n\n\
+                 ```{plot} ./vl.json\n:caption: A *bar* chart\n```\n\n\
+                 ```{plot} ./broken.json\n```\n\n```{plot} ./big.json\n```\n\n\
+                 ```{plot} ./line.json\n:height: 10px;color:red\n```\n",
+            ),
+            (
+                "other.md",
+                "---\nid: other\nparent: index\n---\n\n```{plot} ./heat.json\n```\n",
+            ),
+            (
+                "line.json",
+                r#"{"data": [{"x": [1, 2], "y": [3, 4]}, {"type": "bar", "y": [1]}]}"#,
+            ),
+            (
+                "heat.json",
+                r#"{"data": [{"type": "heatmap", "z": [[1, 2]]}], "layout": {}}"#,
+            ),
+            (
+                "vl.json",
+                r#"{"$schema": "https://vega.github.io/schema/vega-lite/v6.json", "mark": "bar"}"#,
+            ),
+            ("broken.json", "{ not json"),
+            ("big.json", &big),
+        ]);
+        let blocks = &out.ports["index"].blocks;
+        let BlockKindIR::Plot {
+            asset,
+            plot_kind,
+            runtime,
+            height,
+            ..
+        } = &blocks[0].kind
+        else {
+            panic!("plot: {:?}", blocks[0].kind);
+        };
+        assert_eq!(
+            (*plot_kind, *runtime, height.as_str()),
+            (PlotKindIR::Plotly, RuntimeKindIR::PlotlyBasic, "300px")
+        );
+        assert_eq!(out.assets.entries[&asset.hash].mime, "application/json");
+        assert!(matches!(
+            &blocks[1].kind,
+            BlockKindIR::Plot { plot_kind: PlotKindIR::VegaLite, runtime: RuntimeKindIR::Vega, height, .. }
+                if height == "420px"
+        ));
+        assert_eq!(diag(&out, "SCOP-B607").len(), 2, "broken and too big");
+        assert!(matches!(&blocks[2].kind, BlockKindIR::Error { .. }));
+        assert!(matches!(&blocks[3].kind, BlockKindIR::Error { .. }));
+        assert!(
+            matches!(&blocks[4].kind, BlockKindIR::Error { .. }),
+            "CSS injection"
+        );
+
+        let kinds: Vec<RuntimeKindIR> = out.manifest.runtimes.iter().map(|r| r.kind).collect();
+        assert_eq!(kinds, [RuntimeKindIR::PlotlyCartesian, RuntimeKindIR::Vega]);
+        assert_eq!(summary(&out, "index").runtimes, kinds);
+        assert_eq!(
+            summary(&out, "other").runtimes,
+            [RuntimeKindIR::PlotlyCartesian]
+        );
+
+        let validates: Vec<_> = out
+            .manifest
+            .cross_links
+            .iter()
+            .filter(|l| l.link_type == scopic_ir::LinkTypeIR::Validates)
+            .collect();
+        assert_eq!(validates.len(), 1);
+        assert_eq!(
+            (validates[0].from.as_str(), validates[0].to.as_str()),
+            ("index", "other")
+        );
+        assert!(matches!(
+            validates[0].origin,
+            LinkOriginIR::Validates { .. }
+        ));
     }
 
     #[test]

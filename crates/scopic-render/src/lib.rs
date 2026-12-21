@@ -2,6 +2,7 @@
 
 pub mod diagram;
 pub mod directives;
+pub mod plot;
 pub mod roles;
 pub mod sanitize;
 
@@ -264,6 +265,7 @@ pub fn register_builtins(builder: &mut RegistryBuilder) {
         .register_renderer(AnchorRenderer)
         .register_renderer(MathDirectiveRenderer)
         .register_renderer(diagram::DiagramRenderer)
+        .register_renderer(plot::PlotRenderer)
         .register_renderer(FigureRenderer {
             directive_name: "figure",
         })
