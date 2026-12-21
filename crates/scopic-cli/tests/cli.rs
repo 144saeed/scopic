@@ -43,6 +43,56 @@ fn init_refuses_to_overwrite_and_writes_gitignore() {
     assert!(stderr(&again).contains("already exists"));
 }
 
+/// §5.8: modules become Ports with anchors, the README seeds the root, `[[scaffold]]`
+/// tracks every generated file, and the fresh map passes `check` with no warning.
+#[test]
+fn init_scaffolds_modules_and_the_fresh_map_checks_clean() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\n",
+    )
+    .expect("cargo");
+    for (krate, body) in [
+        ("core", "pub struct Grid;\npub fn step(g: &Grid) {}\n"),
+        ("cli", "fn main() {}\n"),
+    ] {
+        let src = root.join(format!("crates/{krate}/src"));
+        fs::create_dir_all(&src).expect("mkdir");
+        let file = if krate == "cli" { "main.rs" } else { "lib.rs" };
+        fs::write(src.join(file), body).expect("write");
+    }
+    fs::write(
+        root.join("README.md"),
+        "# Grid Tools\n\n[![ci](https://x/b.svg)](https://x)\n\nSee [docs](docs/a.md).\n",
+    )
+    .expect("readme");
+
+    let out = scopic(root, &["init"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Your map skeleton — now make it yours."));
+    assert!(stdout.contains("core/index.md"));
+    assert!(stdout.contains("Next: scopic serve"));
+
+    let core = fs::read_to_string(root.join(".scopic/core/index.md")).expect("core port");
+    assert!(core.contains("```{anchor} crates/core/src/lib.rs#Grid\n```"));
+    let index = fs::read_to_string(root.join(".scopic/index.md")).expect("root");
+    assert!(index.contains("title: \"Grid Tools\""));
+    assert!(index.contains("See docs."));
+    assert!(!index.contains("b.svg"));
+    let lock = fs::read_to_string(root.join(".scopic/scop.lock")).expect("lock");
+    assert_eq!(lock.matches("[[scaffold]]").count(), 3);
+    assert!(
+        lock.contains("key = \"core/Grid\""),
+        "init baselines anchors:\n{lock}"
+    );
+
+    let check = scopic(root, &["check", "--deny", "warnings"]);
+    assert_eq!(code(&check), 0, "{}", stderr(&check));
+}
+
 #[test]
 fn check_discovers_the_map_from_a_subdirectory() {
     let dir = repo_with_map("");
@@ -154,11 +204,16 @@ fn baseline_and_ack_update_scop_lock() {
     )
     .expect("write src");
     let lock_path = dir.path().join(".scopic/scop.lock");
+    let initial = fs::read_to_string(&lock_path).expect("init writes the lock");
 
     let unbaselined = scopic(dir.path(), &["check", "--deny", "warnings"]);
     assert_eq!(code(&unbaselined), 1);
     assert!(stderr(&unbaselined).contains("SCOP-A504"));
-    assert!(!lock_path.exists(), "plain check never writes");
+    assert_eq!(
+        fs::read_to_string(&lock_path).expect("lock"),
+        initial,
+        "plain check never writes"
+    );
 
     let base = scopic(dir.path(), &["check", "--baseline", "--deny", "warnings"]);
     assert_eq!(code(&base), 0, "{}", stderr(&base));

@@ -1497,9 +1497,18 @@ dependencies = [
 name = "scopic-scaffold"
 version = "0.1.0"
 dependencies = [
+ "camino",
+ "rayon",
  "scopic-config",
+ "scopic-drift",
+ "scopic-ir",
+ "scopic-plugin-api",
+ "scopic-source",
+ "scopic-symbols",
+ "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

@@ -12,13 +12,22 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
+    fn builtin_registry() -> Registry {
+        let mut rb = Registry::builder();
+        scopic_symbols::register_builtins(&mut rb);
+        scopic_render::register_builtins(&mut rb);
+        rb.build()
+    }
+
     #[test]
     fn walking_skeleton_end_to_end_init_compile_and_emit() {
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
 
         // 1. Scaffold `.scopic/`
-        let map_dir = init_map(root).expect("init_map");
+        let map_dir = init_map(root, &builtin_registry())
+            .expect("init_map")
+            .map_dir;
         assert!(map_dir.join("scop.toml").exists());
         assert!(map_dir.join("index.md").exists());
 
@@ -137,7 +146,9 @@ title: Euler Solver
     fn katex_runtime_ships_fonts_license_and_loads_lazily() {
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
-        let map_dir = init_map(root).expect("init_map");
+        let map_dir = init_map(root, &builtin_registry())
+            .expect("init_map")
+            .map_dir;
         fs::write(
             map_dir.join("index.md"),
             "---\nid: index\n---\n# M\n\nInline $a^2$.\n",
