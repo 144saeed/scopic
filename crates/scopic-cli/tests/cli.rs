@@ -91,6 +91,22 @@ fn init_scaffolds_modules_and_the_fresh_map_checks_clean() {
 
     let check = scopic(root, &["check", "--deny", "warnings"]);
     assert_eq!(code(&check), 0, "{}", stderr(&check));
+
+    // A new crate: `--update` adds its Port (with baselines) and changes nothing else.
+    let index_before = index.clone();
+    fs::create_dir_all(root.join("crates/io/src")).expect("mkdir");
+    fs::write(root.join("crates/io/src/lib.rs"), "pub fn read() {}\n").expect("write");
+    let up = scopic(root, &["init", "--update"]);
+    assert_eq!(code(&up), 0, "{}", stderr(&up));
+    assert!(String::from_utf8_lossy(&up.stdout).contains("io/index.md"));
+    assert_eq!(
+        fs::read_to_string(root.join(".scopic/index.md")).expect("root"),
+        index_before
+    );
+    let check = scopic(root, &["check", "--deny", "warnings"]);
+    assert_eq!(code(&check), 0, "{}", stderr(&check));
+    let again = scopic(root, &["init", "--update"]);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("nothing changed"));
 }
 
 #[test]

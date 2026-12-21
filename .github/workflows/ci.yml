@@ -41,6 +41,10 @@ jobs:
       - name: NFR-2 performance gate
         if: matrix.os == 'ubuntu-latest'
         run: cargo test --release --locked -p scopic-engine --test nfr2 -- --nocapture
+      # §17.5 NFR-1: `scopic init` on a 50k-LOC mixed corpus < 3 s p95, optimised build.
+      - name: NFR-1 performance gate
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release --locked -p scopic-cli --test nfr1 -- --nocapture
 
   # IR-1: generated TS bindings and JSON Schema must match scopic-ir.
   gen-sync:

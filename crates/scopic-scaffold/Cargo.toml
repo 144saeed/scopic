@@ -8,6 +8,7 @@
     description = "ScOpic internal crate: scopic-scaffold"
 
     [dependencies]
+    scopic-config.workspace = true
     scopic-ir.workspace = true
     scopic-source.workspace = true
     scopic-plugin-api.workspace = true
@@ -19,7 +20,6 @@
     toml.workspace = true
 
     [dev-dependencies]
-    scopic-config.workspace = true
     scopic-symbols.workspace = true
     tempfile.workspace = true
 

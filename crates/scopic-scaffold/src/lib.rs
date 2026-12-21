@@ -8,10 +8,13 @@ pub use detect::{ModuleRoot, Origin};
 
 use camino::Utf8PathBuf;
 use rayon::prelude::*;
+use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id};
 use scopic_drift::{LockFile, LockScaffold};
 use scopic_ir::SymbolKindIR;
 use scopic_plugin_api::{NormalizeOpts, Registry, SourceFile, SymbolRecord};
-use scopic_source::{FileFilter, SourceProvider, WorktreeSource, hash128};
+use scopic_source::{
+    DiskMapFs, FileFilter, MapFileSystem, SourceProvider, WorktreeSource, hash128,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -35,6 +38,10 @@ pub enum ScaffoldError {
 
     #[error("cannot scan the repository: {0}")]
     Scan(String),
+
+    /// `--update` needs an existing map.
+    #[error("no ScOpic map at `{0}` (run `scopic init` first)")]
+    NoMap(PathBuf),
 }
 
 /// Content of the generated `.scopic/.gitignore` (§3.1 layout).
@@ -93,6 +100,159 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
     if map_dir.join("scop.toml").exists() {
         return Err(ScaffoldError::AlreadyExists(map_dir));
     }
+    let scan = scan(project_root, registry)?;
+    let read = |p: &str| fs::read_to_string(project_root.join(p)).ok();
+    let readme_path = scan
+        .files
+        .iter()
+        .find(|f| f.eq_ignore_ascii_case("readme.md"))
+        .cloned();
+    let seed = readme_path
+        .as_deref()
+        .and_then(read)
+        .map(|t| readme::seed(&t));
+    let title = seed
+        .as_ref()
+        .and_then(|s| s.title.clone())
+        .unwrap_or_else(|| detect_project_title(project_root));
+    let paper = paper_files(&scan.files);
+
+    let mut taken = BTreeSet::from(["index".to_owned()]);
+    let all: Vec<usize> = (0..scan.roots.len()).collect();
+    let built = build_modules(project_root, registry, &scan, &all, &mut taken, None);
+    let root_text = root_port(
+        &title,
+        seed.as_ref().map(|s| s.body.as_str()),
+        &built.reports,
+        &paper,
+    );
+    let mut generated = vec![Generated {
+        id: "index".to_owned(),
+        file: "index.md".to_owned(),
+        text: root_text,
+        module: None,
+    }];
+    generated.extend(built.ports);
+
+    write_map(&map_dir, &title, &generated)?;
+
+    Ok(InitReport {
+        map_dir,
+        title,
+        readme: readme_path.filter(|_| seed.is_some()),
+        modules: built.reports,
+        paper,
+        parsed: built.parsed,
+        skipped: built.skipped,
+    })
+}
+
+/// `scopic init --update` (§5.8.4): add scaffold Ports for module roots that have none
+/// yet. Existing files are never modified; new Ports declare `parent:` the map root,
+/// so they appear as auto cards there (`SCOP-T307`) instead of needing a `{portal}`.
+///
+/// A module is known when a `[[scaffold]]` entry records it (`module`), or — for maps
+/// generated before that field existed — when a Port or a `[[scaffold]]` entry already
+/// has the id `init` would give it. A scaffold Port the author deleted stays deleted.
+///
+/// # Errors
+/// [`ScaffoldError::NoMap`] without `.scopic/scop.toml`; scan, lock or I/O errors.
+pub fn update_map(project_root: &Path, registry: &Registry) -> Result<InitReport, ScaffoldError> {
+    let map_dir = project_root.join(".scopic");
+    let toml_path = map_dir.join("scop.toml");
+    let Ok(toml) = fs::read_to_string(&toml_path) else {
+        return Err(ScaffoldError::NoMap(map_dir));
+    };
+    let config = MapConfig::from_toml_str(&toml).map_err(|e| ScaffoldError::Scan(e.to_string()))?;
+    let lock_path = map_dir.join("scop.lock");
+    let mut lock = match fs::read_to_string(&lock_path) {
+        Ok(text) if LockFile::has_conflict_markers(&text) => {
+            return Err(ScaffoldError::Scan(
+                "`scop.lock` has merge-conflict markers; resolve them first \
+                 (`scopic check --baseline --resolve-lock-conflicts`)"
+                    .to_owned(),
+            ));
+        }
+        Ok(text) => LockFile::parse(&text).map_err(|e| ScaffoldError::Scan(e.to_string()))?,
+        Err(_) => LockFile::default(),
+    };
+
+    let scan = scan(project_root, registry)?;
+    let existing = existing_port_ids(&map_dir);
+    let mut taken: BTreeSet<String> = existing.clone();
+    taken.insert("index".to_owned());
+    taken.extend(lock.scaffold.iter().map(|s| s.port.clone()));
+    // Pre-`module` entries name only the Port; together with the Ports on disk they
+    // identify modules by the id `init` would have given them.
+    let mut legacy_ids = existing.clone();
+    legacy_ids.extend(
+        lock.scaffold
+            .iter()
+            .filter(|s| s.module.is_none())
+            .map(|s| s.port.clone()),
+    );
+    let known: BTreeSet<&str> = lock
+        .scaffold
+        .iter()
+        .filter_map(|s| s.module.as_deref())
+        .collect();
+    let fresh: Vec<usize> = scan
+        .roots
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| {
+            let legacy = {
+                let last = r.dir.rsplit('/').next().unwrap_or(&r.dir);
+                legacy_ids.contains(&slug(last)) || legacy_ids.contains(&slug(&r.dir))
+            };
+            !known.contains(r.dir.as_str()) && !legacy
+        })
+        .map(|(i, _)| i)
+        .collect();
+
+    let built = build_modules(
+        project_root,
+        registry,
+        &scan,
+        &fresh,
+        &mut taken,
+        Some(&config.map.root),
+    );
+    for g in &built.ports {
+        let path = map_dir.join(&g.file);
+        if let Some(parent) = path.parent() {
+            create_dir(parent)?;
+        }
+        if write_new(&path, &g.text)? {
+            lock.scaffold.push(g.lock_entry());
+        }
+    }
+    if !built.ports.is_empty() {
+        fs::write(&lock_path, lock.to_toml_string()).map_err(|source| ScaffoldError::Io {
+            path: lock_path.clone(),
+            source,
+        })?;
+    }
+    Ok(InitReport {
+        map_dir,
+        title: config.map.title,
+        readme: None,
+        modules: built.reports,
+        paper: Vec::new(),
+        parsed: built.parsed,
+        skipped: built.skipped,
+    })
+}
+
+/// Repository files, supported-language filter, module roots and their files.
+struct Scan {
+    files: Vec<String>,
+    roots: Vec<ModuleRoot>,
+    /// Supported files of each root, entry files first.
+    per_module: Vec<Vec<String>>,
+}
+
+fn scan(project_root: &Path, registry: &Registry) -> Result<Scan, ScaffoldError> {
     let root = Utf8PathBuf::from_path_buf(project_root.to_path_buf())
         .map_err(|p| ScaffoldError::Scan(format!("`{}` is not valid UTF-8", p.display())))?;
     let source = WorktreeSource::new(root);
@@ -112,21 +272,7 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
             .then(|| fs::read_to_string(project_root.join(p)).ok())
             .flatten()
     };
-
     let roots = detect::module_roots(&files, &supported, &read);
-    let readme_path = files
-        .iter()
-        .find(|f| f.eq_ignore_ascii_case("readme.md"))
-        .cloned();
-    let seed = readme_path
-        .as_deref()
-        .and_then(read)
-        .map(|t| readme::seed(&t));
-    let title = seed
-        .as_ref()
-        .and_then(|s| s.title.clone())
-        .unwrap_or_else(|| detect_project_title(project_root));
-    let paper = paper_files(&files);
 
     // Assign every supported file to its deepest module root.
     let mut per_module: Vec<Vec<String>> = vec![Vec::new(); roots.len()];
@@ -144,19 +290,60 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
     for list in &mut per_module {
         list.sort_by(|a, b| (priority(a), a).cmp(&(priority(b), b)));
     }
+    Ok(Scan {
+        files,
+        roots,
+        per_module,
+    })
+}
 
-    let (symbols, parsed, skipped) = parse_budgeted(project_root, registry, &per_module);
+/// One generated Port file.
+struct Generated {
+    id: String,
+    /// Map-relative path.
+    file: String,
+    text: String,
+    module: Option<String>,
+}
 
-    let mut taken: BTreeSet<String> = BTreeSet::from(["index".to_owned()]);
-    let mut generated: Vec<(String, String, String)> = Vec::new(); // (id, file, text)
-    let mut modules = Vec::new();
-    for (root, list) in roots.iter().zip(&per_module) {
-        let id = unique_id(&root.dir, &mut taken);
-        let module_title = module_title(&root.dir);
+impl Generated {
+    fn lock_entry(&self) -> LockScaffold {
+        LockScaffold {
+            port: self.id.clone(),
+            file: self.file.clone(),
+            generated_hash: hash128(self.text.as_bytes()),
+            module: self.module.clone(),
+        }
+    }
+}
+
+struct Built {
+    reports: Vec<ModuleReport>,
+    ports: Vec<Generated>,
+    parsed: usize,
+    skipped: usize,
+}
+
+/// Module Ports for the selected roots (`which` indexes `scan.roots`).
+fn build_modules(
+    project_root: &Path,
+    registry: &Registry,
+    scan: &Scan,
+    which: &[usize],
+    taken: &mut BTreeSet<String>,
+    parent: Option<&str>,
+) -> Built {
+    let lists: Vec<Vec<String>> = which.iter().map(|&i| scan.per_module[i].clone()).collect();
+    let (symbols, parsed, skipped) = parse_budgeted(project_root, registry, &lists);
+    let mut reports = Vec::new();
+    let mut ports = Vec::new();
+    for (&i, list) in which.iter().zip(&lists) {
+        let root = &scan.roots[i];
+        let id = unique_id(&root.dir, taken);
         let picked = pick_symbols(list, &symbols);
-        let text = module_port(&id, &module_title, &root.dir, &picked);
+        let text = module_port(&id, &module_title(&root.dir), &root.dir, &picked, parent);
         let file = format!("{id}/index.md");
-        modules.push(ModuleReport {
+        reports.push(ModuleReport {
             id: id.clone(),
             file: file.clone(),
             dir: root.dir.clone(),
@@ -164,27 +351,45 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
             anchors: picked.len().min(MAX_ANCHORS),
             listed: picked.len().saturating_sub(MAX_ANCHORS),
         });
-        generated.push((id, file, text));
+        ports.push(Generated {
+            id,
+            file,
+            text,
+            module: Some(root.dir.clone()),
+        });
     }
-    let root_text = root_port(
-        &title,
-        seed.as_ref().map(|s| s.body.as_str()),
-        &modules,
-        &paper,
-    );
-    generated.insert(0, ("index".to_owned(), "index.md".to_owned(), root_text));
-
-    write_map(&map_dir, &title, &generated)?;
-
-    Ok(InitReport {
-        map_dir,
-        title,
-        readme: readme_path.filter(|_| seed.is_some()),
-        modules,
-        paper,
+    Built {
+        reports,
+        ports,
         parsed,
         skipped,
-    })
+    }
+}
+
+/// Ids of the map's Ports: explicit frontmatter `id`, else the implicit id (F-1).
+fn existing_port_ids(map_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(map) = Utf8PathBuf::from_path_buf(map_dir.to_path_buf()) else {
+        return out;
+    };
+    let fs_view = DiskMapFs::new(map);
+    let Ok(files) = fs_view.list_markdown_files() else {
+        return out;
+    };
+    for rel in files {
+        let explicit = fs_view
+            .read(&rel)
+            .ok()
+            .and_then(|bytes| frontmatter_id(&String::from_utf8_lossy(&bytes)));
+        out.insert(explicit.unwrap_or_else(|| derive_implicit_id(&rel)));
+    }
+    out
+}
+
+fn frontmatter_id(text: &str) -> Option<String> {
+    let body = text.strip_prefix("---")?;
+    let end = body.find("\n---")?;
+    PortFrontmatter::from_yaml_str(&body[..end]).ok()?.id
 }
 
 /// `*.tex` / `*.bib` files outside tests and vendored code (at most 20).
@@ -203,32 +408,18 @@ fn paper_files(files: &[String]) -> Vec<String> {
 
 /// Write config, `.gitignore`, the Ports and `scop.lock` with a `[[scaffold]]` entry
 /// for every Port actually written (§5.8.4).
-fn write_map(
-    map_dir: &Path,
-    title: &str,
-    generated: &[(String, String, String)],
-) -> Result<(), ScaffoldError> {
-    fs::create_dir_all(map_dir).map_err(|source| ScaffoldError::Io {
-        path: map_dir.to_owned(),
-        source,
-    })?;
+fn write_map(map_dir: &Path, title: &str, generated: &[Generated]) -> Result<(), ScaffoldError> {
+    create_dir(map_dir)?;
     write_new(&map_dir.join("scop.toml"), &scop_toml(title))?;
     write_new(&map_dir.join(".gitignore"), MAP_GITIGNORE)?;
     let mut lock = LockFile::default();
-    for (id, file, text) in generated {
-        let path = map_dir.join(file);
+    for g in generated {
+        let path = map_dir.join(&g.file);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|source| ScaffoldError::Io {
-                path: parent.to_owned(),
-                source,
-            })?;
+            create_dir(parent)?;
         }
-        if write_new(&path, text)? {
-            lock.scaffold.push(LockScaffold {
-                port: id.clone(),
-                file: file.clone(),
-                generated_hash: hash128(text.as_bytes()),
-            });
+        if write_new(&path, &g.text)? {
+            lock.scaffold.push(g.lock_entry());
         }
     }
     write_new(&map_dir.join("scop.lock"), &lock.to_toml_string())?;
@@ -363,11 +554,21 @@ fn is_plain_name(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
-fn module_port(id: &str, title: &str, dir: &str, picked: &[Picked]) -> String {
+fn module_port(
+    id: &str,
+    title: &str,
+    dir: &str,
+    picked: &[Picked],
+    parent: Option<&str>,
+) -> String {
     let mut out = String::new();
+    let _ = write!(out, "---\nid: {id}\n");
+    if let Some(parent) = parent {
+        let _ = writeln!(out, "parent: {parent}");
+    }
     let _ = write!(
         out,
-        "---\nid: {id}\ntitle: {}\nsummary: \"TODO\"\n---\n\n{SCAFFOLD_COMMENT}\n\n",
+        "title: {}\nsummary: \"TODO\"\n---\n\n{SCAFFOLD_COMMENT}\n\n",
         yaml_string(title)
     );
     let where_ = if dir.is_empty() {
@@ -499,6 +700,13 @@ fn module_title(dir: &str) -> String {
         Some("") | None => "Top-level files".to_owned(),
         Some(last) => last.to_owned(),
     }
+}
+
+fn create_dir(path: &Path) -> Result<(), ScaffoldError> {
+    fs::create_dir_all(path).map_err(|source| ScaffoldError::Io {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 /// Write `path` unless it already exists (a partially scaffolded map keeps its files).
@@ -679,5 +887,74 @@ mod tests {
         let tracked: Vec<&str> = lock.scaffold.iter().map(|s| s.file.as_str()).collect();
         assert_eq!(tracked, ["index.md", "solver/index.md", "src/index.md"]);
         assert_eq!(lock.scaffold[0].generated_hash, hash128(index.as_bytes()));
+    }
+
+    #[test]
+    fn update_adds_only_new_modules_and_never_touches_existing_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        for m in ["alpha", "beta"] {
+            fs::create_dir_all(root.join("src").join(m)).expect("mkdir");
+            fs::write(root.join(format!("src/{m}/mod.rs")), "pub fn f() {}\n").expect("w");
+        }
+        let map = init_map(root, &registry()).expect("init").map_dir;
+        let before: Vec<(String, String)> =
+            ["index.md", "alpha/index.md", "beta/index.md", "scop.toml"]
+                .iter()
+                .map(|f| {
+                    (
+                        (*f).to_owned(),
+                        fs::read_to_string(map.join(f)).expect("read"),
+                    )
+                })
+                .collect();
+
+        let none = update_map(root, &registry()).expect("update");
+        assert!(none.modules.is_empty(), "{:?}", none.modules);
+
+        fs::create_dir_all(root.join("src/gamma")).expect("mkdir");
+        fs::write(root.join("src/gamma/mod.rs"), "pub fn g() {}\n").expect("w");
+        let added = update_map(root, &registry()).expect("update");
+        let ids: Vec<&str> = added.modules.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["gamma"]);
+        let gamma = fs::read_to_string(map.join("gamma/index.md")).expect("gamma");
+        assert!(gamma.starts_with("---\nid: gamma\nparent: index\n"));
+        for (f, text) in &before {
+            assert_eq!(&fs::read_to_string(map.join(f)).expect("read"), text, "{f}");
+        }
+        let lock = LockFile::parse(&fs::read_to_string(map.join("scop.lock")).expect("lock"))
+            .expect("lock");
+        let gamma_entry = lock
+            .scaffold
+            .iter()
+            .find(|s| s.port == "gamma")
+            .expect("tracked");
+        assert_eq!(gamma_entry.module.as_deref(), Some("src/gamma"));
+
+        // A deleted scaffold Port stays deleted.
+        fs::remove_dir_all(map.join("gamma")).expect("rm");
+        assert!(
+            update_map(root, &registry())
+                .expect("update")
+                .modules
+                .is_empty()
+        );
+
+        // Maps from before `module` existed: known by the id `init` would give.
+        let legacy: String = fs::read_to_string(map.join("scop.lock"))
+            .expect("lock")
+            .split_inclusive('\n')
+            .filter(|l| !l.starts_with("module = "))
+            .collect();
+        fs::write(map.join("scop.lock"), legacy).expect("w");
+        let again = update_map(root, &registry()).expect("update");
+        let ids: Vec<&str> = again.modules.iter().map(|m| m.id.as_str()).collect();
+        assert!(ids.is_empty(), "known by id: {ids:?}");
+
+        let empty = tempfile::tempdir().expect("tempdir");
+        assert!(matches!(
+            update_map(empty.path(), &registry()),
+            Err(ScaffoldError::NoMap(_))
+        ));
     }
 }

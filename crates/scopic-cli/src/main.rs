@@ -10,7 +10,7 @@ use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
 use scopic_engine::{CompileCache, CompileInputs, CompileMode, CompileOutput, Relocation, compile};
 use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR, SpanOriginIR};
 use scopic_plugin_api::Registry;
-use scopic_scaffold::{ScaffoldError, init_map};
+use scopic_scaffold::{ScaffoldError, init_map, update_map};
 use scopic_server::{DevHost, DevOptions, WatchRoots, serve_dev_blocking};
 use scopic_source::{DiskMapFs, WorktreeSource, normalize_rel_path};
 use std::fmt::Write as _;
@@ -45,6 +45,10 @@ enum Command {
         /// Repository to scaffold (default: current directory).
         #[arg(value_name = "DIR", default_value = ".")]
         dir: Utf8PathBuf,
+        /// Add scaffold Ports for new module roots only; existing files are never
+        /// changed (G-6).
+        #[arg(long)]
+        update: bool,
     },
     /// Compile the map and emit a static web bundle.
     Build {
@@ -188,7 +192,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
             println!("katex {}", scopic_shell::KATEX_VERSION);
             Ok(())
         }
-        Command::Init { dir } => init(&dir),
+        Command::Init { dir, update } => init(&dir, update),
         Command::Build {
             out,
             single_file,
@@ -485,13 +489,24 @@ fn report_check(
 
 /// `scopic init` (§5.8): scaffold the map, baseline its anchors so that `check` passes
 /// right away, and say what was generated.
-fn init(dir: &Utf8Path) -> Result<(), Failure> {
-    let report = init_map(Path::new(dir.as_str()), registry()).map_err(|e| match e {
+fn init(dir: &Utf8Path, update: bool) -> Result<(), Failure> {
+    let root = Path::new(dir.as_str());
+    let result = if update {
+        update_map(root, registry())
+    } else {
+        init_map(root, registry())
+    };
+    let report = result.map_err(|e| match e {
         ScaffoldError::AlreadyExists(_) => Failure::Usage(format!(
-            "{e}; edit its Ports, or remove `.scopic/` to start over"
+            "{e}; edit its Ports, `scopic init --update` to add new modules, or remove `.scopic/` to start over"
         )),
+        ScaffoldError::NoMap(_) => Failure::Usage(e.to_string()),
         ScaffoldError::Io { .. } | ScaffoldError::Scan(_) => Failure::Internal(e.to_string()),
     })?;
+    if update && report.modules.is_empty() {
+        println!("No new module roots; nothing changed.");
+        return Ok(());
+    }
     let map_dir = Utf8PathBuf::from_path_buf(report.map_dir.clone())
         .map_err(|p| Failure::Internal(format!("`{}` is not valid UTF-8", p.display())))?;
     let mut project = Project::locate(Some(map_dir.clone()), None, None)?;
@@ -503,7 +518,11 @@ fn init(dir: &Utf8Path) -> Result<(), Failure> {
         },
     )?;
 
-    println!("\nYour map skeleton — now make it yours.\n");
+    if update {
+        println!("\nNew scaffold Ports (auto cards under the root):\n");
+    } else {
+        println!("\nYour map skeleton — now make it yours.\n");
+    }
     let root_note = report
         .readme
         .as_deref()
@@ -515,7 +534,9 @@ fn init(dir: &Utf8Path) -> Result<(), Failure> {
         .chain([8])
         .max()
         .unwrap_or(8);
-    println!("  {:width$}  {}", "index.md", root_note);
+    if !update {
+        println!("  {:width$}  {}", "index.md", root_note);
+    }
     for m in &report.modules {
         let dir = if m.dir.is_empty() { "." } else { &m.dir };
         println!(
@@ -526,7 +547,7 @@ fn init(dir: &Utf8Path) -> Result<(), Failure> {
             m.listed
         );
     }
-    if report.modules.is_empty() {
+    if report.modules.is_empty() && !update {
         println!("  (no source modules found: add Ports and `{{portal}}` cards by hand)");
     }
     if !report.paper.is_empty() {

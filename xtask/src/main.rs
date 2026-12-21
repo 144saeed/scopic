@@ -7,6 +7,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+mod corpus;
+
 #[derive(Parser)]
 #[command(name = "xtask", about = "ScOpic workspace maintenance tasks")]
 struct Xtask {
@@ -20,6 +22,14 @@ enum Cmd {
     CheckLayers,
     /// Generate TypeScript types and JSON Schema from scopic-ir
     GenIr,
+    /// Write the synthetic mixed-language corpus of the NFR-1 `init` gate (§17.5)
+    GenCorpus {
+        /// Empty or new directory to write into
+        dir: std::path::PathBuf,
+        /// Minimum number of source lines
+        #[arg(long, default_value_t = 50_000)]
+        lines: usize,
+    },
 }
 
 #[derive(Deserialize)]
@@ -223,5 +233,20 @@ fn main() -> Result<()> {
     match xtask.cmd {
         Cmd::CheckLayers => check_layers(),
         Cmd::GenIr => gen_ir(),
+        Cmd::GenCorpus { dir, lines } => {
+            if dir.exists() && fs::read_dir(&dir)?.next().is_some() {
+                bail!("`{}` is not empty", dir.display());
+            }
+            fs::create_dir_all(&dir)?;
+            let stats = corpus::generate(&dir, lines)?;
+            println!(
+                "[OK] {} module(s), {} file(s), {} line(s) in {}",
+                stats.modules,
+                stats.files,
+                stats.lines,
+                dir.display()
+            );
+            Ok(())
+        }
     }
 }
