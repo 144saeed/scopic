@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::AssertUnwindSafe;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
@@ -43,6 +43,9 @@ pub trait DevHost: Send + Sync + 'static {
     /// A message for the client.
     fn open_in_editor(&self, origin: SpanOriginIR, file: &str, line: u32) -> Result<(), String>;
 }
+
+/// `Compiling` is sent only when a compile takes longer than this.
+pub const COMPILING_HINT_AFTER: Duration = Duration::from_millis(150);
 
 /// Unbaselined anchors are written after this quiet period (§7.7).
 pub const AUTO_BASELINE_QUIET: Duration = Duration::from_secs(1);
@@ -82,6 +85,8 @@ pub struct Live {
     self_write: Mutex<Option<u64>>,
     /// Bumped by every successful compile; an auto-baseline waits for quiet.
     generation: AtomicU64,
+    /// The last event sent was `Fatal` (its banner must be cleared by an update).
+    fatal_shown: AtomicBool,
 }
 
 impl Live {
@@ -153,6 +158,7 @@ pub fn start(initial: CompileOutput, host: Arc<dyn DevHost>, session: String) ->
         trigger,
         self_write: Mutex::new(None),
         generation: AtomicU64::new(0),
+        fatal_shown: AtomicBool::new(false),
     });
     tokio::spawn(scheduler(Arc::clone(&live), rx));
     schedule_auto_baseline(&live);
@@ -193,14 +199,22 @@ async fn scheduler(live: Arc<Live>, mut rx: mpsc::UnboundedReceiver<()>) {
         // Latest wins: everything queued so far is covered by this compile.
         while rx.try_recv().is_ok() {}
         rev += 1;
-        let _ = live.events.send(Event::Compiling { rev });
         let host = Arc::clone(&live.host);
-        let result = tokio::task::spawn_blocking(move || {
+        let mut job = tokio::task::spawn_blocking(move || {
             std::panic::catch_unwind(AssertUnwindSafe(|| host.compile()))
-        })
-        .await;
+        });
+        // The spinner hint only for compiles a reader could notice.
+        let mut hinted = false;
+        let result = tokio::select! {
+            r = &mut job => r,
+            () = tokio::time::sleep(COMPILING_HINT_AFTER) => {
+                let _ = live.events.send(Event::Compiling { rev });
+                hinted = true;
+                job.await
+            }
+        };
         match result {
-            Ok(Ok(Ok(output))) => publish(&live, rev, output),
+            Ok(Ok(Ok(output))) => publish(&live, rev, output, hinted),
             Ok(Ok(Err(message))) => fatal(&live, rev, "SCOP-C001", message),
             Ok(Err(panic)) => {
                 let what = if let Some(s) = panic.downcast_ref::<String>() {
@@ -228,23 +242,34 @@ async fn scheduler(live: Arc<Live>, mut rx: mpsc::UnboundedReceiver<()>) {
     }
 }
 
-fn publish(live: &Arc<Live>, rev: u64, mut output: CompileOutput) {
+fn publish(live: &Arc<Live>, rev: u64, mut output: CompileOutput, hinted: bool) {
     output.manifest.dev_rev = Some(rev);
     let previous = live.snapshot();
     let (changed, removed) = diff(&previous.output, &output);
+    // A change that does not affect the map (a log file, an unrelated file, a save
+    // without edits) is not broadcast: nothing on screen would change. After a
+    // `Fatal` (banner) or a `Compiling` hint (spinner) an update is always sent, so
+    // the shell can clear them.
+    let unchanged = changed.is_empty()
+        && removed.is_empty()
+        && previous.output.manifest.content_hash == output.manifest.content_hash;
+    let after_fatal = live.fatal_shown.swap(false, Ordering::SeqCst);
     let snapshot = Arc::new(Snapshot { rev, output });
     live.swap(Arc::clone(&snapshot));
-    let _ = live.events.send(Event::Updated {
-        snapshot,
-        changed,
-        removed,
-    });
+    if !unchanged || after_fatal || hinted {
+        let _ = live.events.send(Event::Updated {
+            snapshot,
+            changed,
+            removed,
+        });
+    }
     live.generation.fetch_add(1, Ordering::SeqCst);
     schedule_auto_baseline(live);
 }
 
 fn fatal(live: &Live, rev: u64, code: &str, message: String) {
     eprintln!("scopic: {code}: {message} (keeping the last good map)");
+    live.fatal_shown.store(true, Ordering::SeqCst);
     let _ = live.events.send(Event::Fatal {
         rev,
         diagnostic: Box::new(DiagnosticIR {
