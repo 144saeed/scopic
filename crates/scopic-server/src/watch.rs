@@ -10,7 +10,7 @@ use notify_debouncer_full::{
     Config, DebounceEventResult, Debouncer, FileIdCache, NoCache, RecommendedCache,
     new_debouncer_opt,
 };
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -72,6 +72,24 @@ impl Filter {
     }
 }
 
+/// Resolve `.` and `..` lexically. Not `canonicalize`: that adds `\\?\` on Windows
+/// and resolves symlinks, which event paths do not.
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// The server's own `scop.lock` write (it recompiles by itself): no feedback loop.
 fn own_lock_write(path: &Path, live: &Live) -> bool {
     path.file_name().is_some_and(|n| n == "scop.lock")
@@ -96,11 +114,11 @@ fn has_noise(rel: &Path) -> bool {
 /// # Errors
 /// If neither the native nor the polling watcher can watch the roots.
 pub fn start(roots: &WatchRoots, live: &Arc<Live>) -> notify::Result<WatchGuard> {
-    // Events carry absolute paths; relative roots (`.scopic`) would match nothing.
-    // `absolute` (not `canonicalize`) avoids Windows `\\?\` prefixes.
+    // Events carry absolute, normalised paths: a relative root (`.scopic`) or one
+    // with `..` (`[target] path = ".."` → `/repo/.scopic/..`) would match nothing.
     let roots = &WatchRoots {
-        map_dir: std::path::absolute(&roots.map_dir)?,
-        target_root: std::path::absolute(&roots.target_root)?,
+        map_dir: normalize(&std::path::absolute(&roots.map_dir)?),
+        target_root: normalize(&std::path::absolute(&roots.target_root)?),
     };
     let filter = Arc::new(Filter::new(roots.clone()));
     let handler = {
@@ -191,5 +209,9 @@ mod tests {
         assert!(!f.relevant(&root.join("src")), "directory events");
         std::fs::create_dir_all(root.join(".scopic")).expect("map dir");
         assert!(!f.relevant(&root.join(".scopic")));
+        assert_eq!(
+            normalize(Path::new("/r/.scopic/../src/./a.rs")),
+            PathBuf::from("/r/src/a.rs")
+        );
     }
 }

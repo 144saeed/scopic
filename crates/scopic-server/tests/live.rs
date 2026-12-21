@@ -323,6 +323,37 @@ async fn unbaselined_anchors_are_auto_baselined_after_quiet() {
     assert_eq!(host.locks.lock().expect("lock").len(), 1);
 }
 
+/// §10.2 with `[target] path = ".."`: the target root is given as `<map>/..`, and a
+/// saved source file must still trigger a compile (regression: it never did).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn watcher_sees_target_files_when_the_root_is_given_with_dotdot() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_path_buf();
+    let map_dir = root.join(".scopic");
+    std::fs::create_dir_all(&map_dir).expect("map dir");
+    std::fs::create_dir_all(root.join("src")).expect("src dir");
+    std::fs::write(root.join("src/heat.rs"), "fn a() {}\n").expect("src");
+    let host = TestHost::new(None);
+    let live = start_live(build(INDEX, OTHER), Arc::clone(&host) as Arc<dyn DevHost>);
+    let roots = scopic_server::WatchRoots {
+        map_dir: map_dir.clone(),
+        target_root: map_dir.join(".."),
+    };
+    let _guard = scopic_server::start_watching(&roots, &live).expect("watch");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    std::fs::write(root.join("src/heat.rs"), "fn a() { 1; }\n").expect("edit");
+    for _ in 0..50 {
+        if host.compiles.load(Ordering::SeqCst) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        host.compiles.load(Ordering::SeqCst) >= 1,
+        "a source edit triggers a compile"
+    );
+}
+
 /// §10.2: a saved Port file triggers one compile; ignored paths do not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn watcher_recompiles_on_relevant_changes_only() {

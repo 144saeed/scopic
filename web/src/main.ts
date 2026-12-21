@@ -82,6 +82,8 @@ export class ScopicApp {
   private layer: HTMLElement | null = null;
   /** The Port rendered in `layer` (for in-place reconciliation). */
   private shown: PortIR | null = null;
+  /** A live update that arrived during a transition. */
+  private deferred: PortIR | null = null;
   private crumbs!: HTMLOListElement;
   private upBtn!: HTMLButtonElement;
   private announcer!: HTMLElement;
@@ -205,7 +207,13 @@ export class ScopicApp {
     const layer = this.layer;
     const before = this.shown;
     if (port.id !== this.state.current || !layer || !before) return;
-    this.motion.settle();
+    // Subscribing to a Port answers with its current shard: nothing to redraw.
+    if (port.content_hash === before.content_hash) return;
+    // Never cut a zoom short (MG-1 is for user input): apply when it has finished.
+    if (this.motion.busy) {
+      this.deferred = port;
+      return;
+    }
     const body = layer.querySelector<HTMLElement>(".sc-port-body");
     const article = layer.querySelector<HTMLElement>(".sc-port-stage");
     const fresh = this.renderLayer(port);
@@ -346,6 +354,9 @@ export class ScopicApp {
         inn.style.transform = "";
         inn.style.opacity = "";
         if (this.layer !== inn) return;
+        const deferred = this.deferred;
+        this.deferred = null;
+        if (deferred) this.applyPort(deferred);
         if (effect.announce) {
           this.announce(announcement(effect.announce, port.id, this.index));
         }
