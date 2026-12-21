@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `PRODUCT_BLUEPRINT.md` |
-| **Status** | 🔒 **LOCKED** — v2.0 |
+| **Status** | 🔒 **LOCKED** — v2.1 |
 | **Date locked** | 2026-12-13 |
-| **Last amended** | 2026-12-14 — v2.0: D-02 superseded by D-02a (§0.3: reversal of a locked decision) |
+| **Last amended** | 2026-12-21 — v2.1: D-12 Diagram Portals (§0.3: additive). Earlier: 2026-12-14 — v2.0: D-02 superseded by D-02a (§0.3: reversal of a locked decision) |
 | **Phase** | Phase 1 — Product Definition (complete) |
 | **Next document** | `CORE_ARCHITECTURE.md` (Phase 2 — Core System Architecture & Rust/TS Engineering) |
 | **Owner** | Rojin |
@@ -79,6 +79,7 @@
 | **D-09** | **Local-first, zero-server.** v1 requires no account, no server, no network, and no LLM. Exported bundles run fully offline. | 🔒 LOCKED | Zero-friction adoption; trust; longevity of research artifacts. |
 | **D-10** | **Drift detection is core, not optional.** `scopic check` is a v1.0 must-have. | 🔒 LOCKED | Without it, maps rot like every other kind of documentation and the product's central promise fails. |
 | **D-11** | **Tech direction:** Rust core CLI/engine + lightweight embedded TypeScript web shell. | 🔒 LOCKED (direction only) | Single static binary, speed, portability. Details are deferred to `CORE_ARCHITECTURE.md`. |
+| **D-12** | **Diagram Portals.** A node of a `{diagram}` MAY be declared a **portal** to a Port. Clicking the node **zooms into** that Port, emerging from the node's box; zooming out shrinks the Port back into the same box. A diagram portal is a containment edge exactly like a `{portal}` card (D-05): it takes part in canonical-parent inference, and a node pointing at a non-child is a **teleport**. The child Port may hold its own diagram with its own portals, so diagrams nest to any depth. The diagram itself stays **authored** diagram-as-code (D-07, D-08); ScOpic does **not** generate diagrams from code (no call-graph extraction, §9.4 Rejected). Every diagram portal is also listed as an ordinary link below the diagram, so keyboard, screen-reader, reduced-motion and not-yet-rendered paths keep working. **Affects:** §5 (`{diagram}` row), D-05 (one more containment-edge source), `CORE_ARCHITECTURE.md` §0.2, §4.4, §5.3, §6.5.5, §12.6, §14.4, §15, §18, §20. | 🔒 LOCKED (2026-12-21) | **Before:** diagrams were read-only pictures (v2.0, §5 `{diagram}` row "rendered read-only"); zoom started only from portal cards. **Why changed:** a system overview is naturally a diagram, and "click a box → zoom into that part → see its own diagram" is the core ScOpic promise (semantic zoom) applied to the most common overview form. **Assumed:** authors already write Mermaid/Graphviz/D2/SVG overviews; node ids are stable enough to be referenced (the same assumption as symbol paths for anchors). **Kept:** no diagram editor (§9.4), no free-form canvas (D-08), Mermaid still runs with `securityLevel: "strict"` (no click callbacks: the shell attaches navigation itself). |
 
 ---
 
@@ -356,7 +357,7 @@ Researchers and developers working on complex computational codebases (numerical
 | `{anchor}` | Directive | A **live code slice** bound to a code symbol or region; MAY declare which equation it implements |
 | `{plot}` | Directive | An interactive plot from a data/spec file (Plotly JSON, Vega-Lite) |
 | `{embed}` | Directive | A sandboxed HTML embed (custom visualisations, exported notebook outputs) |
-| `{diagram}` | Directive | Diagram-as-code (Mermaid, D2, Graphviz, SVG, `.excalidraw` files) rendered read-only |
+| `{diagram}` | Directive | Diagram-as-code (Mermaid, D2, Graphviz, SVG, `.excalidraw` files) rendered read-only; since v2.1 its nodes MAY be **portals** that zoom into child Ports (D-12) |
 | `{port}` | Role | An inline **cross-link** to another Port (teleport) |
 | `{sym}` | Role | An inline reference to a code symbol (hover preview, click to reveal its anchor) |
 
@@ -781,4 +782,4 @@ Each hook is a **product requirement** that `CORE_ARCHITECTURE.md` **MUST** sati
 
 ---
 
-*End of `PRODUCT_BLUEPRINT.md` — v2.0, LOCKED 2026-12-13, amended 2026-12-14 (D-02a).*
+*End of `PRODUCT_BLUEPRINT.md` — v2.1, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12).*
