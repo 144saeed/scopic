@@ -1490,7 +1490,9 @@ dependencies = [
  "scopic-ir",
  "scopic-myst",
  "scopic-plugin-api",
+ "scopic-shell",
  "scopic-source",
+ "serde_json",
  "thiserror",
 ]
 

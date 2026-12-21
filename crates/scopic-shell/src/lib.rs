@@ -126,16 +126,101 @@ pub struct JsRuntime {
 /// Matches the IR's kebab-case serialisation (`mermaid`, `plotly-basic`, …).
 pub type RuntimeKindName = &'static str;
 
+/// Pinned Plotly version, shared by the three partial bundles.
+pub const PLOTLY_VERSION: &str = "4.3.1";
+
+/// Pinned Vega version (the runtime also carries Vega-Lite, vega-embed and
+/// vega-interpreter; see `runtimes.toml`).
+pub const VEGA_VERSION: &str = "6.4.3";
+
+/// Trace types of `plotly-basic` (from the package README; §11.6).
+pub const PLOTLY_BASIC_TRACES: &[&str] = &["bar", "pie", "scatter"];
+
+/// Trace types of `plotly-cartesian` (a superset of basic; from the package README).
+pub const PLOTLY_CARTESIAN_TRACES: &[&str] = &[
+    "bar",
+    "box",
+    "contour",
+    "heatmap",
+    "histogram",
+    "histogram2d",
+    "histogram2dcontour",
+    "image",
+    "pie",
+    "scatter",
+    "scatterternary",
+    "violin",
+];
+
+const PLOTLY_LICENSE: &str = include_str!("../runtimes/plotly/LICENSE");
+
 /// Script-only runtimes, sorted by `name` (KaTeX, with CSS and fonts, is separate).
-pub static JS_RUNTIMES: &[JsRuntime] = &[JsRuntime {
-    kind: "mermaid",
-    name: "mermaid",
-    js: include_str!("../runtimes/mermaid/mermaid.min.js"),
-    version: MERMAID_VERSION,
-    title: "Mermaid",
-    spdx: "MIT",
-    license: include_str!("../runtimes/mermaid/LICENSE"),
-}];
+pub static JS_RUNTIMES: &[JsRuntime] = &[
+    JsRuntime {
+        kind: "mermaid",
+        name: "mermaid",
+        js: include_str!("../runtimes/mermaid/mermaid.min.js"),
+        version: MERMAID_VERSION,
+        title: "Mermaid",
+        spdx: "MIT",
+        license: include_str!("../runtimes/mermaid/LICENSE"),
+    },
+    JsRuntime {
+        kind: "plotly-basic",
+        name: "plotly-basic",
+        js: include_str!("../runtimes/plotly/plotly-basic.min.js"),
+        version: PLOTLY_VERSION,
+        title: "Plotly.js (basic)",
+        spdx: "MIT",
+        license: PLOTLY_LICENSE,
+    },
+    JsRuntime {
+        kind: "plotly-cartesian",
+        name: "plotly-cartesian",
+        js: include_str!("../runtimes/plotly/plotly-cartesian.min.js"),
+        version: PLOTLY_VERSION,
+        title: "Plotly.js (cartesian)",
+        spdx: "MIT",
+        license: PLOTLY_LICENSE,
+    },
+    JsRuntime {
+        kind: "plotly-full",
+        name: "plotly-full",
+        js: include_str!("../runtimes/plotly/plotly.min.js"),
+        version: PLOTLY_VERSION,
+        title: "Plotly.js",
+        spdx: "MIT",
+        license: PLOTLY_LICENSE,
+    },
+    JsRuntime {
+        kind: "vega",
+        name: "vega",
+        // One script, in dependency order; `;` guards against a missing final newline.
+        js: concat!(
+            include_str!("../runtimes/vega/vega.min.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-lite.min.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-interpreter.iife.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-embed.min.js"),
+            "\n"
+        ),
+        version: VEGA_VERSION,
+        title: "Vega 6.4.3, Vega-Lite 6.5.0, vega-embed 8.0.0, vega-interpreter 2.3.3",
+        spdx: "BSD-3-Clause",
+        license: concat!(
+            "-- vega --\n",
+            include_str!("../runtimes/vega/LICENSE-vega"),
+            "\n-- vega-lite --\n",
+            include_str!("../runtimes/vega/LICENSE-vega-lite"),
+            "\n-- vega-embed --\n",
+            include_str!("../runtimes/vega/LICENSE-vega-embed"),
+            "\n-- vega-interpreter --\n",
+            include_str!("../runtimes/vega/LICENSE-vega-interpreter")
+        ),
+    },
+];
 
 /// The script-only runtime for an IR runtime kind name, if it is one.
 #[must_use]
@@ -202,6 +287,8 @@ mod tests {
             );
             assert_eq!(pins[rt.name]["spdx"].as_str(), Some(rt.spdx), "{}", rt.name);
         }
+        let cartesian: std::collections::BTreeSet<_> = PLOTLY_CARTESIAN_TRACES.iter().collect();
+        assert!(PLOTLY_BASIC_TRACES.iter().all(|t| cartesian.contains(t)));
         let names: Vec<&str> = JS_RUNTIMES.iter().map(|r| r.name).collect();
         let mut sorted = names.clone();
         sorted.sort_unstable();

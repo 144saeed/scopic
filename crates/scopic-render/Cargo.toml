@@ -14,7 +14,9 @@
     scopic-ir.workspace = true
     scopic-myst.workspace = true
     scopic-plugin-api.workspace = true
+    scopic-shell.workspace = true
     scopic-source.workspace = true
+    serde_json.workspace = true
     thiserror.workspace = true
 
     [lints]

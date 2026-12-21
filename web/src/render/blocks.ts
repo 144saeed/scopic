@@ -9,6 +9,7 @@ import type {
   PortalIR,
 } from "../ir/generated";
 import { renderDiagram } from "./diagram";
+import { renderPlot } from "./plot";
 import {
   type InlineRenderContext,
   renderInlines,
@@ -286,6 +287,8 @@ function renderSingleBlock(
     }
     case "diagram":
       return renderDiagram(block, callbacks.resolveAssetUrl, inlineCtx);
+    case "plot":
+      return renderPlot(block, callbacks.resolveAssetUrl, inlineCtx);
     case "portal_grid": {
       const grid = document.createElement("section");
       grid.className = "sc-portal-grid";

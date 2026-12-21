@@ -32,6 +32,17 @@ The Python driver builds the initial hot spot and calls the same update rule
 :caption: Running an experiment
 ```
 
+Running the same step past the limit shows why the safety factor matters. Below
+$r = 1/2$ the hot spot decays; above it, round-off-sized wiggles grow by orders of
+magnitude within a few hundred steps
+(`results/make_results.py` regenerates the data):
+
+```{plot} results/growth.json
+:caption: Largest $|u|$ per step for $r$ below, at and above $1/2$
+:height: 340px
+:validates: stability
+```
+
 Typical use from Rust:
 
 ```rust

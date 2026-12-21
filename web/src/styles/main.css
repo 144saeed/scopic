@@ -594,6 +594,34 @@ body {
   color: var(--sc-muted);
 }
 
+/* {plot} (§6.5.3) */
+.sc-plot {
+  margin: 1.5rem 0;
+}
+
+.sc-plot-host {
+  width: 100%;
+}
+
+.sc-plot-status {
+  margin: 0;
+  padding: 1rem;
+  font-size: 0.86rem;
+  color: var(--sc-muted);
+  text-align: center;
+}
+
+.sc-plot-error {
+  color: var(--sc-danger, #b42318);
+}
+
+.sc-plot-caption {
+  margin-top: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--sc-muted);
+  text-align: center;
+}
+
 .sc-related-panel {
   margin-top: 2.25rem;
   padding-top: 1.25rem;

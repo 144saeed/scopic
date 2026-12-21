@@ -43,3 +43,62 @@ spdx = "MIT"
 [mermaid.files]
 "mermaid/mermaid.min.js" = "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5"
 "mermaid/LICENSE" = "15df3015b013b1cf80d70fcc108c59d5acb281dac7571379dc45c4e4e5be4aaf"
+
+# Plotly partial bundles (§11.6): smallest bundle that covers every trace type in the
+# map. Trace lists are vendored in `scopic-shell` (PLOTLY_*_TRACES) from each README.
+# Regenerate with: npm pack plotly.js-{basic,cartesian}-dist-min@<v> plotly.js-dist-min@<v>
+[plotly-basic]
+version = "4.3.1"
+source = "https://registry.npmjs.org/plotly.js-basic-dist-min/-/plotly.js-basic-dist-min-4.3.1.tgz"
+tarball_sha256 = "468e71a317d2e91cefd56db9018c1122e664ad7cc8206ac7694e4f08dcbd2d2d"
+spdx = "MIT"
+
+[plotly-basic.files]
+"plotly/plotly-basic.min.js" = "ca71d82704e1e7fbc7cd0b8813845b048bbb0f56e4dae66188d2be2dc3f1f9aa"
+"plotly/LICENSE" = "8c45d9eaf50c2f72dd9c7ab9ef440788ba58a3538484b5c51c1f17d5128752e7"
+
+[plotly-cartesian]
+version = "4.3.1"
+source = "https://registry.npmjs.org/plotly.js-cartesian-dist-min/-/plotly.js-cartesian-dist-min-4.3.1.tgz"
+tarball_sha256 = "6307cfc6e86b0ec07deaff387a3356e682e7f9d2dac8a954eb0fda68698fa1f4"
+spdx = "MIT"
+
+[plotly-cartesian.files]
+"plotly/plotly-cartesian.min.js" = "4c6bb2b6aca3a7d4c74de27e389047622ad0568aa98617a24d26a69e42e9b845"
+
+[plotly-full]
+version = "4.3.1"
+source = "https://registry.npmjs.org/plotly.js-dist-min/-/plotly.js-dist-min-4.3.1.tgz"
+tarball_sha256 = "ad1696d45cd38eae47fc3a907bc14de86de9a48bbaccc32d73925bb32c1a33bb"
+spdx = "MIT"
+
+[plotly-full.files]
+"plotly/plotly.min.js" = "367a0bf2901fce0962aa5eb7b2313b80b09e07fb14a2b19703218717bb21db4f"
+
+# Vega runtime = vega + vega-lite + vega-interpreter + vega-embed, loaded as one script in
+# that order. Expressions are evaluated by vega-interpreter, never by `new Function`
+# (CSP, §11.9). vega-interpreter ships as an ES module only, so its IIFE is built:
+#   esbuild build/vega-interpreter.js --bundle --minify --format=iife \
+#     --global-name=vegaInterpreter --alias:vega-util=vega/vega-interpreter.build.js \
+#     --legal-comments=none     (esbuild 0.28.2, from web/node_modules)
+[vega]
+version = "6.4.3"
+source = "https://registry.npmjs.org/vega/-/vega-6.4.3.tgz"
+tarball_sha256 = "b56fa7807a30df16f950cc6d023e3c440a86e720f374c5f31991a9dc70676fea"
+spdx = "BSD-3-Clause"
+also = [
+  "https://registry.npmjs.org/vega-lite/-/vega-lite-6.5.0.tgz 811230a6bfd2cdbfc359d0c38f624a90df86657b7f251b67be88bcc4eee32b7f",
+  "https://registry.npmjs.org/vega-embed/-/vega-embed-8.0.0.tgz c8dd4741cfb5bf210f8712a9da0d66d2ccd8536ba86cee5bc6f98684d7514475",
+  "https://registry.npmjs.org/vega-interpreter/-/vega-interpreter-2.3.3.tgz 9022bb5811139863181bec2f6ccce7b9923ab02c64332b70a69115ee8af4a0f4",
+]
+
+[vega.files]
+"vega/vega.min.js" = "6169dcfaa45a2083ab6021de79a8846d91ce76757e79745407f822ac8c61ddfe"
+"vega/vega-lite.min.js" = "83e215e84e308ee8688fa6503ba0f1cf8a3c05c0d61df2841a0b92bf86809e00"
+"vega/vega-interpreter.iife.js" = "fbe5a93e85bcd3b45773eb6111b09fed0c0ae4142d013544cc03c5898370df91"
+"vega/vega-interpreter.build.js" = "535f5186e963227f9ba66c943730d51378f4c02916ade1d37cc1631ed28af69a"
+"vega/vega-embed.min.js" = "02a2199589849cce64a5014f23920fc3c8dc5b42d6636696678369546000d37e"
+"vega/LICENSE-vega" = "63727832aaf62004a2b249c933e327f3c90caf49e41a72f4bf436edf632cbda8"
+"vega/LICENSE-vega-lite" = "f618900fd0d64046963b29f40590cdd1e341a2f41449f99110d82fd81fea808c"
+"vega/LICENSE-vega-embed" = "32df67148f0fc3db0eb9e263a7b75d07f1eb14c61955005a4a39c6918d10d137"
+"vega/LICENSE-vega-interpreter" = "63727832aaf62004a2b249c933e327f3c90caf49e41a72f4bf436edf632cbda8"
