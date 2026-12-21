@@ -45,7 +45,19 @@ enum Next {
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
+/// Next message, skipping `Compiling` hints: whether one is sent depends on how
+/// long a compile takes (> 150 ms), which varies with the machine (slow CI runners,
+/// Windows panic handling). Tests of the hint itself use [`recv_any`].
 async fn recv(ws: &mut Ws) -> ServerMsg {
+    loop {
+        let msg = recv_any(ws).await;
+        if !matches!(msg, ServerMsg::Compiling { .. }) {
+            return msg;
+        }
+    }
+}
+
+async fn recv_any(ws: &mut Ws) -> ServerMsg {
     loop {
         let msg = tokio::time::timeout(Duration::from_secs(10), ws.next())
             .await
@@ -275,8 +287,14 @@ async fn unchanged_maps_are_not_broadcast_and_only_slow_compiles_hint() {
 
     host.delay_ms.store(400, Ordering::SeqCst);
     live.request_compile();
-    assert!(matches!(recv(&mut ws).await, ServerMsg::Compiling { .. }));
-    assert!(matches!(recv(&mut ws).await, ServerMsg::MapUpdated { .. }));
+    assert!(matches!(
+        recv_any(&mut ws).await,
+        ServerMsg::Compiling { .. }
+    ));
+    assert!(matches!(
+        recv_any(&mut ws).await,
+        ServerMsg::MapUpdated { .. }
+    ));
 }
 
 /// §7.7 "Mark reviewed" and §10.8 open-in-editor over the socket.
