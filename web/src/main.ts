@@ -37,6 +37,13 @@ import {
   systemMotionPrefs,
 } from "./motion/engine";
 import { renderBlocks, TELEPORT_DESC_ID } from "./render/blocks";
+import {
+  blockKey,
+  captureAnchor,
+  reconcileBlocks,
+  restoreAnchor,
+  type ScrollAnchor,
+} from "./render/reconcile";
 import { inlinesToPlainText, renderInlines } from "./render/inlines";
 
 const LINK_TYPES: readonly LinkTypeIR[] = [
@@ -73,6 +80,8 @@ export class ScopicApp {
 
   private stage!: HTMLElement;
   private layer: HTMLElement | null = null;
+  /** The Port rendered in `layer` (for in-place reconciliation). */
+  private shown: PortIR | null = null;
   private crumbs!: HTMLOListElement;
   private upBtn!: HTMLButtonElement;
   private announcer!: HTMLElement;
@@ -165,6 +174,7 @@ export class ScopicApp {
 
   /** A new manifest: refresh chrome; leave a removed Port for the root. */
   applyMap(manifest: MapIR, changed: readonly PortId[], removed: readonly PortId[]): void {
+    const previous = this.index;
     this.index = new MapIndex(manifest);
     this.dataSource.evict?.([...changed, ...removed]);
     this.setBanner(null);
@@ -174,25 +184,83 @@ export class ScopicApp {
     const current = this.state.current;
     if (current === null) return;
     if (removed.includes(current) || !this.index.has(current)) {
+      // §12.11 step 5: the nearest surviving ancestor, else the root.
+      const ancestors = previous.has(current) ? previous.chain(current).map((p) => p.id) : [];
+      const target =
+        ancestors.reverse().find((id) => id !== current && this.index.has(id)) ?? this.index.root;
       this.showToast("This Port was removed");
-      void this.dispatch({ type: "DEEP_LINK", port: this.index.root, focus: null });
+      void this.dispatch({ type: "DEEP_LINK", port: target, focus: null });
       return;
     }
     this.updateChrome(current);
   }
 
-  /** A pushed Port: cache it; re-render in place if it is on screen (no navigation). */
+  /**
+   * A pushed Port: cache it; if it is on screen, update it **in place** (§12.11):
+   * unchanged blocks keep their DOM, the reader's block stays where it was, focus
+   * stays in a surviving block. No navigation, no zoom reset.
+   */
   applyPort(port: PortIR): void {
     this.dataSource.prime?.(port);
-    const old = this.layer;
-    if (port.id !== this.state.current || !old) return;
+    const layer = this.layer;
+    const before = this.shown;
+    if (port.id !== this.state.current || !layer || !before) return;
     this.motion.settle();
-    const top = old.scrollTop;
-    const inn = this.renderLayer(port);
-    inn.dataset.active = "";
-    this.stage.replaceChild(inn, old);
-    inn.scrollTop = top;
-    this.layer = inn;
+    const body = layer.querySelector<HTMLElement>(".sc-port-body");
+    const article = layer.querySelector<HTMLElement>(".sc-port-stage");
+    const fresh = this.renderLayer(port);
+    const freshBody = fresh.querySelector<HTMLElement>(".sc-port-body");
+    const freshArticle = fresh.querySelector<HTMLElement>(".sc-port-stage");
+    if (!body || !article || !freshBody || !freshArticle) return;
+
+    const focused = document.activeElement;
+    const hadFocus = focused instanceof HTMLElement && layer.contains(focused);
+    const anchor = captureAnchor(layer, body);
+
+    const context = String(this.index.manifest.map.show_drift);
+    const oldKeys = new Map(
+      withoutTitleHeading(before).map((b) => [b.id, blockKey(b, before.diagnostics, context)]),
+    );
+    const newKeys = new Map(
+      withoutTitleHeading(port).map((b) => [b.id, blockKey(b, port.diagnostics, context)]),
+    );
+    reconcileBlocks(body, freshBody, (id) => oldKeys.get(id) === newKeys.get(id));
+
+    // Title, footnotes and the Related panel are small: take them from the fresh render.
+    const title = article.querySelector(".sc-port-title");
+    const freshTitle = freshArticle.querySelector(".sc-port-title");
+    if (title && freshTitle) title.replaceChildren(...Array.from(freshTitle.childNodes));
+    for (const sel of [".sc-footnotes", ".sc-related-panel"]) {
+      article.querySelector(sel)?.remove();
+      const next = freshArticle.querySelector(sel);
+      if (next) article.appendChild(next);
+    }
+    layer.setAttribute("aria-label", this.index.title(port.id));
+    this.shown = port;
+
+    restoreAnchor(layer, body, anchor);
+    if (hadFocus) {
+      const el = focused as HTMLElement;
+      if (!el.isConnected) {
+        this.focusNearestHeading(layer, anchor);
+      } else if (document.activeElement !== el) {
+        el.focus({ preventScroll: true }); // a moved node loses focus
+      }
+    }
+  }
+
+  /** §12.11 step 6: focus the heading of the nearest surviving block, else the title. */
+  private focusNearestHeading(layer: HTMLElement, anchor: ScrollAnchor | null): void {
+    const start = anchor ? anchor.order.indexOf(anchor.id) : -1;
+    for (let i = start; i >= 0; i--) {
+      const el = layer.querySelector<HTMLElement>(`[data-block-id="${cssEscape(anchor!.order[i]!)}"]`);
+      if (el && /^H[1-6]$/.test(el.tagName)) {
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        return;
+      }
+    }
+    layer.querySelector<HTMLElement>(".sc-port-title")?.focus({ preventScroll: true });
   }
 
   /** Dev: a short status message. */
@@ -262,6 +330,7 @@ export class ScopicApp {
 
     inn.dataset.active = "";
     this.layer = inn;
+    this.shown = port;
     this.updateChrome(port.id);
     this.options.onShow?.(port.id);
 

@@ -37,6 +37,10 @@ jobs:
         with:
           rustflags: ""
       - run: cargo test --workspace --locked
+      # §17.5 NFR-2: edit → recompiled map < 200 ms p95, measured on an optimised build.
+      - name: NFR-2 performance gate
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release --locked -p scopic-engine --test nfr2 -- --nocapture
 
   # IR-1: generated TS bindings and JSON Schema must match scopic-ir.
   gen-sync:
