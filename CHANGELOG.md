@@ -268,3 +268,18 @@ All notable changes to ScOpic will be documented in this file.
   - `--update` (new module roots only; user-owned files untouched by `generated_hash`).
   - `results/**/*.json` plot suggestions.
   - NFR-1 perf gate (`xtask gen-corpus`, < 3 s @ 50k LOC).
+
+### M5b — `init --update`, NFR-1 gate (§5.8.3–§5.8.4, §17.5) — M5 complete
+
+- **`scopic init --update`:** adds scaffold Ports only for module roots that have none yet. It never edits an existing file. New Ports declare `parent: <map root>`, so they show up as auto cards (`SCOP-T307`) without touching the Root. Their anchors are baselined, so `check` still passes. `--update` with no new roots prints "nothing changed". Without a map it exits 2.
+- **Known roots:** `[[scaffold]]` entries now record `module` (the target-relative module dir; optional, absent for the Root). For maps from M5a, which have no `module`, a root counts as known when a Port on disk or a `[[scaffold]]` entry has the id `init` would give it. A scaffold Port the author deleted therefore stays deleted.
+- **NFR-1 gate:**
+  - `cargo xtask gen-corpus <dir> [--lines N]` writes a deterministic Rust/C++/Python/Fortran corpus (`xtask/src/corpus.rs`, std only).
+  - `crates/scopic-cli/tests/nfr1.rs` includes the same file and times the real `scopic init` binary (registry, scan, parse, baseline) over 5 runs, then checks that the result passes `check --deny warnings`.
+  - CI runs it with `--release` on ubuntu: gate 3 s p95 at 50k LOC. Debug builds use 5k LOC and a 10 s bound.
+  - Measured in the sandbox (2 cores, release): **0.64 s** p95 for 51,206 lines, 850 files, 34 modules.
+- **Spec:** `CORE_ARCHITECTURE.md` v1.3, additive, §20.3 amendment log:
+  - `[[scaffold]].module` field.
+  - The `--update` known-root rule.
+  - `init` baselines its anchors.
+  - The "Results" scaffold Port (suggested `{plot}` blocks from `results/**/*.json`) moves to M6. Before `{plot}` exists, those blocks would make a fresh scaffold fail `check` with `SCOP-P102`.

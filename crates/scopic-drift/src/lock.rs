@@ -68,6 +68,10 @@ pub struct LockScaffold {
     pub port: String,
     pub file: String,
     pub generated_hash: String,
+    /// Target-relative module directory the Port was generated for (`""` = the
+    /// repository root); absent for the Root. `init --update` skips known modules.
+    #[serde(default)]
+    pub module: Option<String>,
 }
 
 /// Parsed `scop.lock`.
@@ -228,6 +232,7 @@ impl LockFile {
             field(&mut out, "port", Some(&s.port));
             field(&mut out, "file", Some(&s.file));
             field(&mut out, "generated_hash", Some(&s.generated_hash));
+            field(&mut out, "module", s.module.as_deref());
         }
         out
     }

@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.2 |
-| **Version** | v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.3 |
+| **Version** | v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -667,6 +667,7 @@ acked_rev     = "3f9c2a7d…"                    # OPTIONAL: target HEAD at ack 
 port           = "solver"
 file           = "solver/index.md"
 generated_hash = "…"                           # blake3 of file bytes as generated
+module         = "src/solver"                  # OPTIONAL (v1.3): target-relative module dir; absent for the Root
 ```
 
 **Lock rules**
@@ -1356,7 +1357,7 @@ Inputs: `IdTable`, `portals: Vec<(from_port, to_port, block, position)>`, `expli
 | `README.md` | Seeds the Root Port (copied text, with heading levels shifted so that the H1 becomes the title) |
 | `*.bib` | Added to `[bibliography].files` |
 | `*.tex` | Listed in a "Paper" section of the Root Port (links only in v0.x) |
-| `results/**/*.json` with Plotly (`data` + `layout`) or Vega-Lite (`$schema` contains `vega-lite`) | Suggested `{plot}` blocks in a "Results" scaffold Port |
+| `results/**/*.json` with Plotly (`data` + `layout`) or Vega-Lite (`$schema` contains `vega-lite`) | Suggested `{plot}` blocks in a "Results" scaffold Port. **v1.3:** generated from M6 on, when `{plot}` exists (a scaffold must compile cleanly) |
 
 #### 5.8.2 Output
 
@@ -1378,6 +1379,7 @@ For very large repositories (NFR-5), `init` parses at most **2,000 files** and s
 #### 5.8.4 Idempotency (G-6)
 
 - If `scop.toml` exists, `scopic init` **refuses** with guidance. `scopic init --update` adds scaffold Ports **only for new module roots** and never modifies existing files.
+- **v1.3 — which roots are new:** a module root is known when a `[[scaffold]]` entry records it in `module`, or (maps generated before `module` existed) when a Port on disk or a `[[scaffold]]` entry already has the id `init` would give it. A scaffold Port the author deleted therefore stays deleted. New Ports declare `parent: <map root>` (the Root file is not edited), so they appear as auto cards (`SCOP-T307`). `init` and `init --update` baseline the new anchors, so `scopic check` passes on the result.
 - A scaffold file is considered **user-owned** as soon as its bytes differ from `[[scaffold]].generated_hash`. User-owned files are never touched, even by `--update`.
 
 ### 5.9 Failure Semantics (G-5, NFR-14, AP-8)
@@ -2837,11 +2839,11 @@ Normaliser v1 (§7.5), lockfile read/write (§3.5), S1–S4 chain, Fresh/Moved/C
 
 ### M5 — Scaffold (`init`)
 
-Detection (§5.8.1), generation, README seeding, `.gitignore`, scaffold tracking in the lock, `--update`, idempotency, budgets. **Exit:** NFR-1 gate green; golden path minutes 1:00–3:00 reproducible.
+Detection (§5.8.1), generation, README seeding, `.gitignore`, scaffold tracking in the lock, `--update`, idempotency, budgets. **Exit:** NFR-1 gate green; golden path minutes 1:00–3:00 reproducible. *(v1.3: the "Results" scaffold Port moves to M6.)*
 
 ### M6 — Content Runtimes
 
-`{plot}` (Plotly auto partial bundle selection, Vega-Lite/Vega), `{embed}` sandbox + resize protocol, `{diagram}` (SVG sanitisation, Mermaid lazy, opt-in `dot`/`d2`), runtime lazy activation in all three transports, deferred hydration (MG-6), size report and budgets (§11.7). **Exit:** golden path minute 7:30 reproducible; embed isolation e2e green.
+`{plot}` (Plotly auto partial bundle selection, Vega-Lite/Vega), `{embed}` sandbox + resize protocol, `{diagram}` (SVG sanitisation, Mermaid lazy, opt-in `dot`/`d2`), runtime lazy activation in all three transports, deferred hydration (MG-6), size report and budgets (§11.7); *(v1.3)* the `init` "Results" scaffold Port with suggested `{plot}` blocks (§5.8.1). **Exit:** golden path minute 7:30 reproducible; embed isolation e2e green.
 
 ### M6.5 — Diagram Portals (D-12, added in v1.2)
 
@@ -2944,7 +2946,8 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | --- | --- | --- | --- | --- | --- |
 | v1.1 | 2026-12-14 | Map directory `.scopic/` (D-02a) | `.scop/` | Confusion with `.scope/` | §3.1, §3.2 |
 | v1.2 | 2026-12-21 | Diagram Portals (D-12), additive; IR 1.0 → 1.1 (new optional field) | `{diagram}` read-only; zoom only from portal cards (§6.5.5 v1.1, M6) | Semantic zoom from overview diagrams, nesting to any depth; requested by the owner after M4 (live tour) | §0.2, §4.4, §5.3, §6.5.5a, §12.6.2a, §14.4, §15, §18 (M6.5), §20.1 |
+| v1.3 | 2026-12-21 | `[[scaffold]].module` (optional lock field); `init --update` known-root rule; `init` baselines anchors; "Results" scaffold Port moved from M5 to M6 | Lock entries named only `port`/`file`; §5.8.4 did not say how a root is recognised as known; results plots in M5 | `--update` must recognise modules even after a Port is renamed or deleted; a `{plot}` block before M6 would make a fresh scaffold fail `check` (`SCOP-P102`) | §3.5, §5.8.1, §5.8.4, §18 (M5) |
 
 ---
 
-*End of `CORE_ARCHITECTURE.md` — v1.2, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12).*
+*End of `CORE_ARCHITECTURE.md` — v1.3, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12; v1.3 scaffold tracking).*
