@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.1 |
-| **Version** | v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.2 |
+| **Version** | v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
-| **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.0 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
+| **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
 | **Owner** | Saeed Oveisi |
 | **License** | MIT OR Apache-2.0 |
 | **Dependency versions** | Verified against crates.io and npm on 2026-12-13 (§2.6, §12.7) |
@@ -65,6 +65,7 @@
 | D-09 Local-first, zero-server | §11 (offline bundles), §14 (no telemetry, no network) |
 | D-10 Drift detection is core | §7 |
 | D-11 Rust core + TS shell | §1, §2, §12 |
+| D-12 Diagram Portals | §4.4 (`DiagramPortalIR`), §5.3, §6.5.5, §12.6.2a, §14.4, §15, §18 (M6.5) |
 
 ### 0.3 Compliance Matrix — Topology Rules
 
@@ -901,7 +902,8 @@ pub enum BlockKindIR {
                    label: Option<LabelId> },
     Embed        { asset: AssetRefIR, height: String, caption: Option<Vec<InlineIR>>,
                    sandbox: Vec<SandboxTokenIR> },
-    Diagram      { source: DiagramSourceIR, caption: Option<Vec<InlineIR>>, label: Option<LabelId> },
+    Diagram      { source: DiagramSourceIR, caption: Option<Vec<InlineIR>>, label: Option<LabelId>,
+                   portals: Vec<DiagramPortalIR> },   // D-12 (IR 1.1); [] when none, omitted on the wire
     Html         { sanitized: String },        // only reachable when raw HTML is present (sanitised)
     Bibliography,                              // marker: render PortIR.bibliography here (auto-appended)
     Error        { diagnostic: u32 },          // index into PortIR.diagnostics (G-5 placeholder)
@@ -975,6 +977,12 @@ pub struct AssetRefIR  { pub hash: Hash128, pub mime: String, pub bytes: u64, pu
 
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DiagramSourceIR { Svg { asset: AssetRefIR }, Mermaid { code: String } }
+
+/// D-12: one diagram node that zooms (or teleports) into a Port. Order = order in `:portals:`.
+pub struct DiagramPortalIR {
+    pub node: String,                          // node key as written by the author (§6.5.5)
+    pub card: PortalIR,                        // same semantics as a portal card: kind, title, summary
+}
 
 #[serde(rename_all = "kebab-case")]
 pub enum SandboxTokenIR { AllowScripts, AllowPopups, AllowDownloads }  // NEVER allow-same-origin (§14.4)
@@ -1156,7 +1164,7 @@ export type BlockKindIR =
   | ({ type: "anchor" } & AnchorIR)
   | { type: "plot"; asset: AssetRefIR; plot_kind: "plotly" | "vega_lite" | "vega"; runtime: RuntimeKindIR; height: string; caption: InlineIR[] | null; label: LabelId | null }
   | { type: "embed"; asset: AssetRefIR; height: string; caption: InlineIR[] | null; sandbox: SandboxTokenIR[] }
-  | { type: "diagram"; source: DiagramSourceIR; caption: InlineIR[] | null; label: LabelId | null }
+  | { type: "diagram"; source: DiagramSourceIR; caption: InlineIR[] | null; label: LabelId | null; portals?: DiagramPortalIR[] }
   | { type: "html"; sanitized: string } | { type: "bibliography" }
   | { type: "error"; diagnostic: number } | { type: "custom"; renderer: string; data: unknown };
 export interface PortalIR {
@@ -1182,6 +1190,7 @@ export interface AnchorRefIR { port: PortId; key: AnchorKey; block: BlockId }
 export interface LabelRefIR { label: LabelId; port: PortId; block: BlockId; number: string | null }
 export interface AssetRefIR { hash: Hash128; mime: string; bytes: number; ext: string }
 export type DiagramSourceIR = { type: "svg"; asset: AssetRefIR } | { type: "mermaid"; code: string };
+export interface DiagramPortalIR { node: string; card: PortalIR }   // D-12, IR 1.1
 export type SandboxTokenIR = "allow-scripts" | "allow-popups" | "allow-downloads";
 export type EmphasisIR = "primary" | "normal" | "minor";
 export type AlignIR = "none" | "left" | "center" | "right";
@@ -1280,6 +1289,8 @@ export type ClientMsg =
 ### 5.3 Topology Resolution Algorithm — answers Blueprint Q3
 
 Inputs: `IdTable`, `portals: Vec<(from_port, to_port, block, position)>`, `explicit_parent: Map<PortId, PortId>`, `config.map.root`.
+
+> **v1.2 (D-12):** `portals` also contains every **diagram portal** (§6.5.5a), with `position = (block position, index in :portals:)`. All steps below treat it exactly like a `{portal}` card: it counts for inference (step 3) and ambiguity (T305), a diagram portal to a non-child becomes `PortalKindIR::Teleport` (step 7), and a child with a diagram portal in its parent gets **no** auto card (step 8).
 
 1. **Root (T-1).** `root = config.map.root`. Missing → `SCOP-T301` fatal for build/check; in dev the shell shows a fatal banner. The root's `parent:`, if set, is ignored with `SCOP-T302` warning.
 2. **Explicit parent wins.** For every non-root Port `p` with `parent: q`: `q` must exist (`SCOP-T308` error → treated as absent); set `parent(p) = q`.
@@ -1535,9 +1546,28 @@ body         := remaining lines (first blank line after options optional)
 | --- | --- |
 | Argument | Optional path: `.svg` (including `.excalidraw.svg`), `.mmd`/`.mermaid`, `.dot`/`.gv`, `.d2` |
 | Body | Inline source when no argument (requires `:lang:`) |
-| Options | `:lang:` `svg\|mermaid\|dot\|d2` · `:caption:` · `:name:` |
+| Options | `:lang:` `svg\|mermaid\|dot\|d2` · `:caption:` · `:name:` · `:portals:` (D-12, below) |
 | Rendering | **svg** → sanitised (ammonia SVG profile: no scripts, no foreign objects, no external hrefs) and stored as an asset. **mermaid** → client-side, lazy Mermaid runtime, `securityLevel: "strict"`. **dot/d2** → rendered at compile time **only if** listed in `[build].diagram_tools` (see §3.2) and the tool is on `PATH`; output SVG is sanitised and content-addressed by `(tool, tool --version, source)`. Tool missing → `SCOP-B604` + source shown as code. |
-| Compiles to | `Diagram` block |
+| Compiles to | `Diagram` block (with `portals`, D-12) |
+
+##### 6.5.5a Diagram Portals (D-12, added in v1.2)
+
+```markdown
+:::{diagram} overview.mmd
+:caption: Solver overview
+:portals: assemble -> galerkin-assembly, solve -> time-loop, bc -> boundary-conditions
+:::
+```
+
+| Part | Spec |
+| --- | --- |
+| Grammar | `:portals:` = comma-separated `node -> port-id` pairs. `node` is the author's node key; `port-id` is a Port id or alias. A node appears at most once (`SCOP-T309` error otherwise; the first pair wins) |
+| Node key per language | **mermaid:** the flowchart / class / state node id as written in the source (`A[Assemble]` → `A`). **dot:** the node name (Graphviz emits it as the node `<title>`). **d2:** the shape key. **svg:** an element `id`. The shell matches keys to rendered elements through the attribute each pinned renderer emits; this mapping is covered by a shell test per renderer and pinned version (§17) |
+| Supported diagram kinds | Mermaid `flowchart`/`graph`, `classDiagram`, `stateDiagram-v2`; all dot, d2 and svg. Portals on any other Mermaid kind → `SCOP-T311` warning; the portals still work through the link list below |
+| Compile-time checks | Unknown Port → `SCOP-T310` error; the pair is dropped. Node not found: for svg/dot/d2 the engine checks the produced SVG → `SCOP-T309` error. For Mermaid the engine performs a **lexical** check of node ids (no Mermaid in Rust) and emits `SCOP-T309` only when the id clearly does not occur; anything it cannot decide is left to the shell (below) |
+| Topology | Each pair is a portal edge `(this Port → port-id, block, position)` for §5.3. Position = (block position, index in `:portals:`), so children reached through a diagram are ordered by the diagram's place in the document, then by the `:portals:` order |
+| Rendering | The diagram renders as before. The shell then makes every matched node a focusable link (`role="link"`, `tabindex="0"`, `aria-label` = card title) and styles it by `card.kind` (child vs teleport, same tokens as cards). Under the diagram a compact **portal list** of real `<a href="#/id">` links is always rendered (keyboard, screen reader, print, no-JS, reduced motion, unmatched nodes, and the period before a lazy diagram is hydrated) |
+| Mermaid source | `click` / `callback` / `href` lines in Mermaid source are ignored by `strict`; the engine also strips them and emits `SCOP-T312` hint ("use `:portals:`"). Navigation is attached by the shell only |
 
 #### 6.5.6 Roles
 
@@ -2297,6 +2327,13 @@ Child layer C (origin 0 0, laid out at identity, filling the stage, scrollTop pe
 2. Play the exact reverse keyframes: C goes identity → `translate(cx − kW/2, cy − kH/2) scale(k)` with opacity 1 → 0; P goes `translate(tx,ty) scale(s)` → identity with opacity 0 → 1.
 3. **Multi-level** (`levels > 1`, e.g. `ROOT`): a single motion using the branch card in the target (`via`). Intermediate levels are not animated, and the breadcrumb collapses in one step.
 
+#### 12.6.2a Zoom From a Diagram Node (D-12, added in v1.2)
+
+- The mathematics of §12.6.2–§12.6.3 are unchanged. Only the source rect changes: `c` is the **node's** bounding box in stage coordinates (`getBoundingClientRect` of the rendered node group), instead of the card's rect. Nodes are small, so `s` is larger; the ≤ 300 ms clamp (§12.6.4) still applies, and MG-7 degradation may fall back to a crossfade.
+- **Zoom-out** needs the node rect in the parent. The parent's diagram is therefore hydrated **before** measuring (an exception to deferred hydration, §12.6.8, for this one block only). If hydration fails or takes longer than one frame budget, `c` falls back to the portal-list entry, then to the diagram block's rect; the motion always runs.
+- The branch element recorded in navigation state (`via`) is `(block, node)` for diagram portals, so Back, Up and multi-level zoom-out return to the same node.
+- Focus after zoom-out returns to the node (or its portal-list entry when the node is unmatched).
+
 #### 12.6.4 Timing (MG-1, NFR-3)
 
 | Transition | Duration | Easing |
@@ -2510,7 +2547,7 @@ COMMANDS
 | SVG (figures, diagrams) | `ammonia` with SVG allowlist: no `<script>`, `<foreignObject>`, event handlers, or external `href`s |
 | Links | Only `http`, `https`, `mailto` and internal `#/` routes. `rel="noopener noreferrer"` on external links |
 | `{embed}` | `sandbox="allow-scripts …"`; **never** `allow-same-origin`, `allow-top-navigation`, `allow-forms`; inner CSP blocks network; postMessage validated by `source` |
-| Mermaid | `securityLevel: "strict"` (no HTML labels, no click callbacks) |
+| Mermaid | `securityLevel: "strict"` (no HTML labels, no click callbacks). Diagram Portals (D-12) do **not** relax this: the shell adds its own listeners to rendered nodes after render, and `click` lines are stripped at compile time (`SCOP-T312`) |
 | Plot JSON | Data only; Vega in interpreter mode (no `Function`/`eval`) |
 | Bibliography | Rendered to `InlineIR` (no raw HTML from `.bib`) |
 
@@ -2558,6 +2595,10 @@ COMMANDS
 | **T306** | hint | Portal to non-child → teleport card |
 | **T307** | hint | Child without portal → auto card |
 | **T308** | error | `parent:` references unknown Port |
+| **T309** | error | Diagram portal: node not found in the diagram, or node listed twice (D-12) |
+| **T310** | error | Diagram portal: unknown Port id (D-12) |
+| **T311** | warning | Diagram portals on a Mermaid diagram kind without node mapping; only the portal list works (D-12) |
+| **T312** | hint | Mermaid `click`/`href` line stripped; use `:portals:` (D-12) |
 | **R401** | error | Unknown Port reference |
 | **R402** | error | Unknown label |
 | **R403** | error | Duplicate label |
@@ -2802,6 +2843,10 @@ Detection (§5.8.1), generation, README seeding, `.gitignore`, scaffold tracking
 
 `{plot}` (Plotly auto partial bundle selection, Vega-Lite/Vega), `{embed}` sandbox + resize protocol, `{diagram}` (SVG sanitisation, Mermaid lazy, opt-in `dot`/`d2`), runtime lazy activation in all three transports, deferred hydration (MG-6), size report and budgets (§11.7). **Exit:** golden path minute 7:30 reproducible; embed isolation e2e green.
 
+### M6.5 — Diagram Portals (D-12, added in v1.2)
+
+`:portals:` parsing and validation (§6.5.5a, `SCOP-T309…T312`); diagram portals as topology edges (§5.3); IR 1.1 `DiagramPortalIR` + `IR_CHANGELOG.md`; shell node binding per renderer, portal list, node-origin zoom in/out (§12.6.2a), keyboard and announcements; showcase: a root overview diagram whose nodes zoom into Ports that hold their own diagrams (≥ 2 levels). **Exit:** e2e "click node → zoom → `#/child` → node in child diagram → zoom → Backspace twice → back at the same node"; property test: diagram portals obey T-1…T-6; reduced-motion and keyboard paths green.
+
 ### M7 — Static Folder Bundle & Determinism
 
 JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PARTY_LICENSES.txt`, determinism suite on 3 OSes (§17.2). **Exit:** DT-8 green.
@@ -2874,6 +2919,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | 0010 | Canonical parent: explicit > portal inference; directory layout carries no meaning | Accepted |
 | 0011 | npm optional per-platform packages (no postinstall downloads) | Accepted |
 | 0012 | Static musl Linux binaries for release tarballs | Accepted |
+| 0013 | Diagram nodes as portals: shell-attached navigation + always-present link list; no Mermaid click callbacks (D-12) | Accepted (2026-12-21) |
 
 ### 20.2 Deferred (explicitly out of v0.x scope, hooks in place)
 
@@ -2892,4 +2938,13 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 
 ---
 
-*End of `CORE_ARCHITECTURE.md` — v1.1, LOCKED 2026-12-13, amended 2026-12-14 (D-02a).*
+### 20.3 Amendment Log
+
+| Version | Date | Change | Before (assumed) | Why | Sections |
+| --- | --- | --- | --- | --- | --- |
+| v1.1 | 2026-12-14 | Map directory `.scopic/` (D-02a) | `.scop/` | Confusion with `.scope/` | §3.1, §3.2 |
+| v1.2 | 2026-12-21 | Diagram Portals (D-12), additive; IR 1.0 → 1.1 (new optional field) | `{diagram}` read-only; zoom only from portal cards (§6.5.5 v1.1, M6) | Semantic zoom from overview diagrams, nesting to any depth; requested by the owner after M4 (live tour) | §0.2, §4.4, §5.3, §6.5.5a, §12.6.2a, §14.4, §15, §18 (M6.5), §20.1 |
+
+---
+
+*End of `CORE_ARCHITECTURE.md` — v1.2, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12).*
