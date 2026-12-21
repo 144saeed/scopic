@@ -15,7 +15,10 @@ rm -rf "$scratch/.scopic/dist"
 heat="$scratch/src/heat.rs"
 loop_md="$scratch/.scopic/time-loop.md"
 
-"$bin" --map "$scratch" serve --port "$port" >"$scratch/serve.log" 2>&1 &
+# The log lives outside the scratch tree: a file the watcher can see would trigger a
+# rebuild on every line the server writes.
+log="$(mktemp "${TMPDIR:-/tmp}/scopic-demo-serve.XXXXXX")"
+"$bin" --map "$scratch" serve --port "$port" >"$log" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; echo; echo "Scratch copy kept at $scratch"' EXIT
 sleep 1.5
@@ -30,7 +33,7 @@ step() {
   echo "${dim}$2${off}"
   read -r -p "  ↵ to do it… " _
 }
-done_() { echo "  ✓ $1"; sleep 0.6; tail -n 1 "$scratch/serve.log" | sed 's/^/  server: /'; }
+done_() { echo "  ✓ $1"; sleep 0.6; tail -n 1 "$log" | sed 's/^/  server: /'; }
 
 echo "${bold}ScOpic live tour${off}  —  $url"
 echo "Keep the browser on the \"Inside the Time Loop\" page and scroll a little."

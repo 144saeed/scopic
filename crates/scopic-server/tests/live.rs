@@ -69,6 +69,7 @@ struct TestHost {
     locks: Mutex<Vec<Vec<String>>>,
     lock_file: Option<std::path::PathBuf>,
     opened: Mutex<Vec<(SpanOriginIR, String, u32)>>,
+    delay_ms: std::sync::atomic::AtomicU64,
 }
 
 impl TestHost {
@@ -79,6 +80,7 @@ impl TestHost {
             locks: Mutex::new(Vec::new()),
             lock_file,
             opened: Mutex::new(Vec::new()),
+            delay_ms: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -90,6 +92,7 @@ impl TestHost {
 impl DevHost for TestHost {
     fn compile(&self) -> Result<CompileOutput, String> {
         self.compiles.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(self.delay_ms.load(Ordering::SeqCst)));
         // Copy out first: a panic must not poison the lock.
         let mode = *self.next.lock().expect("lock");
         match mode {
@@ -176,10 +179,6 @@ async fn hello_subscribe_and_updates() {
     let edited = "---\nid: other\nparent: index\n---\n# Other\n\nEdited.\n";
     host.set(Next::Ok(INDEX, edited));
     live.request_compile();
-    assert!(matches!(
-        recv(&mut ws).await,
-        ServerMsg::Compiling { rev: 1 }
-    ));
     let ServerMsg::MapUpdated {
         rev: 1,
         changed,
@@ -198,10 +197,6 @@ async fn hello_subscribe_and_updates() {
         edited,
     ));
     live.request_compile();
-    assert!(matches!(
-        recv(&mut ws).await,
-        ServerMsg::Compiling { rev: 2 }
-    ));
     assert!(matches!(
         recv(&mut ws).await,
         ServerMsg::MapUpdated { rev: 2, .. }
@@ -223,7 +218,6 @@ async fn failures_keep_the_last_good_map_and_bursts_coalesce() {
     for (mode, code) in [(Next::Fail, "SCOP-C001"), (Next::Panic, "SCOP-X900")] {
         host.set(mode);
         live.request_compile();
-        assert!(matches!(recv(&mut ws).await, ServerMsg::Compiling { .. }));
         let ServerMsg::Fatal { diagnostic, .. } = recv(&mut ws).await else {
             panic!("fatal");
         };
@@ -261,6 +255,30 @@ async fn reqwest_get(addr: std::net::SocketAddr, path: &str) -> String {
     out
 }
 
+/// A change that leaves the map as it was (a log file, an unrelated file) is not
+/// broadcast — no chrome redraw, no spinner; only slow compiles send `Compiling`,
+/// and then always end with an update.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unchanged_maps_are_not_broadcast_and_only_slow_compiles_hint() {
+    let (host, live, _addr, mut ws) = setup().await;
+    let before = host.compiles.load(Ordering::SeqCst);
+    for _ in 0..5 {
+        live.request_compile();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    let quiet = tokio::time::timeout(Duration::from_millis(500), ws.next()).await;
+    assert!(quiet.is_err(), "nothing sent for unchanged maps: {quiet:?}");
+    assert!(
+        host.compiles.load(Ordering::SeqCst) > before,
+        "compiles did run"
+    );
+
+    host.delay_ms.store(400, Ordering::SeqCst);
+    live.request_compile();
+    assert!(matches!(recv(&mut ws).await, ServerMsg::Compiling { .. }));
+    assert!(matches!(recv(&mut ws).await, ServerMsg::MapUpdated { .. }));
+}
+
 /// §7.7 "Mark reviewed" and §10.8 open-in-editor over the socket.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ack_and_open_in_editor_reach_the_host() {
@@ -280,8 +298,13 @@ async fn ack_and_open_in_editor_reach_the_host() {
         *host.locks.lock().expect("lock"),
         vec![vec!["index/step".to_owned()]]
     );
-    // The write refreshes drift states.
-    recv_until(&mut ws, |m| matches!(m, ServerMsg::MapUpdated { .. })).await;
+    // The write triggers a recompile (here the map is unchanged, so nothing is sent).
+    for _ in 0..50 {
+        if host.compiles.load(Ordering::SeqCst) > before {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(host.compiles.load(Ordering::SeqCst) > before);
 
     send(

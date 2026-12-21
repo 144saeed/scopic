@@ -275,6 +275,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
                 host: Arc::new(CliHost {
                     map_dir,
                     cache: CompileCache::new(),
+                    last_hash: std::sync::Mutex::new(compiled.manifest.content_hash.clone()),
                 }),
             };
             serve_dev_blocking(compiled, opts).map_err(|e| Failure::Internal(e.to_string()))
@@ -288,11 +289,13 @@ const DEFAULT_PORT: u16 = 4747;
 struct CliHost {
     map_dir: Utf8PathBuf,
     cache: CompileCache,
+    /// Manifest hash of the last compile, to report only rebuilds that changed the map.
+    last_hash: std::sync::Mutex<String>,
 }
 
 impl DevHost for CliHost {
     fn compile(&self) -> Result<CompileOutput, String> {
-        recompile(&self.map_dir, &self.cache)
+        recompile(&self.map_dir, &self.cache, &self.last_hash)
     }
 
     /// Auto-baseline and "Mark reviewed": the lock is re-read from disk, so edits
@@ -409,7 +412,13 @@ fn editor_command(template: &str, file: &str, line: u32) -> Result<Vec<String>, 
 
 /// One live recompile for `serve`: `scop.toml` and `scop.lock` are re-read, so
 /// config and lock edits apply. `Err` keeps the last good map (§10.6).
-fn recompile(map_dir: &Utf8Path, cache: &CompileCache) -> Result<CompileOutput, String> {
+/// Only rebuilds that change the map are printed: a log file inside the watched
+/// tree must not turn the server's own output into an endless rebuild loop.
+fn recompile(
+    map_dir: &Utf8Path,
+    cache: &CompileCache,
+    last_hash: &std::sync::Mutex<String>,
+) -> Result<CompileOutput, String> {
     let project = Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| match f {
         Failure::Usage(m) | Failure::Internal(m) => m,
         Failure::Diagnostics => "configuration errors".to_owned(),
@@ -421,13 +430,23 @@ fn recompile(map_dir: &Utf8Path, cache: &CompileCache) -> Result<CompileOutput, 
             Failure::Usage(m) | Failure::Internal(m) => m,
             Failure::Diagnostics => "compile errors".to_owned(),
         })?;
-    let errors = count(&out.diagnostics, SeverityIR::Error);
-    let warnings = count(&out.diagnostics, SeverityIR::Warning);
-    println!(
-        "rebuilt in {} ms: {} port(s), {errors} error(s), {warnings} warning(s)",
-        started.elapsed().as_millis(),
-        out.manifest.ports.len()
-    );
+    let changed = match last_hash.lock() {
+        Ok(mut last) => {
+            let changed = *last != out.manifest.content_hash;
+            last.clone_from(&out.manifest.content_hash);
+            changed
+        }
+        Err(_) => true,
+    };
+    if changed {
+        let errors = count(&out.diagnostics, SeverityIR::Error);
+        let warnings = count(&out.diagnostics, SeverityIR::Warning);
+        println!(
+            "rebuilt in {} ms: {} port(s), {errors} error(s), {warnings} warning(s)",
+            started.elapsed().as_millis(),
+            out.manifest.ports.len()
+        );
+    }
     Ok(out)
 }
 
@@ -976,6 +995,7 @@ mod tests {
         let host = CliHost {
             map_dir: map.clone(),
             cache: scopic_engine::CompileCache::new(),
+            last_hash: std::sync::Mutex::default(),
         };
         let out = host.compile().expect("compile");
         assert_eq!(out.unbaselined, vec!["index/step".to_owned()]);

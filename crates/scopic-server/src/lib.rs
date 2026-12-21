@@ -8,7 +8,7 @@ mod live;
 mod watch;
 mod ws;
 
-pub use live::{AUTO_BASELINE_QUIET, DevHost, Live, Snapshot, diff};
+pub use live::{AUTO_BASELINE_QUIET, COMPILING_HINT_AFTER, DevHost, Live, Snapshot, diff};
 pub use watch::{DEBOUNCE, WatchGuard, WatchRoots, start as start_watching};
 
 use axum::Router;

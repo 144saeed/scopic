@@ -241,5 +241,13 @@ All notable changes to ScOpic will be documented in this file.
 
 ### Fixes found with the live tour
 
+- `scopic serve`: a rebuild that leaves the map unchanged (a log file or another
+  unrelated file in the watched tree) is no longer broadcast, so the shell no longer
+  redraws its breadcrumb and spinner on each one. `Compiling` is sent only for
+  compiles over 150 ms, and is always followed by an update. The "rebuilt" line is
+  printed only when the map changed, so a server log inside the tree can no longer
+  feed an endless rebuild loop.
+- `just demo-live` writes the server log outside the scratch copy.
+
 - **Watcher ignored every target-root file** when the target was configured relative to the map (`[target] path = ".."`, as in the showcase and the dogfood map): the root became `…/.scopic/..`, which `std::path::absolute` keeps as is, so it looked like it lay inside the map dir (never watched) and no event path matched it. Watch roots are now normalised lexically (`.`/`..` resolved; not `canonicalize`, which adds `\\?\` on Windows). Regression test: a source edit under a `<map>/..` root triggers a compile (it failed before the fix).
 - **Zoom jumped in `serve`**: subscribing to a Port after each navigation made the server answer with that Port's current shard, and the shell's `applyPort` cut the running zoom short (`settle()`) to redraw identical content. The shell now ignores a shard whose `content_hash` matches the one on screen, and a real update that arrives during a transition is applied when the transition has finished.
