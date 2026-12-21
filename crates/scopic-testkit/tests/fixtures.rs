@@ -243,5 +243,5 @@ fn showcase_example_is_clean() {
     if let Err(v) = validate(&out.manifest, &out.ports, true) {
         panic!("showcase IR invariants violated: {v:?}");
     }
-    assert_eq!(out.manifest.ports.len(), 7);
+    assert_eq!(out.manifest.ports.len(), 8);
 }

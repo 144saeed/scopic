@@ -243,9 +243,11 @@ impl EngineRenderCtx<'_> {
         } else {
             format!("{}#{} (line {})", to.file, to.path, to.start_line)
         };
-        let help = Some(
-            "check the anchor, then accept the new location with `scopic check --ack <anchor-key>`",
-        );
+        let help = Some(if same_body {
+            "rewrite the anchor with `scopic check --fix-moved`, or keep it and accept the new location with `scopic check --ack <anchor-key>`"
+        } else {
+            "check the anchor, then accept the new location with `scopic check --ack <anchor-key>`"
+        });
         let related = vec![target_span(&record)];
         if same_body {
             anchor.drift.state = DriftStateIR::Moved;

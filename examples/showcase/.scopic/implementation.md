@@ -40,6 +40,9 @@ let dt = stable_dt(0.01, grid.dx(), 0.9);
 let u = solve(initial, 0.01 * dt / grid.dx().powi(2), 500);
 ```
 
+```{portal} time-loop
+```
+
 ```{portal} numerics
 :summary: Back to the scheme behind this code
 ```
