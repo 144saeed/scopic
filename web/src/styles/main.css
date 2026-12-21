@@ -555,6 +555,45 @@ body {
   color: var(--sc-muted);
 }
 
+/* {diagram} (§6.5.5) */
+.sc-diagram {
+  margin: 1.5rem 0;
+  text-align: center;
+}
+
+.sc-diagram-img,
+.sc-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.sc-mermaid-src {
+  text-align: left;
+  font-family: var(--sc-font-mono, monospace);
+  font-size: 0.82rem;
+  background: var(--sc-code-bg);
+  padding: 0.75rem 1rem;
+  border-radius: 0.4rem;
+  overflow-x: auto;
+  color: var(--sc-muted);
+}
+
+.sc-mermaid[data-rendered] .sc-mermaid-src {
+  display: none;
+}
+
+.sc-mermaid-error {
+  font-size: 0.82rem;
+  color: var(--sc-danger, #b42318);
+  text-align: left;
+}
+
+.sc-diagram-caption {
+  margin-top: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--sc-muted);
+}
+
 .sc-related-panel {
   margin-top: 2.25rem;
   padding-top: 1.25rem;

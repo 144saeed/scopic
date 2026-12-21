@@ -10,6 +10,7 @@ publish = false
 
 # The harness lives entirely under `#[cfg(test)]`, so everything is a dev-dependency.
 [dev-dependencies]
+base64.workspace = true
 camino.workspace = true
 scopic-bundle.workspace = true
 scopic-config.workspace = true

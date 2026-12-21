@@ -5,11 +5,12 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use scopic_engine::AssetTable;
 use scopic_ir::{Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
 use scopic_shell::{
-    KATEX_FONTS, KATEX_JS, KATEX_LICENSE, KATEX_VERSION, SHELL_CSS, SHELL_JS,
-    katex_css_with_font_urls,
+    JS_RUNTIMES, JsRuntime, KATEX_FONTS, KATEX_JS, KATEX_LICENSE, KATEX_VERSION, SHELL_CSS,
+    SHELL_JS, katex_css_with_font_urls,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -76,6 +77,14 @@ fn uses_katex(manifest: &MapIR) -> bool {
         .any(|r| r.kind == RuntimeKindIR::Katex)
 }
 
+/// Script-only runtimes the map uses (§11.6), sorted by name: only these are shipped.
+fn used_js_runtimes(manifest: &MapIR) -> Vec<&'static JsRuntime> {
+    JS_RUNTIMES
+        .iter()
+        .filter(|rt| manifest.runtimes.iter().any(|r| r.kind.as_str() == rt.kind))
+        .collect()
+}
+
 fn emit_directory(
     out_dir: &Path,
     manifest: &MapIR,
@@ -84,16 +93,25 @@ fn emit_directory(
 ) -> Result<(), BundleError> {
     let title = escape_html(&manifest.map.title);
     let has_katex = uses_katex(manifest);
+    let js_runtimes = used_js_runtimes(manifest);
 
     // KaTeX JS is loaded lazily by the shell on first math render (§11.4); the inert
-    // placeholder tells it where the runtime lives.
-    let katex_head = if has_katex {
+    // placeholder tells it where the runtime lives. Other runtimes work the same way.
+    let mut runtime_head = if has_katex {
         r#"  <link rel="stylesheet" href="./rt/katex.min.css">
   <script type="text/plain" id="scopic-rt-katex" data-src="./rt/katex.min.js"></script>
 "#
+        .to_owned()
     } else {
-        ""
+        String::new()
     };
+    for rt in &js_runtimes {
+        let _ = writeln!(
+            runtime_head,
+            "  <script type=\"text/plain\" id=\"scopic-rt-{0}\" data-src=\"./rt/{0}.js\"></script>",
+            rt.name
+        );
+    }
 
     let index_html = format!(
         r#"<!doctype html>
@@ -104,7 +122,7 @@ fn emit_directory(
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="./app.css">
-{katex_head}</head>
+{runtime_head}</head>
 <body>
   <div id="scopic-app"></div>
   <script src="./app.js" defer></script>
@@ -117,6 +135,22 @@ fn emit_directory(
     write_bytes(&out_dir.join("app.css"), SHELL_CSS.as_bytes())?;
     write_bytes(&out_dir.join("app.js"), SHELL_JS.as_bytes())?;
 
+    if !js_runtimes.is_empty() {
+        let rt_dir = out_dir.join("rt");
+        fs::create_dir_all(&rt_dir).map_err(|source| BundleError::Io {
+            path: rt_dir.clone(),
+            source,
+        })?;
+        for rt in &js_runtimes {
+            write_bytes(&rt_dir.join(format!("{}.js", rt.name)), rt.js.as_bytes())?;
+        }
+    }
+    if has_katex || !js_runtimes.is_empty() {
+        write_bytes(
+            &out_dir.join("THIRD_PARTY_LICENSES.txt"),
+            third_party_licenses(has_katex, &js_runtimes).as_bytes(),
+        )?;
+    }
     if has_katex {
         let rt_dir = out_dir.join("rt");
         fs::create_dir_all(&rt_dir).map_err(|source| BundleError::Io {
@@ -134,10 +168,6 @@ fn emit_directory(
         for (file, bytes) in KATEX_FONTS {
             write_bytes(&fonts_dir.join(file), bytes)?;
         }
-        write_bytes(
-            &out_dir.join("THIRD_PARTY_LICENSES.txt"),
-            third_party_licenses().as_bytes(),
-        )?;
     }
 
     let manifest_json = serde_json::to_vec_pretty(manifest)?;
@@ -179,6 +209,7 @@ fn emit_single_file(
 ) -> Result<(), BundleError> {
     let title = escape_html(&manifest.map.title);
     let has_katex = uses_katex(manifest);
+    let js_runtimes = used_js_runtimes(manifest);
 
     let embedded_assets: BTreeMap<&Hash128, EmbeddedAsset<'_>> = assets
         .entries
@@ -205,7 +236,7 @@ fn emit_single_file(
 
     // Fonts are inlined as data URIs; the JS sits in an inert `text/plain` element and is
     // only executed by the shell when the first formula is rendered (§11.4, §11.5).
-    let katex_block = if has_katex {
+    let mut runtime_block = if has_katex {
         let css =
             katex_css_with_font_urls(|file| match KATEX_FONTS.iter().find(|(f, _)| *f == file) {
                 Some((_, bytes)) => format!("data:font/woff2;base64,{}", BASE64.encode(bytes)),
@@ -220,9 +251,23 @@ fn emit_single_file(
     } else {
         String::new()
     };
+    // Runtimes are inert base64 data (§11.5): minified code may contain `</` in a regex
+    // literal, so escaping it in place would change the program. The shell decodes the
+    // bytes into a `blob:` script when the first block needs the runtime.
+    for rt in &js_runtimes {
+        let _ = writeln!(
+            runtime_block,
+            "  <script type=\"application/octet-stream\" id=\"scopic-rt-{}\" data-encoding=\"base64\">{}</script>",
+            rt.name,
+            BASE64.encode(rt.js.as_bytes())
+        );
+    }
 
-    let license_comment = if has_katex {
-        format!("<!--\n{}-->\n", third_party_licenses().replace("--", "- -"))
+    let license_comment = if has_katex || !js_runtimes.is_empty() {
+        format!(
+            "<!--\n{}-->\n",
+            third_party_licenses(has_katex, &js_runtimes).replace("--", "- -")
+        )
     } else {
         String::new()
     };
@@ -236,7 +281,7 @@ fn emit_single_file(
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <style>{SHELL_CSS}</style>
-{katex_block}</head>
+{runtime_block}</head>
 <body>
   <div id="scopic-app"></div>
   <script>window.__SCOPIC_BUNDLE__ = {safe_json};</script>
@@ -249,11 +294,20 @@ fn emit_single_file(
     write_bytes(&out_dir.join("index.html"), html.as_bytes())
 }
 
-/// Licences of runtimes embedded in a Bundle (§11.2, §16.6).
-fn third_party_licenses() -> String {
-    format!(
-        "ScOpic Bundle - third-party runtimes\n\n== KaTeX {KATEX_VERSION} (MIT) ==\n{KATEX_LICENSE}"
-    )
+/// Licences of the runtimes embedded in a Bundle (§11.2, §16.6), in a fixed order.
+fn third_party_licenses(katex: bool, js: &[&JsRuntime]) -> String {
+    let mut out = String::from("ScOpic Bundle - third-party runtimes\n");
+    if katex {
+        let _ = write!(out, "\n== KaTeX {KATEX_VERSION} (MIT) ==\n{KATEX_LICENSE}");
+    }
+    for rt in js {
+        let _ = write!(
+            out,
+            "\n== {} {} ({}) ==\n{}",
+            rt.title, rt.version, rt.spdx, rt.license
+        );
+    }
+    out
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), BundleError> {

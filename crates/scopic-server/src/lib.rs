@@ -18,8 +18,9 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use scopic_engine::CompileOutput;
-use scopic_ir::RuntimeKindIR;
-use scopic_shell::{KATEX_FONTS, KATEX_JS, SHELL_CSS, SHELL_JS, katex_css_with_font_urls};
+use scopic_shell::{
+    JS_RUNTIMES, KATEX_FONTS, KATEX_JS, SHELL_CSS, SHELL_JS, js_runtime, katex_css_with_font_urls,
+};
 use std::fmt::Write as _;
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
@@ -67,6 +68,7 @@ pub fn router(live: Arc<Live>) -> Router {
         .route("/rt/katex.min.css", get(serve_katex_css))
         .route("/rt/katex.min.js", get(serve_katex_js))
         .route("/rt/fonts/{file}", get(serve_katex_font))
+        .route("/rt/{file}", get(serve_js_runtime))
         .with_state(live)
 }
 
@@ -156,15 +158,18 @@ async fn serve_index(State(live): State<Arc<Live>>) -> Response {
         "  <script>window.__SCOPIC_DEV__ = {{ ws: \"/__scop/ws?session={}\" }};</script>\n",
         live.session
     );
-    let katex_head = if manifest
-        .runtimes
-        .iter()
-        .any(|r| r.kind == RuntimeKindIR::Katex)
-    {
-        "  <link rel=\"stylesheet\" href=\"/rt/katex.min.css\">\n  <script type=\"text/plain\" id=\"scopic-rt-katex\" data-src=\"/rt/katex.min.js\"></script>\n"
-    } else {
-        ""
-    };
+    // Every runtime holder is always present in dev: holders are inert, runtimes load
+    // only when a block needs them, and an edit may add the first formula or diagram.
+    let mut runtime_head = String::from(
+        "  <link rel=\"stylesheet\" href=\"/rt/katex.min.css\">\n  <script type=\"text/plain\" id=\"scopic-rt-katex\" data-src=\"/rt/katex.min.js\"></script>\n",
+    );
+    for rt in JS_RUNTIMES {
+        let _ = writeln!(
+            runtime_head,
+            "  <script type=\"text/plain\" id=\"scopic-rt-{0}\" data-src=\"/rt/{0}.js\"></script>",
+            rt.name
+        );
+    }
     let html = Html(format!(
         r#"<!doctype html>
 <html lang="en">
@@ -174,7 +179,7 @@ async fn serve_index(State(live): State<Arc<Live>>) -> Response {
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
   <link rel="stylesheet" href="/app.css">
-{dev}{katex_head}</head>
+{dev}{runtime_head}</head>
 <body>
   <div id="scopic-app"></div>
   <script src="/app.js" defer></script>
@@ -244,6 +249,22 @@ async fn serve_katex_js() -> impl IntoResponse {
         )],
         KATEX_JS,
     )
+}
+
+/// Script-only runtimes (`/rt/{name}.js`), immutable for a given `scopic` build.
+async fn serve_js_runtime(AxumPath(file): AxumPath<String>) -> Response {
+    let rt = file.strip_suffix(".js").and_then(js_runtime);
+    match rt {
+        Some(rt) => (
+            [(
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            )],
+            rt.js,
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "unknown runtime").into_response(),
+    }
 }
 
 async fn serve_katex_font(AxumPath(file): AxumPath<String>) -> Response {

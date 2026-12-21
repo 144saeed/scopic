@@ -180,6 +180,9 @@ pub struct BuildSection {
     pub single_file_name: String,
     #[serde(default)]
     pub strict: bool,
+    /// Opt-in external diagram renderers: `"dot"`, `"d2"` (§6.5.5, DT-7).
+    #[serde(default)]
+    pub diagram_tools: Vec<String>,
 }
 
 impl Default for BuildSection {
@@ -188,6 +191,7 @@ impl Default for BuildSection {
             output: default_output(),
             single_file_name: default_single_file_name(),
             strict: false,
+            diagram_tools: Vec::new(),
         }
     }
 }

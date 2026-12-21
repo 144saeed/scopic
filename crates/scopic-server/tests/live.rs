@@ -180,6 +180,16 @@ async fn hello_subscribe_and_updates() {
     assert!(bad.is_err());
     let page = reqwest_get(addr, "/").await;
     assert!(page.contains(&format!("/__scop/ws?session={}", live.session)));
+    // Every runtime holder is present in dev (an edit may add the first diagram), and
+    // each runtime is served; unknown names are not.
+    assert!(page.contains(r#"id="scopic-rt-mermaid" data-src="/rt/mermaid.js""#));
+    let rt = reqwest_get(addr, "/rt/mermaid.js").await;
+    assert!(rt.starts_with("HTTP/1.1 200") && rt.contains("javascript"));
+    assert!(
+        reqwest_get(addr, "/rt/nope.js")
+            .await
+            .starts_with("HTTP/1.1 404")
+    );
 
     send(&mut ws, r#"{"type":"subscribe","ports":["index"]}"#).await;
     let ServerMsg::PortUpdated { port, .. } = recv(&mut ws).await else {
