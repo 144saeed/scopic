@@ -5,7 +5,7 @@ mod tests {
     use camino::Utf8PathBuf;
     use scopic_bundle::{EmitMode, emit_bundle};
     use scopic_config::MapConfig;
-    use scopic_engine::{CompileInputs, CompileMode, compile};
+    use scopic_engine::{CompileInputs, CompileMode, CompileOutput, compile};
     use scopic_plugin_api::Registry;
     use scopic_scaffold::init_map;
     use scopic_source::{DiskMapFs, WorktreeSource};
@@ -140,6 +140,103 @@ title: Euler Solver
             fs::read_to_string(single_dir.join("index.html")).expect("read single html");
         assert!(single_html.contains("window.__SCOPIC_BUNDLE__"));
         assert!(single_html.contains("EulerSolver.advance"));
+    }
+
+    /// Compile a fresh `init` map whose Root is `index` (no source files).
+    fn compile_root(index: &str) -> (tempfile::TempDir, std::path::PathBuf, CompileOutput) {
+        let dir = tempdir().expect("tempdir");
+        let map_dir = init_map(dir.path(), &builtin_registry())
+            .expect("init_map")
+            .map_dir;
+        fs::write(map_dir.join("index.md"), index).expect("write index");
+        let cfg = MapConfig::from_toml_str(
+            &fs::read_to_string(map_dir.join("scop.toml")).expect("read toml"),
+        )
+        .expect("cfg");
+        let map_fs = DiskMapFs::new(Utf8PathBuf::from_path_buf(map_dir.clone()).expect("utf8"));
+        let src_fs = WorktreeSource::new(
+            Utf8PathBuf::from_path_buf(dir.path().to_path_buf()).expect("utf8"),
+        );
+        let reg = builtin_registry();
+        let out = compile(&CompileInputs {
+            config: &cfg,
+            map_files: &map_fs,
+            source: &src_fs,
+            registry: &reg,
+            mode: CompileMode::Build,
+            lock: None,
+            cache: None,
+        })
+        .expect("compile");
+        (dir, map_dir, out)
+    }
+
+    /// §11.4–§11.6: a script-only runtime ships only when used, loads lazily from an
+    /// inert holder, and carries its licence.
+    #[test]
+    fn mermaid_runtime_ships_only_when_used_and_loads_lazily() {
+        let mermaid = scopic_shell::js_runtime("mermaid").expect("mermaid runtime");
+        let (_tmp, map_dir, out) = compile_root(
+            "---\nid: index\n---\n:::{diagram}\n:lang: mermaid\ngraph TD; A-->B\n:::\n",
+        );
+
+        let single = map_dir.join("single");
+        emit_bundle(
+            &single,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::SingleFile,
+        )
+        .expect("emit single");
+        let html = fs::read_to_string(single.join("index.html")).expect("read");
+        let holder = r#"<script type="application/octet-stream" id="scopic-rt-mermaid" data-encoding="base64">"#;
+        assert_eq!(html.matches(holder).count(), 1);
+        assert!(
+            !html.contains(r#"id="scopic-rt-katex">"#),
+            "KaTeX is not used"
+        );
+        assert!(html.contains(&format!("Mermaid {} (MIT)", mermaid.version)));
+        let body = html[html.find(holder).expect("holder") + holder.len()..]
+            .split("</script>")
+            .next()
+            .expect("holder body");
+        assert_eq!(
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body)
+                .expect("base64"),
+            mermaid.js.as_bytes(),
+            "the runtime bytes are carried unchanged"
+        );
+
+        let dist = map_dir.join("dist");
+        emit_bundle(
+            &dist,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::Directory,
+        )
+        .expect("emit dir");
+        let idx = fs::read_to_string(dist.join("index.html")).expect("read");
+        assert!(idx.contains(r#"id="scopic-rt-mermaid" data-src="./rt/mermaid.js""#));
+        assert_eq!(
+            fs::read(dist.join("rt/mermaid.js")).expect("runtime"),
+            mermaid.js.as_bytes()
+        );
+        let licences = fs::read_to_string(dist.join("THIRD_PARTY_LICENSES.txt")).expect("lic");
+        assert!(licences.contains("== Mermaid ") && !licences.contains("KaTeX"));
+
+        let (_tmp2, map2, plain) = compile_root("---\nid: index\n---\nNo diagrams.\n");
+        let dist2 = map2.join("dist");
+        emit_bundle(
+            &dist2,
+            &plain.manifest,
+            &plain.ports,
+            &plain.assets,
+            &EmitMode::Directory,
+        )
+        .expect("emit");
+        assert!(!dist2.join("rt").exists() && !dist2.join("THIRD_PARTY_LICENSES.txt").exists());
     }
 
     #[test]

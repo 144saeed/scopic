@@ -104,6 +104,45 @@ pub static KATEX_FONTS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// Pinned Mermaid version (must match `runtimes/runtimes.toml`).
+pub const MERMAID_VERSION: &str = "13.0.0";
+
+/// A script-only runtime: one minified file that defines a global, loaded lazily by the
+/// shell from an inert `<script type="text/plain" id="scopic-rt-{name}">` holder (§11.4).
+#[derive(Debug, Clone, Copy)]
+pub struct JsRuntime {
+    pub kind: RuntimeKindName,
+    /// File stem and holder id suffix: `rt/{name}.js`, `#scopic-rt-{name}`.
+    pub name: &'static str,
+    pub js: &'static str,
+    pub version: &'static str,
+    /// Display name, SPDX id and licence text for `THIRD_PARTY_LICENSES.txt`.
+    pub title: &'static str,
+    pub spdx: &'static str,
+    pub license: &'static str,
+}
+
+/// `RuntimeKindIR` as a plain name, so this L0 crate stays free of `scopic-ir`.
+/// Matches the IR's kebab-case serialisation (`mermaid`, `plotly-basic`, …).
+pub type RuntimeKindName = &'static str;
+
+/// Script-only runtimes, sorted by `name` (KaTeX, with CSS and fonts, is separate).
+pub static JS_RUNTIMES: &[JsRuntime] = &[JsRuntime {
+    kind: "mermaid",
+    name: "mermaid",
+    js: include_str!("../runtimes/mermaid/mermaid.min.js"),
+    version: MERMAID_VERSION,
+    title: "Mermaid",
+    spdx: "MIT",
+    license: include_str!("../runtimes/mermaid/LICENSE"),
+}];
+
+/// The script-only runtime for an IR runtime kind name, if it is one.
+#[must_use]
+pub fn js_runtime(kind: &str) -> Option<&'static JsRuntime> {
+    JS_RUNTIMES.iter().find(|r| r.kind == kind)
+}
+
 /// `KaTeX` CSS rewritten to reference only the `woff2` fonts, each at `font_url(file_name)`.
 ///
 /// Upstream lists `woff2`, `woff` and `ttf` sources per `@font-face`; only `woff2` is
@@ -131,6 +170,43 @@ pub fn katex_css_with_font_urls(font_url: impl Fn(&str) -> String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+
+    /// DT-6: every vendored file matches the SHA-256 pinned in `runtimes.toml`, and the
+    /// pinned versions match the constants.
+    #[test]
+    fn vendored_runtime_files_match_their_pins() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtimes");
+        let pins: toml::Table = std::fs::read_to_string(dir.join("runtimes.toml"))
+            .expect("runtimes.toml")
+            .parse()
+            .expect("valid toml");
+        let mut checked = 0;
+        for (name, entry) in &pins {
+            let files = entry["files"].as_table().expect("files table");
+            for (rel, want) in files {
+                let bytes = std::fs::read(dir.join(rel)).expect(rel);
+                let got = format!("{:x}", Sha256::digest(&bytes));
+                assert_eq!(Some(got.as_str()), want.as_str(), "{name}: {rel}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 20, "only {checked} files checked");
+        assert_eq!(pins["katex"]["version"].as_str(), Some(KATEX_VERSION));
+        for rt in JS_RUNTIMES {
+            assert_eq!(
+                pins[rt.name]["version"].as_str(),
+                Some(rt.version),
+                "{}",
+                rt.name
+            );
+            assert_eq!(pins[rt.name]["spdx"].as_str(), Some(rt.spdx), "{}", rt.name);
+        }
+        let names: Vec<&str> = JS_RUNTIMES.iter().map(|r| r.name).collect();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(names, sorted);
+    }
 
     #[test]
     fn every_font_face_in_the_css_has_an_embedded_woff2() {

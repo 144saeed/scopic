@@ -283,3 +283,34 @@ All notable changes to ScOpic will be documented in this file.
   - The `--update` known-root rule.
   - `init` baselines its anchors.
   - The "Results" scaffold Port (suggested `{plot}` blocks from `results/**/*.json`) moves to M6. Before `{plot}` exists, those blocks would make a fresh scaffold fail `check` with `SCOP-P102`.
+
+### M6a — `{diagram}` and the runtime pipeline (§6.5.5, §11.4–§11.6)
+
+- **`{diagram}`:**
+  - Takes a file (`.svg`/`.excalidraw.svg`, `.mmd`/`.mermaid`, `.dot`/`.gv`, `.d2`) or an inline body with `:lang:`.
+  - Options: `:caption:` and `:name:`.
+  - **svg** is sanitised (no scripts, no foreign objects, no external hrefs) and stored as a content-addressed asset.
+  - **mermaid** stays source in the IR and pulls in the Mermaid runtime.
+  - **dot/d2** run at compile time **only** when listed in the new `[build].diagram_tools` and found on `PATH`. Results are memoised per `(tool, tool version, source)`, and the output SVG is sanitised. Otherwise `SCOP-B604` (warning) and the source is shown as a code block.
+- **Mermaid 13.0.0 vendored:**
+  - Pinned in `runtimes.toml` with tarball and per-file SHA-256.
+  - A new test checks **every** vendored file against its pin (DT-6), KaTeX included.
+  - `.gitattributes` marks `crates/scopic-shell/runtimes/**` as binary: exact bytes, no EOL conversion, binary patches.
+- **Runtime pipeline:**
+  - `scopic_shell::JS_RUNTIMES` lists script-only runtimes; `RuntimeKindIR::as_str` gives the file name.
+  - **Directory bundle:** `rt/<name>.js` plus an inert `data-src` holder.
+  - **Single file:** the runtime is carried as **base64** `application/octet-stream` (§11.5). The shell decodes it into a `blob:` script. Escaping `</` in place would have broken Mermaid, which has a `/</gu` regex literal; this was found by loading the bundle in Chrome.
+  - **Dev server:** serves `/rt/{name}.js` and always includes every holder, KaTeX's included, so an edit that adds the first diagram or formula renders without a reload.
+  - Licences of every shipped runtime go to `THIRD_PARTY_LICENSES.txt` / the single-file comment.
+- **Shell:**
+  - `render/runtimes.ts`: generic `loadRuntime` that loads once and never rejects, and `whenNearViewport`, an IntersectionObserver with a one-viewport margin (§11.4).
+  - `render/diagram.ts`:
+    - SVG diagrams are `<img>` with the caption as alt text.
+    - Mermaid shows its source until rendered. Renders run serially with `securityLevel: "strict"` and a theme from `prefers-color-scheme`. On a parse error the source stays, with the error below it.
+- **Showcase:** *Inside the Time Loop* opens with a Mermaid flowchart of `solve`. Checked in Chrome in all three transports: single file, static folder over HTTP, and `scopic serve`.
+- **Not yet:**
+  - `{plot}` (M6b).
+  - `{embed}`, CSP, and the "Results" scaffold (M6c).
+  - Deferred hydration and size budgets (M6d).
+  - Diagram Portals (M6.5).
+  - The static folder still fetches JSON, so it needs HTTP rather than `file://` (JSONP is M7).

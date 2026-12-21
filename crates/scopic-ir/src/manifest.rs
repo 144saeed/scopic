@@ -255,6 +255,21 @@ pub enum RuntimeKindIR {
     Mermaid,
 }
 
+impl RuntimeKindIR {
+    /// The wire name (kebab-case), also used for runtime file names (`rt/{name}.js`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Katex => "katex",
+            Self::PlotlyBasic => "plotly-basic",
+            Self::PlotlyCartesian => "plotly-cartesian",
+            Self::PlotlyFull => "plotly-full",
+            Self::Vega => "vega",
+            Self::Mermaid => "mermaid",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]

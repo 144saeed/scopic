@@ -5,3 +5,7 @@ examples/** text eol=lf
 crates/scopic-symbols/tests/golden/** text eol=lf
 # scop.lock is written with LF; keep checkouts byte-identical so --baseline/--ack produce no spurious diffs.
 **/scop.lock text eol=lf
+# Vendored runtimes are pinned bytes (§2.4, DT-6: SHA-256 checked in tests): never
+# convert line endings, and diff/patch them as binary (minified upstream files).
+crates/scopic-shell/runtimes/** binary
+crates/scopic-shell/runtimes/runtimes.toml text diff merge

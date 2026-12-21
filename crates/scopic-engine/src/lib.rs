@@ -96,7 +96,10 @@ pub fn compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scopic_ir::{BlockKindIR, DiagnosticIR, InlineIR, LinkOriginIR, SeverityIR};
+    use scopic_ir::{
+        BlockKindIR, DiagnosticIR, DiagramSourceIR, InlineIR, LinkOriginIR, RuntimeKindIR,
+        SeverityIR,
+    };
     use scopic_source::MemoryFiles;
 
     fn test_registry() -> Registry {
@@ -643,6 +646,77 @@ title: Solver
                 (2, "Alpha.".to_owned()),
                 (3, "Unused.".to_owned())
             ]
+        );
+    }
+
+    /// §6.5.5: SVG is sanitised into an asset; Mermaid stays source and pulls in its
+    /// runtime; dot/d2 without opt-in fall back to code with `SCOP-B604`.
+    #[test]
+    fn diagrams_sanitise_svg_require_mermaid_and_gate_external_tools() {
+        let port = "---\nid: index\n---\n\n\
+            ```{diagram} ./flow.svg\n:caption: The *flow*\n:name: fig-flow\n```\n\n\
+            :::{diagram}\n:lang: mermaid\ngraph TD\n  A --> B\n:::\n\n\
+            ```{diagram} ./seq.mmd\n```\n\n\
+            ```{diagram}\n:lang: dot\ndigraph { a -> b }\n```\n\n\
+            ```{diagram} ./notes.txt\n```\n";
+        let out = compile_files(&[
+            ("index.md", port),
+            (
+                "flow.svg",
+                r#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="9" height="9"/></svg>"#,
+            ),
+            ("seq.mmd", "sequenceDiagram\n  A->>B: hi\n"),
+        ]);
+        let blocks = &out.ports["index"].blocks;
+        let BlockKindIR::Diagram {
+            source: DiagramSourceIR::Svg { asset },
+            caption,
+            label,
+        } = &blocks[0].kind
+        else {
+            panic!("svg diagram: {:?}", blocks[0].kind);
+        };
+        let svg = String::from_utf8_lossy(&out.assets.entries[&asset.hash].bytes).into_owned();
+        assert!(svg.contains("<rect") && !svg.contains("script"), "{svg}");
+        assert!(caption.is_some());
+        assert_eq!(label.as_deref(), Some("fig-flow"));
+
+        let mermaid: Vec<&str> = blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKindIR::Diagram {
+                    source: DiagramSourceIR::Mermaid { code },
+                    ..
+                } => Some(code.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            mermaid,
+            ["graph TD\n  A --> B", "sequenceDiagram\n  A->>B: hi"]
+        );
+        assert!(
+            summary(&out, "index")
+                .runtimes
+                .contains(&RuntimeKindIR::Mermaid)
+        );
+        assert!(
+            out.manifest
+                .runtimes
+                .iter()
+                .any(|r| r.kind == RuntimeKindIR::Mermaid)
+        );
+
+        assert!(matches!(
+            &blocks[3].kind,
+            BlockKindIR::Code { lang: Some(l), .. } if l == "dot"
+        ));
+        let b604 = diag(&out, "SCOP-B604");
+        assert_eq!(b604.len(), 1, "{b604:?}");
+        assert!(b604[0].message.contains("diagram_tools"));
+        assert!(
+            matches!(&blocks[4].kind, BlockKindIR::Error { .. }),
+            "unknown type"
         );
     }
 

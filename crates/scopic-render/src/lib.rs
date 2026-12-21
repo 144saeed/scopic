@@ -1,5 +1,6 @@
 //! `scopic-render` — Built-in directive and role renderers (§8.3).
 
+pub mod diagram;
 pub mod directives;
 pub mod roles;
 pub mod sanitize;
@@ -262,6 +263,7 @@ pub fn register_builtins(builder: &mut RegistryBuilder) {
         .register_renderer(PortalRenderer)
         .register_renderer(AnchorRenderer)
         .register_renderer(MathDirectiveRenderer)
+        .register_renderer(diagram::DiagramRenderer)
         .register_renderer(FigureRenderer {
             directive_name: "figure",
         })

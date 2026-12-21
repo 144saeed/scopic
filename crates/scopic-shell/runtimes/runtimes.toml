@@ -1,5 +1,6 @@
 # Vendored runtimes, pinned (§2.4). Copied verbatim from the npm tarball listed here.
-# Regenerate with: npm pack katex@<version> && copy dist/katex.min.{js,css}, dist/fonts/*.woff2, LICENSE
+# Every file's SHA-256 is checked by `scopic-shell`'s tests (DT-6).
+# Regenerate KaTeX with: npm pack katex@<version> && copy dist/katex.min.{js,css}, dist/fonts/*.woff2, LICENSE
 
 [katex]
 version = "0.19.1"
@@ -31,3 +32,14 @@ spdx = "MIT"
 "katex/fonts/KaTeX_Size3-Regular.woff2" = "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995"
 "katex/fonts/KaTeX_Size4-Regular.woff2" = "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0"
 "katex/fonts/KaTeX_Typewriter-Regular.woff2" = "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b"
+
+# Regenerate with: npm pack mermaid@<version> && copy dist/mermaid.min.js, LICENSE
+[mermaid]
+version = "13.0.0"
+source = "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz"
+tarball_sha256 = "b53f1c4cf2da9c6c17fc1f09c47e5468a53df95b946bf971de53fcd675e0400f"
+spdx = "MIT"
+
+[mermaid.files]
+"mermaid/mermaid.min.js" = "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5"
+"mermaid/LICENSE" = "15df3015b013b1cf80d70fcc108c59d5acb281dac7571379dc45c4e4e5be4aaf"

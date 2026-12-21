@@ -8,6 +8,19 @@ summary: Two nested loops — time steps outside, grid points inside.
 The whole solver is two nested loops. The **outer loop** advances time; every
 iteration replaces the state with one step of the scheme:
 
+:::{diagram}
+:lang: mermaid
+:caption: The control flow of `solve`: time steps outside, grid points inside
+flowchart LR
+  start([u at t = 0]) --> step{n < steps?}
+  step -- yes --> sweep[for i in 1..N-1: apply stencil]
+  sweep --> swap[u = next]
+  swap --> step
+  step -- no --> done([u at t = steps * dt])
+:::
+
+In code:
+
 ```{anchor} src/heat.rs#solve
 :caption: Outer loop — one iteration per time step
 :emphasize-lines: 2-4
