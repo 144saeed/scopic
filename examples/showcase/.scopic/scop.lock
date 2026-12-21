@@ -44,3 +44,24 @@ path = "stable_dt"
 body_hash = "ef2a01275d8980655d39f538030de133"
 normalizer = 1
 lines = [19, 21]
+
+[[anchor]]
+key = "time-loop/solve"
+target = "src/heat.rs#solve"
+kind = "symbol"
+lang = "rust"
+file = "src/heat.rs"
+path = "solve"
+body_hash = "bdcd8929e801c74432c06d82532fb85b"
+normalizer = 1
+lines = [33, 38]
+
+[[anchor]]
+key = "time-loop/stencil-loop"
+target = "src/heat.rs:L26-L28"
+kind = "region"
+lang = "rust"
+file = "src/heat.rs"
+normalizer = 1
+lines = [26, 28]
+region_hash = "64c893634a063f2246f0c7eaf1d8dd90"

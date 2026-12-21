@@ -1283,6 +1283,14 @@ title: Solver
         let renamed = src.replace("def b()", "def c()");
         let moved = compile_locked(DRIFT_TOML, &files, &[("m.py", &renamed)], Some(&lock));
         assert_eq!(anchors_of(&moved, "index")[0].drift.state, Moved);
+        assert!(
+            moved.diagnostics[0]
+                .help
+                .as_deref()
+                .is_some_and(|h| h.contains("--fix-moved")),
+            "{:?}",
+            moved.diagnostics
+        );
         let entry = &moved.observed["index/b"];
         assert_eq!(
             (entry.path.as_deref(), entry.target.as_str()),

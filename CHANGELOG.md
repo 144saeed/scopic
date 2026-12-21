@@ -232,3 +232,9 @@ All notable changes to ScOpic will be documented in this file.
 - Focus: focus inside a surviving block stays; if the focused block was replaced, focus moves to the nearest surviving preceding heading, else the Port title. A removed current Port now goes to its nearest surviving ancestor (was: the root).
 - NFR-2 gate (§17.5): `crates/scopic-engine/tests/nfr2.rs` — a 40-Port map with anchors, `{sym}` refs, math and code blocks over 80 Rust/Python files; a warm `serve` cache; p95 of 20 single-Port edits and 20 source edits must be < 200 ms. CI runs it with `--release` on Linux (measured here: ≈ 4 ms / 5 ms; debug ≈ 25 ms / 32 ms, checked against a loose 1 s bound). Uses a synthetic map rather than the golden-path fixture, which has fewer Ports than §17.5 assumes.
 - M4 exit criteria met: incremental ≡ cold property test and NFR-2 gate green.
+
+### Demo — live tour of the showcase
+
+- New showcase Port **Inside the Time Loop** (`examples/showcase/.scopic/time-loop.md`): the outer time loop (`solve`, loop lines emphasised) and the inner stencil loop as a **region anchor** with `:context:` — the way to show a loop that is not a symbol of its own.
+- `just demo-live` (`devutils/scripts/demo-tour.sh`): serves a scratch copy of the showcase and edits it step by step — prose edit (in-place update), stencil change (Changed), review (“Mark reviewed”, or `--ack-all` as fallback), rename (Moved via body hash; the caller turns Changed), lines inserted above (the region slides: Moved), then `scopic check`. The repository is never modified.
+- Fixed: the `SCOP-A503` (Moved) help now names `scopic check --fix-moved`, as the M3c notes said.

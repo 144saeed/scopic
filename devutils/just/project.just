@@ -24,6 +24,10 @@ demo:
     @echo "→ examples/showcase/.scopic/dist/index.html"
     @(xdg-open examples/showcase/.scopic/dist/index.html || open examples/showcase/.scopic/dist/index.html) >/dev/null 2>&1 || true
 
+# Live tour: serve a scratch copy of the showcase and edit it step by step (drift, in-place updates)
+demo-live:
+    @bash devutils/scripts/demo-tour.sh
+
 # Regenerate golden IR snapshots and the MyST conformance subset (review the diff before committing)
 bless:
     @SCOPIC_BLESS=1 cargo test -q -p scopic-testkit --test fixtures
