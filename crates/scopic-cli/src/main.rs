@@ -188,14 +188,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
             println!("katex {}", scopic_shell::KATEX_VERSION);
             Ok(())
         }
-        Command::Init { dir } => {
-            let created = init_map(Path::new(dir.as_str())).map_err(|e| match e {
-                ScaffoldError::AlreadyExists(_) => Failure::Usage(e.to_string()),
-                ScaffoldError::Io { .. } => Failure::Internal(e.to_string()),
-            })?;
-            println!("Initialized ScOpic map at {}", created.display());
-            Ok(())
-        }
+        Command::Init { dir } => init(&dir),
         Command::Build {
             out,
             single_file,
@@ -490,6 +483,69 @@ fn report_check(
     }
 }
 
+/// `scopic init` (§5.8): scaffold the map, baseline its anchors so that `check` passes
+/// right away, and say what was generated.
+fn init(dir: &Utf8Path) -> Result<(), Failure> {
+    let report = init_map(Path::new(dir.as_str()), registry()).map_err(|e| match e {
+        ScaffoldError::AlreadyExists(_) => Failure::Usage(format!(
+            "{e}; edit its Ports, or remove `.scopic/` to start over"
+        )),
+        ScaffoldError::Io { .. } | ScaffoldError::Scan(_) => Failure::Internal(e.to_string()),
+    })?;
+    let map_dir = Utf8PathBuf::from_path_buf(report.map_dir.clone())
+        .map_err(|p| Failure::Internal(format!("`{}` is not valid UTF-8", p.display())))?;
+    let mut project = Project::locate(Some(map_dir.clone()), None, None)?;
+    update_lock(
+        &mut project,
+        &LockWrites {
+            baseline: true,
+            ..LockWrites::default()
+        },
+    )?;
+
+    println!("\nYour map skeleton — now make it yours.\n");
+    let root_note = report
+        .readme
+        .as_deref()
+        .map_or_else(|| "root".to_owned(), |r| format!("root, seeded from {r}"));
+    let width = report
+        .modules
+        .iter()
+        .map(|m| m.file.len())
+        .chain([8])
+        .max()
+        .unwrap_or(8);
+    println!("  {:width$}  {}", "index.md", root_note);
+    for m in &report.modules {
+        let dir = if m.dir.is_empty() { "." } else { &m.dir };
+        println!(
+            "  {:width$}  {dir} ({}): {} anchor(s), {} more symbol(s) listed",
+            m.file,
+            m.origin.label(),
+            m.anchors,
+            m.listed
+        );
+    }
+    if report.modules.is_empty() {
+        println!("  (no source modules found: add Ports and `{{portal}}` cards by hand)");
+    }
+    if !report.paper.is_empty() {
+        println!("  paper: {} file(s) listed in the root", report.paper.len());
+    }
+    if report.skipped > 0 {
+        println!(
+            "  note: {} file(s) not parsed (budget: {} files, {:.1} s)",
+            report.skipped,
+            scopic_scaffold::MAX_PARSED_FILES,
+            scopic_scaffold::PARSE_DEADLINE.as_secs_f32()
+        );
+    }
+    println!(
+        "\nIn {map_dir}. Every TODO is yours to write; ScOpic never overwrites a file you changed.\nNext: scopic serve"
+    );
+    Ok(())
+}
+
 /// Apply `--baseline` / `--ack` / `--ack-all` to `scop.lock` (§7.7) and write it
 /// atomically when it changed. Broken anchors are never written.
 fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure> {
@@ -719,8 +775,10 @@ impl Project {
         })
     }
 
+    /// One-shot compiles still use a (throwaway) cache: several anchors into one file
+    /// then share its parse and highlighting instead of redoing them per anchor.
     fn compile(&self, mode: CompileMode) -> Result<CompileOutput, Failure> {
-        self.compile_with(mode, None)
+        self.compile_with(mode, Some(&CompileCache::new()))
     }
 
     /// `serve` reuses one [`CompileCache`] across recompiles (§10.4).

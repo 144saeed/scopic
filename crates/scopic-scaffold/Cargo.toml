@@ -8,10 +8,19 @@
     description = "ScOpic internal crate: scopic-scaffold"
 
     [dependencies]
+    scopic-ir.workspace = true
+    scopic-source.workspace = true
+    scopic-plugin-api.workspace = true
+    scopic-drift.workspace = true
+    camino.workspace = true
+    rayon.workspace = true
+    serde_json.workspace = true
     thiserror.workspace = true
+    toml.workspace = true
 
     [dev-dependencies]
     scopic-config.workspace = true
+    scopic-symbols.workspace = true
     tempfile.workspace = true
 
     [lints]
