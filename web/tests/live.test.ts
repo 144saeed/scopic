@@ -66,6 +66,31 @@ describe("live updates (§10.7, §12.11)", () => {
     expect(body(el)).toBe("notes v2");
   });
 
+  it("keeps the DOM of unchanged blocks and focus inside them", async () => {
+    const { el, app } = await mount();
+    const two = (a: string, b: string): PortIR => ({
+      ...shard("notes", a),
+      blocks: [
+        { id: "p-1", type: "paragraph", inlines: [{ type: "text", text: a }] },
+        { id: "p-2", type: "paragraph", inlines: [{ type: "text", text: b }] },
+      ],
+    });
+    app.applyPort(two("first", "second"));
+    const first = el.querySelector<HTMLElement>('[data-block-id="p-1"]')!;
+    const second = el.querySelector<HTMLElement>('[data-block-id="p-2"]')!;
+    first.tabIndex = 0;
+    first.focus();
+    app.applyPort(two("first", "second, edited"));
+    expect(el.querySelector('[data-block-id="p-1"]')).toBe(first);
+    expect(el.querySelector('[data-block-id="p-2"]')).not.toBe(second);
+    expect(el.querySelector('[data-block-id="p-2"]')!.textContent).toBe("second, edited");
+    expect(document.activeElement).toBe(first);
+
+    // The focused block is replaced: focus falls back to the Port title.
+    app.applyPort(two("first, edited", "second, edited"));
+    expect(document.activeElement).toBe(el.querySelector(".sc-port-title"));
+  });
+
   it("refreshes chrome, shows fatal banners, and leaves a removed Port for the root", async () => {
     const { el, app } = await mount();
     app.markCompiling();
