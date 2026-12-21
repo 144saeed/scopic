@@ -11,7 +11,8 @@ function shard(id: string, text: string): PortIR {
   return {
     ir_version: "1.0.0",
     id,
-    content_hash: "0".repeat(32),
+    // Distinct content → distinct hash (the shell skips identical shards).
+    content_hash: `${id}:${text}`,
     title: [{ type: "text", text: id }],
     blocks: [{ id: "p-1", type: "paragraph", inlines: [{ type: "text", text }] }],
     bibliography: [],
@@ -66,10 +67,27 @@ describe("live updates (§10.7, §12.11)", () => {
     expect(body(el)).toBe("notes v2");
   });
 
+  it("ignores the echo of a subscription and never cuts a running zoom short", async () => {
+    const { el, app } = await mount();
+    const body = () => el.querySelector(".scop-layer[data-active] .sc-port-body")!;
+    const first = body().firstElementChild;
+    // The server answers a Subscribe with the shard already on screen: no redraw.
+    app.applyPort(shard("notes", "notes v1"));
+    expect(body().firstElementChild).toBe(first);
+
+    // A real change during a transition waits for it to finish.
+    const motion = (app as unknown as { motion: { busy: boolean } }).motion;
+    Object.defineProperty(motion, "busy", { configurable: true, get: () => true });
+    app.applyPort(shard("notes", "notes v2"));
+    expect(body().textContent).toBe("notes v1");
+    expect((app as unknown as { deferred: PortIR | null }).deferred?.id).toBe("notes");
+  });
+
   it("keeps the DOM of unchanged blocks and focus inside them", async () => {
     const { el, app } = await mount();
     const two = (a: string, b: string): PortIR => ({
       ...shard("notes", a),
+      content_hash: `${a}|${b}`,
       blocks: [
         { id: "p-1", type: "paragraph", inlines: [{ type: "text", text: a }] },
         { id: "p-2", type: "paragraph", inlines: [{ type: "text", text: b }] },
