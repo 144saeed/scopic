@@ -52,6 +52,7 @@ All notable changes to ScOpic will be documented in this file.
 
 ### Fixed
 
+- **Release builds (M10a):** macOS builds move to the Intel runner (`macos-15-intel`) because arm64 runners were not assigned; artifact actions updated to their Node 24 versions.
 - **`serve --repo` (M8):** recompiles used `[target].path` instead of `--repo`.
 - **Determinism (M7):** a duplicate Port id (`SCOP-I201`) kept whichever file was listed first, so the output depended on directory enumeration order; the engine now sorts the listing (DT-1).
 - **CI & generated IR (M1 step 1):**

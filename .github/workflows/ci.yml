@@ -107,7 +107,7 @@ jobs:
         working-directory: web
       - name: Keep traces of failed tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: e2e-results
           path: web/e2e/.results
