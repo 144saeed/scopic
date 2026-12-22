@@ -1,6 +1,6 @@
 {
-  "ir_version": "1.0.0",
-  "content_hash": "cc1f4ad5b30be293637244e66a9a54bf",
+  "ir_version": "1.1.0",
+  "content_hash": "50fa9f19ece8cf9e6dbaf7b399c93f9b",
   "generator": {
     "name": "scopic",
     "version": "0.1.0"
@@ -35,7 +35,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "b6428cbaa65d307b3587f6f26aedfa1f",
+      "shard_hash": "f6bd0185b5ba93aa8050e0f0db4ed579",
       "shard_bytes": 316,
       "drift": {
         "fresh": 0,

@@ -82,21 +82,7 @@ impl Renderer for PortalRenderer {
             }
         }
 
-        let resolved_title = title_override
-            .or_else(|| ctx.port_title(&target_id))
-            .unwrap_or_else(|| target_id.clone());
-
-        let resolved_summary = summary_override
-            .map(|s| vec![InlineIR::Text { text: s }])
-            .or_else(|| ctx.port_summary(&target_id));
-
-        let kind = if ctx.is_canonical_child(&target_id) {
-            PortalKindIR::Child
-        } else {
-            PortalKindIR::Teleport {
-                link_type: LinkTypeIR::SeeAlso,
-            }
-        };
+        let card = portal_card(ctx, &target_id, title_override, summary_override);
 
         let teaser = match &node.body {
             DirectiveBody::Empty => None,
@@ -111,18 +97,47 @@ impl Renderer for PortalRenderer {
 
         Ok(BlockKindIR::PortalGrid {
             cards: vec![PortalIR {
-                target: target_id,
-                kind,
-                title: vec![InlineIR::Text {
-                    text: resolved_title,
-                }],
-                summary: resolved_summary,
                 teaser,
                 emphasis,
                 group,
-                auto: false,
+                ..card
             }],
         })
+    }
+}
+
+/// A card for `target` as seen from the current Port: a child card when the current
+/// Port is its canonical parent, else a teleport (§5.3 step 7). Shared by `{portal}`
+/// and diagram portals (D-12).
+pub(crate) fn portal_card(
+    ctx: &dyn RenderCtx,
+    target: &str,
+    title: Option<String>,
+    summary: Option<String>,
+) -> PortalIR {
+    let target = target.to_owned();
+    let title = title
+        .or_else(|| ctx.port_title(&target))
+        .unwrap_or_else(|| target.clone());
+    let summary = summary
+        .map(|s| vec![InlineIR::Text { text: s }])
+        .or_else(|| ctx.port_summary(&target));
+    let kind = if ctx.is_canonical_child(&target) {
+        PortalKindIR::Child
+    } else {
+        PortalKindIR::Teleport {
+            link_type: LinkTypeIR::SeeAlso,
+        }
+    };
+    PortalIR {
+        target,
+        kind,
+        title: vec![InlineIR::Text { text: title }],
+        summary,
+        teaser: None,
+        emphasis: EmphasisIR::Normal,
+        group: None,
+        auto: false,
     }
 }
 

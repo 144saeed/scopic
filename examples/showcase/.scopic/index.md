@@ -10,8 +10,17 @@ then come back up.
 
 :::{tip}
 :title: Getting around
-Click a card or press **Enter** to zoom in · **U** or **Backspace** goes up ·
+Click a box in the diagram or a card, or press **Enter**, to zoom in · **U** or **Backspace** goes up ·
 **Alt+←** goes back · **Home** returns here · pinch in, or scroll up past the top, to zoom out.
+:::
+
+:::{diagram}
+:lang: mermaid
+:caption: The story in three steps: every box zooms in
+:portals: physics -> physics, numerics -> numerics, implementation -> implementation
+flowchart LR
+  physics["Physics<br/>the heat equation"] --> numerics["Numerics<br/>the FTCS scheme"]
+  numerics --> implementation["Implementation<br/>Rust core, Python driver"]
 :::
 
 ```{portal} physics

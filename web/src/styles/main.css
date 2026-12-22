@@ -588,6 +588,57 @@ body {
   text-align: left;
 }
 
+/* Diagram portals (D-12) */
+.sc-dp-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.sc-dp-node > :is(rect, circle, ellipse, polygon, path) {
+  transition: filter 120ms ease, stroke-width 120ms ease;
+}
+
+.sc-dp-child:is(:hover, :focus-visible) > :is(rect, circle, ellipse, polygon, path) {
+  stroke: var(--sc-accent) !important;
+  stroke-width: 2.5px !important;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--sc-accent) 45%, transparent));
+}
+
+.sc-dp-teleport:is(:hover, :focus-visible) > :is(rect, circle, ellipse, polygon, path) {
+  stroke: var(--sc-muted) !important;
+  stroke-dasharray: 4 3;
+  stroke-width: 2px !important;
+}
+
+.sc-dp-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.9rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+}
+
+.sc-dp-link {
+  color: var(--sc-accent);
+  text-decoration: none;
+}
+
+.sc-dp-link::after {
+  content: " ↘";
+  font-size: 0.8em;
+}
+
+.sc-dp-link[data-nav="teleport"]::after {
+  content: " ↗";
+}
+
+.sc-dp-link:hover {
+  text-decoration: underline;
+}
+
 .sc-diagram-caption {
   margin-top: 0.45rem;
   font-size: 0.86rem;

@@ -51,6 +51,16 @@ let dt = stable_dt(0.01, grid.dx(), 0.9);
 let u = solve(initial, 0.01 * dt / grid.dx().powi(2), 500);
 ```
 
+:::{diagram}
+:lang: mermaid
+:caption: How a run flows through the code: `solve` zooms into the loop
+:portals: solve -> time-loop, stable_dt -> stability
+flowchart LR
+  driver["py/driver.py"] --> stable_dt["stable_dt(α, Δx, s)"]
+  stable_dt --> solve["solve(u0, r, steps)"]
+  solve --> result(["u after steps"])
+:::
+
 ```{portal} time-loop
 ```
 

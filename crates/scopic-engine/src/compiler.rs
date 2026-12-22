@@ -625,14 +625,26 @@ fn append_auto_child_portals(
     group_map: &BTreeMap<PortId, Option<String>>,
     blocks: &mut Vec<BlockIR>,
 ) -> Vec<PortId> {
+    // Placed by a `{portal}` card or a diagram portal (D-12).
     let placed_targets: BTreeSet<PortId> = blocks
         .iter()
-        .filter_map(|b| match &b.kind {
-            BlockKindIR::PortalGrid { cards } => Some(cards),
-            _ => None,
+        .flat_map(|b| match &b.kind {
+            BlockKindIR::PortalGrid { cards } => cards.iter().map(|c| c.target.clone()).collect(),
+            BlockKindIR::Diagram { portals, .. } => {
+                portals.iter().map(|p| p.card.target.clone()).collect()
+            }
+            // An unrendered `dot`/`d2` diagram keeps its portals as cards (D-12).
+            BlockKindIR::Admonition { children, .. } => children
+                .iter()
+                .filter_map(|c| match &c.kind {
+                    BlockKindIR::PortalGrid { cards } => Some(cards),
+                    _ => None,
+                })
+                .flatten()
+                .map(|c| c.target.clone())
+                .collect(),
+            _ => Vec::new(),
         })
-        .flatten()
-        .map(|c| c.target.clone())
         .collect();
 
     let mut auto_cards = Vec::new();
@@ -879,16 +891,34 @@ pub(crate) fn flatten_ast_inlines(inlines: &[Node<Inline>]) -> String {
     out
 }
 
+/// Containment edges of a Port, in document order: `{portal}` targets and, since v1.2
+/// (D-12), the Ports named in a `{diagram}`'s `:portals:` (in that option's order).
 fn collect_portal_targets(blocks: &[Node<Block>]) -> Vec<(String, Span)> {
     let mut targets = Vec::new();
     for b in blocks {
-        if let Block::Directive(d) = &b.value
-            && d.name == "portal"
+        let Block::Directive(d) = &b.value else {
+            continue;
+        };
+        if d.name == "portal"
             && let Some(arg) = &d.argument
         {
             let trimmed = arg.trim();
             if !trimmed.is_empty() {
                 targets.push((trimmed.to_owned(), b.span));
+            }
+        } else if d.name == "diagram" {
+            for (k, v, _) in &d.options {
+                if k != "portals" {
+                    continue;
+                }
+                for pair in v.split(',') {
+                    if let Some((_, port)) = pair.split_once("->") {
+                        let port = port.trim();
+                        if !port.is_empty() {
+                            targets.push((port.to_owned(), b.span));
+                        }
+                    }
+                }
             }
         }
     }

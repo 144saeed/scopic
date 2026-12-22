@@ -1,6 +1,6 @@
 {
-  "ir_version": "1.0.0",
-  "content_hash": "d223cc63e30cc3427a68514dd5b5590d",
+  "ir_version": "1.1.0",
+  "content_hash": "718cd9be2d9dc362503d58c65a300369",
   "generator": {
     "name": "scopic",
     "version": "0.1.0"
@@ -41,7 +41,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "7c0d8f895579dace4f1a44a30c76177c",
+      "shard_hash": "d3545dea8cf72093980bfa64c09369e0",
       "shard_bytes": 5257,
       "drift": {
         "fresh": 0,
@@ -71,7 +71,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "cb9c9d12a329e43def4321d70d281cc3",
+      "shard_hash": "66bc528d268062f2311ac5d97f5b6393",
       "shard_bytes": 835,
       "drift": {
         "fresh": 0,
@@ -99,7 +99,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "a89d0e3b79a9ab788dd1ca71272cee29",
+      "shard_hash": "e59da3906d6edf275c535fee3a35bc27",
       "shard_bytes": 353,
       "drift": {
         "fresh": 0,
@@ -127,7 +127,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "f8b6c72d64f3ab3cf30a24a70ef996d1",
+      "shard_hash": "82f39ea7f85ac365e1a840936b9d6ce5",
       "shard_bytes": 637,
       "drift": {
         "fresh": 0,
@@ -155,7 +155,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "6c0dfd2e7c1a4326198d3883822c68b3",
+      "shard_hash": "e034b7bc701939fa1fa72e65c9af27ea",
       "shard_bytes": 633,
       "drift": {
         "fresh": 0,
@@ -183,7 +183,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "2f714d236383debb32ebbff7faef59e7",
+      "shard_hash": "bc29a5e70c56b0ce5663b5112cfb639a",
       "shard_bytes": 1041,
       "drift": {
         "fresh": 0,
@@ -211,7 +211,7 @@
       "emphasis": "normal",
       "group": null,
       "tags": [],
-      "shard_hash": "e139bb66cc33c5a927e93fdc3d852ed9",
+      "shard_hash": "e23bb9b2d8e5f3fa959ce813259edeb0",
       "shard_bytes": 290,
       "drift": {
         "fresh": 0,

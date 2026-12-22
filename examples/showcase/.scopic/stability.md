@@ -2,6 +2,7 @@
 id: stability
 title: Why r ≤ 1/2?
 summary: A von Neumann analysis in four lines.
+parent: numerics
 ---
 
 Insert a single Fourier mode $u_i^n = g^n e^{\mathrm{i} k i \Delta x}$ into

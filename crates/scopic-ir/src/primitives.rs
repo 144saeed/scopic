@@ -1,5 +1,5 @@
 /// Current IR contract semantic version.
-pub const IR_VERSION: &str = "1.0.0";
+pub const IR_VERSION: &str = "1.1.0";
 
 /// Canonical Port identifier (`^[a-z0-9]+(-[a-z0-9]+)*$`, 1..=64 chars).
 pub type PortId = String;
