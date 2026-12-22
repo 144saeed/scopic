@@ -7,6 +7,9 @@ use std::fs;
 use std::sync::Arc;
 use thiserror::Error;
 
+pub mod git;
+pub mod license;
+
 #[derive(Error, Debug)]
 pub enum SourceError {
     #[error("disallowed or escaping relative path `{path}`: {reason}")]
@@ -90,6 +93,12 @@ pub struct TargetIdentity {
     pub revision: Option<String>,
     pub dirty: bool,
     pub license: Option<String>,
+    /// The map lives outside the target root (external map, D-04 / §9.3). Set by the
+    /// caller, which knows both directories.
+    pub external: bool,
+    /// The target is inside a Git repository (`revision` may still be `None` for a
+    /// repository without commits).
+    pub is_git: bool,
 }
 
 /// Read-only view of the target codebase (§9.1, AP-6).
@@ -175,6 +184,22 @@ impl WorktreeSource {
             root,
             identity: TargetIdentity::default(),
         }
+    }
+
+    /// A worktree with its identity read from Git metadata and its licence detected
+    /// (§9.3, §9.4). `dirty` is not computed (it needs a full status scan).
+    #[must_use]
+    pub fn open(root: Utf8PathBuf, license_override: Option<&str>, external: bool) -> Self {
+        let info = git::discover(&root);
+        let identity = TargetIdentity {
+            is_git: info.is_some(),
+            remote: info.as_ref().and_then(|i| i.remote.clone()),
+            revision: info.and_then(|i| i.revision),
+            dirty: false,
+            license: Some(license::detect(&root, license_override)),
+            external,
+        };
+        Self { root, identity }
     }
 
     #[must_use]

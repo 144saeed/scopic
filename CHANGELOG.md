@@ -15,6 +15,13 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 8 (External Maps, Workflow D):**
+  - `scopic init --external <MAP_DIR> --repo <REPO>` scaffolds a map outside the repository and records `[target]` path, remote and revision. The repository is only read.
+  - Target identity from Git metadata (HEAD, refs, packed refs, worktrees, `origin`), without running `git`.
+  - `SCOP-B606` when the target revision differs from the pin (`pin_policy` warn/error/ignore), `SCOP-B609` when the remote differs, `SCOP-B611` when the target is not in Git. `scopic check --repin` updates the pin.
+  - Licence detection (`[target].license`, `Cargo.toml`, `package.json`, `pyproject.toml`, `LICENSE*` fingerprints) and the `SCOP-B605` notice on `build` of an external map.
+  - Spec v1.6 (additive, §20.3).
+
 - **Milestone 7 (Static Folder Bundle & Determinism):**
   - The static folder uses the content-addressed layout of §11.2: `index.html` plus `scop/` with `shell.<h>.js|css`, a JSONP manifest shard, JSONP Port shards named by `shard_hash`, assets and only the runtimes in use (KaTeX fonts by hash too). `scop/` is cleared on each build.
   - The shell loads the folder by `<script>` injection (`__scop.manifest/port/asset`), so it opens from `file://` with no server. Plot JSON, embed HTML and diagram SVG get JSONP twins. Folder CSP: `connect-src 'none'`.
@@ -24,6 +31,7 @@ All notable changes to ScOpic will be documented in this file.
 
 ### Fixed
 
+- **`serve --repo` (M8):** recompiles used `[target].path` instead of `--repo`.
 - **Determinism (M7):** a duplicate Port id (`SCOP-I201`) kept whichever file was listed first, so the output depended on directory enumeration order; the engine now sorts the listing (DT-1).
 - **CI & generated IR (M1 step 1):**
   - `ci.yml` was invalid YAML (whole body indented) and never ran; rewritten with `lint`, `test` (Linux/macOS/Windows), `gen-sync` (IR-1) and `web` (typecheck, vitest, `dist/` sync) jobs. Toolchain is now read from `rust-toolchain.toml`.

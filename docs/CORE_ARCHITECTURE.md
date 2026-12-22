@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.5 |
-| **Version** | v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.6 |
+| **Version** | v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -1908,8 +1908,21 @@ pub struct TargetIdentity {
 | `scopic init --external --repo ../lib` | Writes `[target] remote` (from `origin`, if present) and `revision` = HEAD |
 | `--repo` HEAD ≠ pinned `revision` | `SCOP-B606` with severity from `pin_policy` (`warn` default; `error` fails `check`/`build`). Drift is computed against **the provided repo** (showing what changed since the pin) |
 | `--repo` remote ≠ recorded `remote` | `SCOP-B609` warning ("is this the same repository?") |
-| Target is not a git repo | Identity is `None`; pinning is unavailable → `SCOP-B610` info |
+| Target is not a git repo | Identity is `None`; pinning is unavailable → `SCOP-B610` info (**v1.6:** `SCOP-B611`, see below) |
 | `scopic check --repin` | Updates `revision` (and `remote`) in `scop.toml` — inside the map dir only |
+
+**v1.6 — as built in M8:**
+
+| Assumed (v1.5) | Observed / decided (M8) | Rule (v1.6) |
+| --- | --- | --- |
+| Identity through `gix` | Only `HEAD`, refs, `packed-refs`, `commondir` and `[remote]` in `config` are needed for the identity; `gix` would add ~100 crates for that | `scopic_source::git` reads those files directly, read-only and without running `git` (linked worktrees and `.git` files included). `gix` stays planned for `GitRevisionSource` (`--rev`, §9.2) |
+| `TargetIdentity.dirty` | Needs a full status scan on every compile | Not computed (always `false`) |
+| "External" = `--repo` given | `--repo` also works for in-repo maps; `[target].path` can point outside | External ⇔ the map dir is not inside the target root (canonical paths). Recorded as `TargetIR.mode` |
+| Not a Git repository → `SCOP-B610` | B610 already names the embed-handler warning (v1.4) | `SCOP-B611` info, for external maps and pinned in-repo maps only (an unpinned in-repo map outside Git is silent) |
+| Pin required for external maps (§3.2) | — | An external map without a pin gets `SCOP-B606` warning; a pin may be abbreviated (≥ 7 hex digits). Remotes compare as `host/path` (SSH and HTTPS forms, `.git` and case ignored) |
+| `init --external <DIR> --repo ../lib` | — | The target is `--repo`, else `init`'s positional DIR; `[target].path` is written relative to the map dir, so `--repo` becomes optional. A map dir inside the repository is refused before anything is created. `init --update --map DIR` works for external maps |
+| `--repin` updates `scop.toml` | — | Only the `revision` and `remote` lines of `[target]` change; comments and other keys stay |
+| `serve --repo` | Recompiles re-located the map without `--repo` (fell back to `[target].path`) | `--repo` is kept for every recompile, lock write and editor jump (R-M3) |
 
 ### 9.4 Licence Notice (R-E4)
 
@@ -2660,7 +2673,8 @@ COMMANDS
 | **B608** | warning | Embed references external resources |
 | **B609** | warning | Target remote ≠ recorded remote |
 | **B610** | warning | Embed uses inline event-handler attributes, which the Bundle CSP blocks (v1.4) |
-| **B610** | info | Target not a git repository |
+| **B610** | info | Target not a git repository — *superseded in v1.6: the code was already taken by the embed warning above; see B611* |
+| **B611** | info | Target not in a Git repository: no revision can be recorded or checked (v1.6) |
 | **S701** | warning | Watcher fell back to polling |
 | **S702** | warning | Non-UTF-8 path skipped |
 | **X900** | error | Internal compile panic (server kept last good) |
@@ -2886,6 +2900,8 @@ JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PAR
 
 `--map`/`--repo` across all commands, `init --external`, `gix` identity, revision pin and mismatch policy, remote check, licence detection + notice, `--repin`. **Exit:** Workflow D (blueprint §7.4) e2e passes on a fixture.
 
+> **Delivered (2026-12-22):** §9.3 v1.6 table. Workflow D e2e: `crates/scopic-cli/tests/external.rs` (a generated repository with hand-written Git metadata, so no `git` binary is needed; snapshots prove the target is never written). Licence detection: `scopic_source::license` (§9.4 order).
+
 ### M9 — Accessibility & Motion Hardening
 
 Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announcements, focus management, axe-core gate, interrupt e2e tests, print stylesheet. **Exit:** all MG-* e2e tests green.
@@ -2978,6 +2994,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.3 | 2026-12-21 | `[[scaffold]].module` (optional lock field); `init --update` known-root rule; `init` baselines anchors; "Results" scaffold Port moved from M5 to M6 | Lock entries named only `port`/`file`; §5.8.4 did not say how a root is recognised as known; results plots in M5 | `--update` must recognise modules even after a Port is renamed or deleted; a `{plot}` block before M6 would make a fresh scaffold fail `check` (`SCOP-P102`) | §3.5, §5.8.1, §5.8.4, §18 (M5) |
 | v1.4 | 2026-12-21 | Bundle CSP: embed script hashes, inert JSON payload, base64 `blob:` runtimes, folder `connect-src 'self'`, dev CSP; `SCOP-B610` | §11.9 as written (embed CSP alone; executable payload; `text/plain` runtimes) | Measured in Chrome during M6c: `srcdoc` iframes inherit the page policy, so the v1.3 design blocked every embed script | §11.5, §11.9, §15 |
 | v1.5 | 2026-12-22 | Static folder: CAS `scop/` layout, JSONP manifest/Port/asset shards, `connect-src 'none'`; JSONP twins for HTML/SVG too; DT-8 suite as an in-process test; engine sorts the map-file listing | §11.2 (JSONP for plot JSON only); §11.9 v1.4 folder `connect-src 'self'`; DT-8 via env var and a nightly job | Built in M7. The shuffling shim made `SCOP-I201` depend on enumeration order (fixed, DT-1). Chrome on `file://` loads the folder with no request | §11.2, §11.8, §11.9, §17.3 |
+| v1.6 | 2026-12-22 | External maps: identity reader without `gix`, `dirty` not computed, mode by directory containment, `SCOP-B611`, no-pin `B606`, abbreviated pins, remote normalisation, `init --external` path rules, `--repin` line edit, `serve --repo` fix | §9.1/§9.3 (`gix` identity; "not a git repo" = `B610`) | Built in M8. B610 was double-booked in §15; `serve` lost `--repo` on recompile | §9.3, §15 |
 
 ---
 

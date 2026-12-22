@@ -10,7 +10,9 @@ use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
 use scopic_engine::{CompileCache, CompileInputs, CompileMode, CompileOutput, Relocation, compile};
 use scopic_ir::{DiagnosticIR, DriftSummaryIR, IR_VERSION, SeverityIR, SpanOriginIR};
 use scopic_plugin_api::Registry;
-use scopic_scaffold::{ScaffoldError, init_map, update_map};
+use scopic_scaffold::{
+    ScaffoldError, TargetToml, init_map, init_map_in, update_map, update_map_in,
+};
 use scopic_server::{DevHost, DevOptions, WatchRoots, serve_dev_blocking};
 use scopic_source::{DiskMapFs, WorktreeSource, normalize_rel_path};
 use std::fmt::Write as _;
@@ -49,6 +51,10 @@ enum Command {
         /// changed (G-6).
         #[arg(long)]
         update: bool,
+        /// Create an external map in this directory for the repository (`--repo`, else
+        /// DIR), pinned to its current revision (§9.3). The repository is only read.
+        #[arg(long, value_name = "MAP_DIR", conflicts_with = "update")]
+        external: Option<Utf8PathBuf>,
     },
     /// Compile the map and emit a static web bundle.
     Build {
@@ -77,6 +83,10 @@ enum Command {
         deny: Option<Deny>,
         #[command(flatten)]
         lock: LockWrites,
+        /// Record the target's current revision (and remote) in `[target]` of
+        /// scop.toml (§9.3). Only the map dir is written.
+        #[arg(long)]
+        repin: bool,
         #[command(flatten)]
         legacy: LegacyRoot,
     },
@@ -201,7 +211,18 @@ fn run(cli: Cli) -> Result<(), Failure> {
             println!("katex {}", scopic_shell::KATEX_VERSION);
             Ok(())
         }
-        Command::Init { dir, update } => init(&dir, update),
+        Command::Init {
+            dir,
+            update,
+            external,
+        } => match external {
+            Some(map_dir) => init_external(&map_dir, cli.repo.as_deref().unwrap_or(&dir)),
+            None if update && cli.map.is_some() => {
+                let project = Project::locate(cli.map, None, cli.repo)?;
+                init_in(&project.target_root, &project.map_dir, true)
+            }
+            None => init(&dir, update),
+        },
         Command::Build {
             out,
             single_file,
@@ -224,9 +245,15 @@ fn run(cli: Cli) -> Result<(), Failure> {
             format,
             deny,
             lock,
+            repin,
             legacy,
         } => {
-            let mut project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            let mut project =
+                Project::locate(cli.map.clone(), legacy.root.clone(), cli.repo.clone())?;
+            if repin {
+                repin_target(&project)?;
+                project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            }
             if lock.resolve_lock_conflicts {
                 resolve_lock_conflicts(&mut project)?;
             }
@@ -244,7 +271,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
             no_watch,
             legacy,
         } => {
-            let project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            let project = Project::locate(cli.map, legacy.root, cli.repo.clone())?;
             let compiled = project.compile(CompileMode::Dev)?;
             print_human(&compiled.diagnostics);
             let map_dir = project.map_dir.clone();
@@ -258,6 +285,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
                 watch,
                 host: Arc::new(CliHost {
                     map_dir,
+                    repo: cli.repo,
                     cache: CompileCache::new(),
                     last_hash: std::sync::Mutex::new(compiled.manifest.content_hash.clone()),
                 }),
@@ -272,6 +300,8 @@ const DEFAULT_PORT: u16 = 4747;
 /// `serve`'s host: compiles, writes `scop.lock`, opens the editor.
 struct CliHost {
     map_dir: Utf8PathBuf,
+    /// `--repo`, kept for every recompile (R-M3).
+    repo: Option<Utf8PathBuf>,
     cache: CompileCache,
     /// Manifest hash of the last compile, to report only rebuilds that changed the map.
     last_hash: std::sync::Mutex<String>,
@@ -279,7 +309,12 @@ struct CliHost {
 
 impl DevHost for CliHost {
     fn compile(&self) -> Result<CompileOutput, String> {
-        recompile(&self.map_dir, &self.cache, &self.last_hash)
+        recompile(
+            &self.map_dir,
+            self.repo.as_ref(),
+            &self.cache,
+            &self.last_hash,
+        )
     }
 
     /// Auto-baseline and "Mark reviewed": the lock is re-read from disk, so edits
@@ -289,7 +324,7 @@ impl DevHost for CliHost {
         keys: &[String],
         observed: &CompileOutput,
     ) -> Result<Option<String>, String> {
-        let project = locate_for_host(&self.map_dir)?;
+        let project = locate_for_host(&self.map_dir, self.repo.as_ref())?;
         if project.lock_conflict.is_some() {
             return Err(format!(
                 "{LOCK_FILE} has merge conflicts; run `scopic check --baseline --resolve-lock-conflicts`"
@@ -312,7 +347,7 @@ impl DevHost for CliHost {
     }
 
     fn open_in_editor(&self, origin: SpanOriginIR, file: &str, line: u32) -> Result<(), String> {
-        let project = locate_for_host(&self.map_dir)?;
+        let project = locate_for_host(&self.map_dir, self.repo.as_ref())?;
         let rel = normalize_rel_path(file).map_err(|e| e.to_string())?;
         let base = match origin {
             SpanOriginIR::Map => &project.map_dir,
@@ -340,8 +375,8 @@ impl DevHost for CliHost {
     }
 }
 
-fn locate_for_host(map_dir: &Utf8Path) -> Result<Project, String> {
-    Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| failure_text(&f))
+fn locate_for_host(map_dir: &Utf8Path, repo: Option<&Utf8PathBuf>) -> Result<Project, String> {
+    Project::locate(Some(map_dir.to_owned()), None, repo.cloned()).map_err(|f| failure_text(&f))
 }
 
 fn failure_text(f: &Failure) -> String {
@@ -400,13 +435,15 @@ fn editor_command(template: &str, file: &str, line: u32) -> Result<Vec<String>, 
 /// tree must not turn the server's own output into an endless rebuild loop.
 fn recompile(
     map_dir: &Utf8Path,
+    repo: Option<&Utf8PathBuf>,
     cache: &CompileCache,
     last_hash: &std::sync::Mutex<String>,
 ) -> Result<CompileOutput, String> {
-    let project = Project::locate(Some(map_dir.to_owned()), None, None).map_err(|f| match f {
-        Failure::Usage(m) | Failure::Internal(m) => m,
-        Failure::Diagnostics => "configuration errors".to_owned(),
-    })?;
+    let project =
+        Project::locate(Some(map_dir.to_owned()), None, repo.cloned()).map_err(|f| match f {
+            Failure::Usage(m) | Failure::Internal(m) => m,
+            Failure::Diagnostics => "configuration errors".to_owned(),
+        })?;
     let started = std::time::Instant::now();
     let out = project
         .compile_with(CompileMode::Dev, Some(cache))
@@ -483,7 +520,10 @@ fn build(
     allow_errors: bool,
     report: ReportFormat,
 ) -> Result<(), Failure> {
-    let compiled = project.compile(CompileMode::Build)?;
+    let mut compiled = project.compile(CompileMode::Build)?;
+    if let Some(notice) = licence_notice(project, &compiled) {
+        compiled.diagnostics.push(notice);
+    }
     print_human(&compiled.diagnostics);
     let errors = count(&compiled.diagnostics, SeverityIR::Error);
     if errors > 0 && !keep_going {
@@ -707,6 +747,221 @@ fn init(dir: &Utf8Path, update: bool) -> Result<(), Failure> {
     } else {
         init_map(root, registry())
     };
+    report_init(result, update, None)
+}
+
+/// `init --update --map DIR [--repo R]`: the map need not be `.scopic/`.
+fn init_in(target_root: &Utf8Path, map_dir: &Utf8Path, update: bool) -> Result<(), Failure> {
+    let result = update_map_in(
+        Path::new(target_root.as_str()),
+        Path::new(map_dir.as_str()),
+        registry(),
+    );
+    report_init(result, update, Some(target_root))
+}
+
+/// `scopic init --external <MAP_DIR> --repo <REPO>` (§9.3, Workflow D): scaffold a map
+/// outside the repository, with `[target]` path, remote and revision recorded.
+fn init_external(map_dir: &Utf8Path, repo: &Utf8Path) -> Result<(), Failure> {
+    if !repo.is_dir() {
+        return Err(Failure::Usage(format!(
+            "SCOP-C004: repository `{repo}` does not exist"
+        )));
+    }
+    let info = scopic_source::git::discover(repo);
+    // Checked before anything is created: the repository is never written (R-E1).
+    let inside = match (absolute_lexical(map_dir), repo.canonicalize_utf8()) {
+        (Some(m), Ok(r)) => m.starts_with(&r),
+        _ => false,
+    };
+    if inside {
+        return Err(Failure::Usage(format!(
+            "`{map_dir}` is inside `{repo}`; an external map lives outside the repository \
+             (use `scopic init` for an in-repo map)"
+        )));
+    }
+    fs::create_dir_all(map_dir)
+        .map_err(|e| Failure::Internal(format!("cannot create `{map_dir}`: {e}")))?;
+    let target = TargetToml {
+        path: relative_path(map_dir, repo),
+        remote: info.as_ref().and_then(|i| i.remote.clone()),
+        revision: info.as_ref().and_then(|i| i.revision.clone()),
+    };
+    let result = init_map_in(
+        Path::new(repo.as_str()),
+        Path::new(map_dir.as_str()),
+        &target,
+        registry(),
+    );
+    report_init(result, false, Some(repo))?;
+    match (&target.revision, &target.remote) {
+        (Some(rev), remote) => println!(
+            "Pinned to {}{}.",
+            &rev[..rev.len().min(12)],
+            of_remote(remote.as_deref())
+        ),
+        (None, _) => println!(
+            "note: SCOP-B611: `{repo}` is not a Git repository (or has no commit); no revision pinned"
+        ),
+    }
+    Ok(())
+}
+
+/// `p` made absolute without requiring it to exist: the longest existing ancestor is
+/// canonicalised and the rest appended (`..` in the rest is resolved lexically).
+fn absolute_lexical(p: &Utf8Path) -> Option<Utf8PathBuf> {
+    let mut rest: Vec<String> = Vec::new();
+    let mut cur = p.to_owned();
+    loop {
+        if let Ok(mut out) = cur.canonicalize_utf8() {
+            for part in rest.iter().rev() {
+                match part.as_str() {
+                    ".." => {
+                        out.pop();
+                    }
+                    "." => {}
+                    n => out.push(n),
+                }
+            }
+            return Some(out);
+        }
+        let name = cur.file_name()?.to_owned();
+        rest.push(name);
+        cur = match cur.parent() {
+            Some(parent) if !parent.as_str().is_empty() => parent.to_owned(),
+            _ => Utf8PathBuf::from("."),
+        };
+    }
+}
+
+/// `" of <remote>"`, or nothing without a remote.
+fn of_remote(remote: Option<&str>) -> String {
+    match remote {
+        Some(r) => format!(" of {r}"),
+        None => String::new(),
+    }
+}
+
+/// `to` relative to `from` with `/` separators, for `[target].path`; absolute when the
+/// two share no root (another drive on Windows).
+fn relative_path(from: &Utf8Path, to: &Utf8Path) -> String {
+    let (Ok(from), Ok(to)) = (from.canonicalize_utf8(), to.canonicalize_utf8()) else {
+        return to.as_str().replace('\\', "/");
+    };
+    let a: Vec<_> = from.components().collect();
+    let b: Vec<_> = to.components().collect();
+    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    if common == 0 {
+        return to.as_str().replace('\\', "/");
+    }
+    let mut parts: Vec<String> = vec!["..".to_owned(); a.len() - common];
+    parts.extend(b[common..].iter().map(|c| c.as_str().to_owned()));
+    if parts.is_empty() {
+        ".".to_owned()
+    } else {
+        parts.join("/")
+    }
+}
+
+/// `check --repin` (§9.3): write the target's revision and remote into `[target]`.
+fn repin_target(project: &Project) -> Result<(), Failure> {
+    let Some(info) = scopic_source::git::discover(&project.target_root) else {
+        return Err(Failure::Usage(format!(
+            "SCOP-B611: `{}` is not in a Git repository; there is no revision to pin",
+            project.target_root
+        )));
+    };
+    let Some(rev) = info.revision else {
+        return Err(Failure::Usage(format!(
+            "`{}`: HEAD does not resolve to a commit; nothing to pin",
+            project.target_root
+        )));
+    };
+    let path = project.map_dir.join("scop.toml");
+    let text = fs::read_to_string(&path)
+        .map_err(|e| Failure::Internal(format!("cannot read `{path}`: {e}")))?;
+    let mut keys = vec![("revision", rev.as_str())];
+    if let Some(r) = info.remote.as_deref() {
+        keys.push(("remote", r));
+    }
+    let edited = set_target_keys(&text, &keys);
+    if edited != text {
+        write_atomic(&path, &edited)?;
+    }
+    eprintln!(
+        "Pinned to {}{}.",
+        &rev[..rev.len().min(12)],
+        of_remote(info.remote.as_deref())
+    );
+    Ok(())
+}
+
+/// Set `key = "value"` in the `[target]` table of `text`, keeping every other line,
+/// comment and the key order; a missing key goes after the table's last key, a missing
+/// table at the end.
+fn set_target_keys(text: &str, keys: &[(&str, &str)]) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let header = lines.iter().position(|l| l.trim() == "[target]");
+    let Some(start) = header else {
+        let mut out = text.trim_end().to_owned();
+        out.push_str("\n\n[target]\n");
+        for (k, v) in keys {
+            let _ = writeln!(out, "{k} = {}", toml_quote(v));
+        }
+        return out;
+    };
+    for (k, v) in keys {
+        let end = lines[start + 1..]
+            .iter()
+            .position(|l| l.trim_start().starts_with('['))
+            .map_or(lines.len(), |i| start + 1 + i);
+        let line = format!("{k} = {}", toml_quote(v));
+        let existing = (start + 1..end).find(|&i| {
+            lines[i]
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == *k)
+        });
+        if let Some(i) = existing {
+            lines[i] = line;
+        } else {
+            let last_key = (start + 1..end)
+                .rev()
+                .find(|&i| {
+                    let t = lines[i].trim();
+                    !t.is_empty() && !t.starts_with('#')
+                })
+                .unwrap_or(start);
+            lines.insert(last_key + 1, line);
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+fn toml_quote(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Print what `init` generated and baseline it. `repo` is the target root when the
+/// map is not `<repo>/.scopic` (external maps, `--update --map`).
+fn report_init(
+    result: Result<scopic_scaffold::InitReport, ScaffoldError>,
+    update: bool,
+    repo: Option<&Utf8Path>,
+) -> Result<(), Failure> {
     let report = result.map_err(|e| match e {
         ScaffoldError::AlreadyExists(_) => Failure::Usage(format!(
             "{e}; edit its Ports, `scopic init --update` to add new modules, or remove `.scopic/` to start over"
@@ -720,7 +975,7 @@ fn init(dir: &Utf8Path, update: bool) -> Result<(), Failure> {
     }
     let map_dir = Utf8PathBuf::from_path_buf(report.map_dir.clone())
         .map_err(|p| Failure::Internal(format!("`{}` is not valid UTF-8", p.display())))?;
-    let mut project = Project::locate(Some(map_dir.clone()), None, None)?;
+    let mut project = Project::locate(Some(map_dir.clone()), None, repo.map(Utf8Path::to_owned))?;
     update_lock(
         &mut project,
         &LockWrites {
@@ -778,8 +1033,13 @@ fn init(dir: &Utf8Path, update: bool) -> Result<(), Failure> {
             scopic_scaffold::PARSE_DEADLINE.as_secs_f32()
         );
     }
+    let next = if repo.is_some() {
+        format!("scopic serve --map {map_dir}")
+    } else {
+        "scopic serve".to_owned()
+    };
     println!(
-        "\nIn {map_dir}. Every TODO is yours to write; ScOpic never overwrites a file you changed.\nNext: scopic serve"
+        "\nIn {map_dir}. Every TODO is yours to write; ScOpic never overwrites a file you changed.\nNext: {next}"
     );
     Ok(())
 }
@@ -952,6 +1212,8 @@ struct Project {
     map_dir: Utf8PathBuf,
     config: MapConfig,
     target_root: Utf8PathBuf,
+    /// The map dir is not inside the target root (external map, §9.1).
+    external: bool,
     /// `scop.lock`, if present.
     lock: Option<LockFile>,
     /// Raw `scop.lock` text when it has Git conflict markers.
@@ -985,6 +1247,7 @@ impl Project {
                 "SCOP-C004: target root `{target_root}` does not exist (check `[target].path` or pass --repo)"
             )));
         }
+        let external = is_external(&map_dir, &target_root);
         let lock_path = map_dir.join(LOCK_FILE);
         let mut lock_conflict = None;
         let lock =
@@ -1007,6 +1270,7 @@ impl Project {
             map_dir,
             config,
             target_root,
+            external,
             lock,
             lock_conflict,
             lock_dirty: false,
@@ -1032,7 +1296,11 @@ impl Project {
             )));
         }
         let map_fs = DiskMapFs::new(self.map_dir.clone());
-        let src_fs = WorktreeSource::new(self.target_root.clone());
+        let src_fs = WorktreeSource::open(
+            self.target_root.clone(),
+            self.config.target.license.as_deref(),
+            self.external,
+        );
         let reg = registry();
         compile(&CompileInputs {
             config: &self.config,
@@ -1049,6 +1317,66 @@ impl Project {
             }
             other => Failure::Internal(other.to_string()),
         })
+    }
+}
+
+/// `SCOP-B605` (§9.4, R-E4): an external map's Bundle embeds code from a repository
+/// the author may not own. Informational; never blocks the build.
+fn licence_notice(project: &Project, compiled: &CompileOutput) -> Option<DiagnosticIR> {
+    if !project.external {
+        return None;
+    }
+    let excerpts: usize = compiled
+        .ports
+        .values()
+        .map(|p| code_slices(&p.blocks))
+        .sum();
+    if excerpts == 0 {
+        return None;
+    }
+    let t = &compiled.manifest.target;
+    let from = t
+        .remote
+        .clone()
+        .unwrap_or_else(|| project.target_root.to_string());
+    let licence = t
+        .license
+        .as_deref()
+        .unwrap_or(scopic_source::license::UNKNOWN);
+    Some(DiagnosticIR {
+        code: "SCOP-B605".to_owned(),
+        severity: SeverityIR::Info,
+        message: format!(
+            "This bundle includes {excerpts} code excerpt(s) from `{from}` (licence: {licence}). \
+             Redistribution is subject to that licence."
+        ),
+        port: None,
+        block: None,
+        span: None,
+        help: Some("set `[target].license` in scop.toml if the detection is wrong".to_owned()),
+        related: Vec::new(),
+    })
+}
+
+fn code_slices(blocks: &[scopic_ir::BlockIR]) -> usize {
+    use scopic_ir::BlockKindIR as K;
+    blocks
+        .iter()
+        .map(|b| match &b.kind {
+            K::Anchor(a) => usize::from(a.slice.is_some()),
+            K::Admonition { children, .. } | K::BlockQuote { children } => code_slices(children),
+            K::List { items, .. } => items.iter().map(|i| code_slices(i)).sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// External map (§9.1): the map dir does not lie inside the target root. Compared on
+/// canonical paths, so `--repo ..` and symlinks do not matter.
+fn is_external(map_dir: &Utf8Path, target_root: &Utf8Path) -> bool {
+    match (map_dir.canonicalize_utf8(), target_root.canonicalize_utf8()) {
+        (Ok(m), Ok(t)) => !m.starts_with(&t),
+        _ => false,
     }
 }
 
@@ -1223,7 +1551,24 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_editor_template, editor_command, pin_id};
+    use super::{default_editor_template, editor_command, pin_id, set_target_keys};
+
+    /// `--repin` edits `[target]` in place: other keys, comments and tables stay.
+    #[test]
+    fn repin_edits_only_target_keys() {
+        let text = "format_version = 1\n\n[target]\npath = \"../lib\" # repo\n\
+                    revision = \"old\"\n\n# sources\n[sources]\ninclude = [\"src/**\"]\n";
+        let out = set_target_keys(text, &[("revision", "abc"), ("remote", "git@h:a/b")]);
+        assert_eq!(
+            out,
+            "format_version = 1\n\n[target]\npath = \"../lib\" # repo\nrevision = \"abc\"\n\
+             remote = \"git@h:a/b\"\n\n# sources\n[sources]\ninclude = [\"src/**\"]\n"
+        );
+        assert_eq!(
+            set_target_keys("[map]\ntitle = \"T\"\n", &[("revision", "a\"b")]),
+            "[map]\ntitle = \"T\"\n\n[target]\nrevision = \"a\\\"b\"\n"
+        );
+    }
 
     #[test]
     fn editor_templates_never_go_through_a_shell() {
@@ -1290,6 +1635,7 @@ mod tests {
 
         let host = CliHost {
             map_dir: map.clone(),
+            repo: None,
             cache: scopic_engine::CompileCache::new(),
             last_hash: std::sync::Mutex::default(),
         };
