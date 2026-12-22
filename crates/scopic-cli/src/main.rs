@@ -4,7 +4,7 @@
 
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
-use scopic_bundle::{EmitMode, emit_bundle};
+use scopic_bundle::{BundleError, EmitMode, SizeReport, emit_bundle_with};
 use scopic_config::MapConfig;
 use scopic_drift::{LOCK_FILE, LockAnchor, LockFile};
 use scopic_engine::{CompileCache, CompileInputs, CompileMode, CompileOutput, Relocation, compile};
@@ -62,6 +62,9 @@ enum Command {
         /// Like `--keep-going`, but exit 0.
         #[arg(long)]
         allow_errors: bool,
+        /// Size report: a table, or JSON on stdout for CI tracking (§11.7).
+        #[arg(long, value_enum, default_value_t = ReportFormat::Human)]
+        report: ReportFormat,
         #[command(flatten)]
         legacy: LegacyRoot,
     },
@@ -134,6 +137,12 @@ struct LegacyRoot {
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum ReportFormat {
+    Human,
+    Json,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
     Human,
     Json,
@@ -198,40 +207,18 @@ fn run(cli: Cli) -> Result<(), Failure> {
             single_file,
             keep_going,
             allow_errors,
+            report,
             legacy,
         } => {
             let project = Project::locate(cli.map, legacy.root, cli.repo)?;
-            let compiled = project.compile(CompileMode::Build)?;
-            print_human(&compiled.diagnostics);
-            let errors = count(&compiled.diagnostics, SeverityIR::Error);
-            if errors > 0 && !keep_going && !allow_errors {
-                eprintln!(
-                    "build failed with {errors} error(s); nothing written (use --keep-going to emit anyway)"
-                );
-                return Err(Failure::Diagnostics);
-            }
-            let out_dir = out.unwrap_or_else(|| project.map_dir.join("dist"));
-            let mode = if single_file {
-                EmitMode::SingleFile
-            } else {
-                EmitMode::Directory
-            };
-            emit_bundle(
-                Path::new(out_dir.as_str()),
-                &compiled.manifest,
-                &compiled.ports,
-                &compiled.assets,
-                &mode,
+            build(
+                &project,
+                out,
+                single_file,
+                keep_going || allow_errors,
+                allow_errors,
+                report,
             )
-            .map_err(|e| Failure::Internal(e.to_string()))?;
-            println!(
-                "Built {} port(s) into {out_dir}",
-                compiled.manifest.ports.len()
-            );
-            if errors > 0 && !allow_errors {
-                return Err(Failure::Diagnostics);
-            }
-            Ok(())
         }
         Command::Check {
             format,
@@ -484,6 +471,230 @@ fn report_check(
         Ok(())
     } else {
         Err(Failure::Diagnostics)
+    }
+}
+
+/// `scopic build` (§11): compile, emit, check the size budgets (§11.7) and report.
+fn build(
+    project: &Project,
+    out: Option<Utf8PathBuf>,
+    single_file: bool,
+    keep_going: bool,
+    allow_errors: bool,
+    report: ReportFormat,
+) -> Result<(), Failure> {
+    let compiled = project.compile(CompileMode::Build)?;
+    print_human(&compiled.diagnostics);
+    let errors = count(&compiled.diagnostics, SeverityIR::Error);
+    if errors > 0 && !keep_going {
+        eprintln!(
+            "build failed with {errors} error(s); nothing written (use --keep-going to emit anyway)"
+        );
+        return Err(Failure::Diagnostics);
+    }
+    let out_dir = out.unwrap_or_else(|| project.map_dir.join("dist"));
+    let mode = if single_file {
+        EmitMode::SingleFile
+    } else {
+        EmitMode::Directory
+    };
+    let budget = project.config.build.budget;
+    // B602 refuses to write unless the build is asked to go on regardless.
+    let hard_max = if keep_going {
+        0
+    } else {
+        budget.single_file_max
+    };
+    let size = match emit_bundle_with(
+        Path::new(out_dir.as_str()),
+        &compiled.manifest,
+        &compiled.ports,
+        &compiled.assets,
+        &mode,
+        hard_max,
+    ) {
+        Ok(size) => size,
+        Err(e @ BundleError::OverBudget { .. }) => {
+            print_human(&[budget_diag(
+                "SCOP-B602",
+                SeverityIR::Error,
+                None,
+                e.to_string(),
+            )]);
+            eprintln!("nothing written (use --keep-going to emit anyway)");
+            return Err(Failure::Diagnostics);
+        }
+        Err(e) => return Err(Failure::Internal(e.to_string())),
+    };
+    let budget_diags = budget_diagnostics(&size, &budget, single_file);
+    print_human(&budget_diags);
+    match report {
+        ReportFormat::Json => {
+            let codes: Vec<&str> = budget_diags.iter().map(|d| d.code.as_str()).collect();
+            let json = serde_json::json!({
+                "out": out_dir.as_str(),
+                "size": size,
+                "budget": {
+                    "single_file_warn": budget.single_file_warn,
+                    "single_file_max": budget.single_file_max,
+                    "shard_warn": budget.shard_warn,
+                },
+                "diagnostics": codes,
+            });
+            println!("{json:#}");
+        }
+        ReportFormat::Human => {
+            println!(
+                "Built {} port(s) into {out_dir}",
+                compiled.manifest.ports.len()
+            );
+            print!("{}", size_table(&size, &budget, single_file));
+        }
+    }
+    let over = budget_diags.iter().any(|d| d.severity == SeverityIR::Error);
+    if (errors > 0 || over) && !allow_errors {
+        return Err(Failure::Diagnostics);
+    }
+    Ok(())
+}
+
+fn budget_diag(
+    code: &str,
+    severity: SeverityIR,
+    port: Option<&str>,
+    message: String,
+) -> DiagnosticIR {
+    DiagnosticIR {
+        code: code.to_owned(),
+        severity,
+        message,
+        port: port.map(str::to_owned),
+        block: None,
+        span: None,
+        help: Some(
+            "see the size report; budgets are set in `[build.budget]` of scop.toml \
+             (\"0\" disables one)"
+                .to_owned(),
+        ),
+        related: Vec::new(),
+    }
+}
+
+/// `SCOP-B601` / `B602` (single file) and `B603` (per Port shard), §11.7.
+fn budget_diagnostics(
+    size: &SizeReport,
+    budget: &scopic_config::BudgetSection,
+    single_file: bool,
+) -> Vec<DiagnosticIR> {
+    let mut out = Vec::new();
+    if single_file && budget.single_file_max > 0 && size.total > budget.single_file_max {
+        out.push(budget_diag(
+            "SCOP-B602",
+            SeverityIR::Error,
+            None,
+            format!(
+                "single file is {}, over the {} maximum",
+                human_bytes(size.total),
+                human_bytes(budget.single_file_max)
+            ),
+        ));
+    } else if single_file && budget.single_file_warn > 0 && size.total > budget.single_file_warn {
+        out.push(budget_diag(
+            "SCOP-B601",
+            SeverityIR::Warning,
+            None,
+            format!(
+                "single file is {}, over the {} warning budget",
+                human_bytes(size.total),
+                human_bytes(budget.single_file_warn)
+            ),
+        ));
+    }
+    if budget.shard_warn > 0 {
+        for p in size.ports.iter().filter(|p| p.bytes > budget.shard_warn) {
+            out.push(budget_diag(
+                "SCOP-B603",
+                SeverityIR::Warning,
+                Some(&p.name),
+                format!(
+                    "Port shard is {}, over the {} budget; consider splitting the Port",
+                    human_bytes(p.bytes),
+                    human_bytes(budget.shard_warn)
+                ),
+            ));
+        }
+    }
+    out
+}
+
+/// The §11.7 table.
+fn size_table(size: &SizeReport, budget: &scopic_config::BudgetSection, single: bool) -> String {
+    let mut out = String::new();
+    let top = |items: &[scopic_bundle::SizeItem]| -> String {
+        items
+            .iter()
+            .take(2)
+            .map(|i| format!("{} {}", i.name, human_bytes(i.bytes)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let sum = |items: &[scopic_bundle::SizeItem]| items.iter().map(|i| i.bytes).sum::<u64>();
+    let what = if single { "single file" } else { "folder" };
+    let _ = write!(out, "  {what}  {}", human_bytes(size.total));
+    if single {
+        let _ = write!(
+            out,
+            "  (budget: warn {} · max {})",
+            human_bytes(budget.single_file_warn),
+            human_bytes(budget.single_file_max)
+        );
+    }
+    out.push('\n');
+    let _ = writeln!(out, "    shell        {:>10}", human_bytes(size.shell));
+    let _ = writeln!(out, "    manifest     {:>10}", human_bytes(size.manifest));
+    let _ = writeln!(
+        out,
+        "    ports ({:>3})  {:>10}   largest: {}",
+        size.ports.len(),
+        human_bytes(sum(&size.ports)),
+        top(&size.ports)
+    );
+    if !size.assets.is_empty() {
+        let _ = writeln!(
+            out,
+            "    assets ({:>2}) {:>10}   largest: {}",
+            size.assets.len(),
+            human_bytes(sum(&size.assets)),
+            top(&size.assets)
+        );
+    }
+    if !size.runtimes.is_empty() {
+        let list: Vec<String> = size
+            .runtimes
+            .iter()
+            .map(|r| format!("{} {}", r.name, human_bytes(r.bytes)))
+            .collect();
+        let _ = writeln!(
+            out,
+            "    runtimes     {:>10}   {}{}",
+            human_bytes(sum(&size.runtimes)),
+            list.join(" · "),
+            if single { " (base64 +33%)" } else { "" }
+        );
+    }
+    out
+}
+
+/// `1.39 MiB`, `612 KiB`, `900 B`.
+fn human_bytes(n: u64) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let f = n as f64;
+    if n >= 1 << 20 {
+        format!("{:.2} MiB", f / f64::from(1 << 20))
+    } else if n >= 1 << 10 {
+        format!("{:.0} KiB", f / 1024.0)
+    } else {
+        format!("{n} B")
     }
 }
 

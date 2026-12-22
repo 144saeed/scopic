@@ -371,3 +371,17 @@ All notable changes to ScOpic will be documented in this file.
   - Plotly figures (`data` + `layout`) and Vega/Vega-Lite specs under `results/**/*.json` (up to 12, at most 5 MiB each) become suggested `{plot}` blocks, with TODO captions.
   - The Root gets a "Results" portal.
 - **Showcase:** *Why r ≤ 1/2?* embeds `demo/ftcs.html`, a live FTCS run with an r slider. Above 0.5 the grid-scale wiggle takes over.
+
+### M6d — deferred hydration, size report and budgets (§12.6.8, §11.7) — M6 complete
+
+- **MG-6:** while a transition runs, the shell holds hydration. Plots, Mermaid diagrams and embeds that come into view start only after the transition ends (`holdHydration`/`releaseHydration` around every animated `MotionEngine.run`; `settle()` releases too). Text is readable at the end of the zoom. Heavy blocks keep their sized placeholders: plot and embed heights come from the IR.
+- **`[build.budget]`:** `single_file_warn` (default 8 MiB), `single_file_max` (32 MiB) and `shard_warn` (512 KiB). Values are written as `"8 MiB"`, `"512 KiB"`, `"900 B"` or a byte count; `"0"` disables a budget, and an invalid size is a config error.
+- **Budgets in `scopic build`:**
+  - `SCOP-B601` (warning) when the single file is over the warn budget.
+  - `SCOP-B602` (error) when it is over the max. The size is checked **before** writing, so nothing is written unless `--keep-going`/`--allow-errors` is given.
+  - `SCOP-B603` (warning) per Port shard over `shard_warn`.
+- **Size report:**
+  - After every build there is a §11.7 table: total (with budgets for a single file), shell, manifest, Port shards (the two largest named), assets, and the runtimes as shipped (base64 inside a single file).
+  - `--report json` prints the same data plus budgets and budget codes on stdout, for CI; diagnostics stay on stderr.
+  - Asset entries are named by short hash and extension: the IR does not keep source paths.
+- **Showcase as a single file:** 6.83 MiB, under the 8 MiB warn budget. Runtimes are 6.69 MiB of it: Mermaid 3.38 MiB, Plotly basic 1.52 MiB, Vega 1.08 MiB, KaTeX 716 KiB.

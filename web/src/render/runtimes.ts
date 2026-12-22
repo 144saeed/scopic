@@ -50,13 +50,37 @@ function blobUrl(holder: HTMLElement): string | undefined {
 let observer: IntersectionObserver | null = null;
 const waiting = new WeakMap<Element, () => void>();
 
+/** Hydration is held while a transition runs (MG-6): heavy blocks start after it. */
+let held = 0;
+let deferred: Array<() => void> = [];
+
+/** Hold hydration (one call per running transition). */
+export function holdHydration(): void {
+  held += 1;
+}
+
+/** Release one hold; at zero, start every hydration that became due meanwhile. */
+export function releaseHydration(): void {
+  held = Math.max(0, held - 1);
+  if (held > 0) return;
+  const due = deferred;
+  deferred = [];
+  for (const run of due) run();
+}
+
+function hydrate(run: () => void): void {
+  if (held > 0) deferred.push(run);
+  else run();
+}
+
 /**
  * Run `activate` once `el` comes within one viewport of the screen (§11.4); at once
- * where `IntersectionObserver` is unavailable.
+ * where `IntersectionObserver` is unavailable. Either way it waits for any running
+ * transition to end (MG-6): text is readable at once, plots and diagrams follow.
  */
 export function whenNearViewport(el: Element, activate: () => void): void {
   if (typeof IntersectionObserver === "undefined") {
-    activate();
+    hydrate(activate);
     return;
   }
   observer ??= new IntersectionObserver(
@@ -66,7 +90,7 @@ export function whenNearViewport(el: Element, activate: () => void): void {
         observer?.unobserve(entry.target);
         const run = waiting.get(entry.target);
         waiting.delete(entry.target);
-        run?.();
+        if (run) hydrate(run);
       }
     },
     { rootMargin: "100% 0px" },
@@ -80,4 +104,6 @@ export function resetRuntimesForTests(): void {
   loading.clear();
   observer?.disconnect();
   observer = null;
+  held = 0;
+  deferred = [];
 }
