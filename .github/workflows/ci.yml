@@ -55,6 +55,9 @@ jobs:
         with:
           rustflags: ""
       - run: cargo xtask gen-ir
+      # §16.6: one version everywhere; notices match Cargo.lock and the runtimes.
+      - run: cargo xtask check-versions
+      - run: cargo xtask notices --check
       - name: Fail if generated files drifted
         run: |
           git status --porcelain web/src/ir/generated docs/ir

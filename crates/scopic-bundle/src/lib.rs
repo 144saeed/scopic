@@ -100,7 +100,7 @@ impl SizeReport {
             .iter()
             .map(|rt| SizeItem {
                 name: rt.name.to_owned(),
-                bytes: shipped(rt.js.len()),
+                bytes: shipped(rt.js().len()),
             })
             .collect();
         if uses_katex(manifest) {
@@ -284,7 +284,7 @@ fn emit_directory(
         );
     }
     for rt in &js_runtimes {
-        let url = put("rt", rt.js.as_bytes(), "js")?;
+        let url = put("rt", rt.js().as_bytes(), "js")?;
         let _ = writeln!(
             runtime_head,
             "  <script type=\"text/plain\" id=\"scopic-rt-{}\" data-src=\"{url}\"></script>",
@@ -435,7 +435,7 @@ fn emit_single_file(
             runtime_block,
             "  <script type=\"application/octet-stream\" id=\"scopic-rt-{}\" data-encoding=\"base64\">{}</script>",
             rt.name,
-            BASE64.encode(rt.js.as_bytes())
+            BASE64.encode(rt.js().as_bytes())
         );
     }
 

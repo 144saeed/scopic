@@ -206,9 +206,7 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<(), Failure> {
     match cli.command {
         Command::Version => {
-            println!("scopic {}", env!("CARGO_PKG_VERSION"));
-            println!("ir {IR_VERSION}");
-            println!("katex {}", scopic_shell::KATEX_VERSION);
+            println!("{}", version_line());
             Ok(())
         }
         Command::Init {
@@ -1369,6 +1367,25 @@ fn code_slices(blocks: &[scopic_ir::BlockIR]) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// §16.6: `scopic 0.1.0 (git abc1234) · IR 1.1.0 · format 1 · katex … · mermaid …`.
+/// The commit is known only in release builds (`SCOPIC_GIT_SHA`, set by the release
+/// workflow); a crates.io or local build leaves it out.
+fn version_line() -> String {
+    let git = match option_env!("SCOPIC_GIT_SHA").map(str::trim) {
+        Some(sha) if !sha.is_empty() => format!(" (git {})", &sha[..sha.len().min(7)]),
+        _ => String::new(),
+    };
+    format!(
+        "scopic {}{git} · IR {IR_VERSION} · format {} · katex {} · plotly {} · vega {} · mermaid {}",
+        env!("CARGO_PKG_VERSION"),
+        scopic_config::SUPPORTED_FORMAT_VERSION,
+        scopic_shell::KATEX_VERSION,
+        scopic_shell::PLOTLY_VERSION,
+        scopic_shell::VEGA_VERSION,
+        scopic_shell::MERMAID_VERSION,
+    )
 }
 
 /// External map (§9.1): the map dir does not lie inside the target root. Compared on

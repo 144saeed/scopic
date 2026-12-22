@@ -1,0 +1,164 @@
+name: Release
+
+# §16.2: tag `v<semver>` → build the release archives, checksums and provenance, and
+# open a *draft* GitHub Release with the installers. Publishing it (and the registry
+# channels, M10b/M10c) happens only after the smoke tests pass (§16.7).
+#
+# Pull requests that touch the release machinery run the same builds as a dry run,
+# so a broken target is found before a tag is pushed.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - xtask/src/release.rs
+      - rust-toolchain.toml
+      - Cargo.toml
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo xtask check-versions
+      - run: cargo xtask notices --check
+      - id: v
+        name: Version (and tag agreement)
+        shell: bash
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "scopic-cli") | .version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version"
+            exit 1
+          fi
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, archive: tar.gz }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, archive: tar.gz }
+          - { target: x86_64-apple-darwin, os: macos-latest, archive: tar.gz }
+          - { target: aarch64-apple-darwin, os: macos-latest, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm, archive: zip }
+    runs-on: ${{ matrix.os }}
+    env:
+      NAME: scopic-${{ needs.plan.outputs.version }}-${{ matrix.target }}
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: ${{ matrix.archive }}
+      # `scopic version` names the commit it was built from (§16.6).
+      SCOPIC_GIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+          rustflags: ""
+      - name: musl toolchain
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq musl-tools
+          # tree-sitter grammars are C, built by the `cc` crate with musl-gcc.
+          echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+      - name: Build
+        shell: bash
+        run: cargo build --profile dist --locked -p scopic-cli --target "$TARGET"
+      - name: Package
+        shell: bash
+        run: |
+          exe=scopic; [[ "$TARGET" == *windows* ]] && exe=scopic.exe
+          bin="target/$TARGET/dist/$exe"
+          size=$(wc -c < "$bin")
+          echo "binary: $((size / 1048576)) MiB"
+          # §16.1: binary size target ≤ 30 MiB.
+          if (( size > 30 * 1048576 )); then echo "::error::$exe is larger than 30 MiB"; exit 1; fi
+          mkdir -p "dist/$NAME"
+          cp "$bin" README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md "dist/$NAME/"
+          cd dist
+          if [[ "$ARCHIVE" == zip ]]; then
+            pwsh -NoProfile -Command "Compress-Archive -Path '$NAME' -DestinationPath '$NAME.zip'"
+          else
+            tar -czf "$NAME.tar.gz" "$NAME"
+          fi
+      - name: Smoke test
+        shell: bash
+        # x86_64-apple-darwin is built on an arm64 runner; it runs there only under
+        # Rosetta, which the runner image may not have.
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: |
+          exe=scopic; [[ "$TARGET" == *windows* ]] && exe=scopic.exe
+          "dist/$NAME/$exe" version
+          "dist/$NAME/$exe" --map examples/showcase build --single-file --out "$RUNNER_TEMP/smoke"
+          test -s "$RUNNER_TEMP/smoke/index.html"
+      - name: install.ps1 parses
+        if: contains(matrix.target, 'windows')
+        shell: pwsh
+        run: |
+          $null = [scriptblock]::Create((Get-Content packaging/install/install.ps1 -Raw))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: dist/${{ env.NAME }}.${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    needs: [plan, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and installers
+        run: |
+          cp packaging/install/install.sh packaging/install/install.ps1 dist/
+          cd dist
+          sha256sum scopic-* install.sh install.ps1 > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/scopic-*
+            dist/install.sh
+            dist/install.ps1
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # The CHANGELOG section of this version, else GitHub's generated notes.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?" v "\\]?" { on = 1; next }
+            on && /^## / { exit }
+            on { print }' CHANGELOG.md > notes.md
+          args=(--draft --verify-tag --title "ScOpic $VERSION")
+          if [ -s notes.md ]; then args+=(--notes-file notes.md); else args+=(--generate-notes); fi
+          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
+          gh release create "v$VERSION" "${args[@]}" dist/*
