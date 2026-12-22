@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.3 |
-| **Version** | v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.4 |
+| **Version** | v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2158,6 +2158,18 @@ base-uri 'none'; form-action 'none'; object-src 'none'
 ```
 
 - The static folder variant uses `script-src 'self' blob:` (shell loaded from a file).
+
+**v1.4 — what M6c found in Chrome, and the rules that replace the assumptions above:**
+
+| Assumed (v1.3) | Observed | Rule (v1.4) |
+| --- | --- | --- |
+| The embed's own CSP meta governs its scripts | An `srcdoc` (also `blob:`/`data:`) iframe **inherits the page's policy**; both policies apply. With `script-src 'sha256-<shell>' blob:` every inline embed script was blocked | The compiler stores each embed with HTML-parser newline normalisation (CRLF/CR → LF), so the SHA-256 of each inline `<script>` equals the browser's. Bundles add those `'sha256-…'` sources to `script-src`. Inline event-handler attributes (`onclick=`) cannot be allowed without `'unsafe-hashes'` → `SCOP-B610` warning (use `addEventListener`) |
+| `window.__SCOPIC_BUNDLE__ = {…}` inline script | It would need its own hash (MBs hashed) and is executable data | The payload is inert `<script type="application/json" id="scopic-bundle">`; the shell is the **only** executable inline script |
+| Runtimes as inert `text/plain`, executed via `textContent` | Blocked by `script-src` without `'unsafe-inline'`; escaping every `</` broke Mermaid's `/</gu` | Every runtime (KaTeX included) is base64 `application/octet-stream`, run as a `blob:` script. The inline shell escapes only `</script` |
+| Static folder `connect-src 'none'` | The folder still `fetch`es manifest/shards/plot JSON until JSONP (M7) | Folder: `connect-src 'self'`; single file: `connect-src 'none'` (JSON assets are decoded from `data:` in place) |
+| Dev server "its own CSP" (unspecified) | Embeds edited live change their hashes on every save | Dev: HTTP header, `script-src 'self' 'unsafe-inline' blob:`, `connect-src 'self'` (WebSocket); still no other network |
+
+Verified in Chrome for all three transports: KaTeX, Mermaid, Plotly, Vega-Lite and an embed run with **no CSP violations**; the embed has `origin null`, cannot reach `parent.document` or `localStorage`, and its `fetch` is refused.
 - Vega runs with the CSP-safe expression interpreter. Plotly and KaTeX need no `eval`.
 
 ---
@@ -2635,6 +2647,7 @@ COMMANDS
 | **B607** | error | Plot file too large/invalid |
 | **B608** | warning | Embed references external resources |
 | **B609** | warning | Target remote ≠ recorded remote |
+| **B610** | warning | Embed uses inline event-handler attributes, which the Bundle CSP blocks (v1.4) |
 | **B610** | info | Target not a git repository |
 | **S701** | warning | Watcher fell back to polling |
 | **S702** | warning | Non-UTF-8 path skipped |
@@ -2947,7 +2960,8 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.1 | 2026-12-14 | Map directory `.scopic/` (D-02a) | `.scop/` | Confusion with `.scope/` | §3.1, §3.2 |
 | v1.2 | 2026-12-21 | Diagram Portals (D-12), additive; IR 1.0 → 1.1 (new optional field) | `{diagram}` read-only; zoom only from portal cards (§6.5.5 v1.1, M6) | Semantic zoom from overview diagrams, nesting to any depth; requested by the owner after M4 (live tour) | §0.2, §4.4, §5.3, §6.5.5a, §12.6.2a, §14.4, §15, §18 (M6.5), §20.1 |
 | v1.3 | 2026-12-21 | `[[scaffold]].module` (optional lock field); `init --update` known-root rule; `init` baselines anchors; "Results" scaffold Port moved from M5 to M6 | Lock entries named only `port`/`file`; §5.8.4 did not say how a root is recognised as known; results plots in M5 | `--update` must recognise modules even after a Port is renamed or deleted; a `{plot}` block before M6 would make a fresh scaffold fail `check` (`SCOP-P102`) | §3.5, §5.8.1, §5.8.4, §18 (M5) |
+| v1.4 | 2026-12-21 | Bundle CSP: embed script hashes, inert JSON payload, base64 `blob:` runtimes, folder `connect-src 'self'`, dev CSP; `SCOP-B610` | §11.9 as written (embed CSP alone; executable payload; `text/plain` runtimes) | Measured in Chrome during M6c: `srcdoc` iframes inherit the page policy, so the v1.3 design blocked every embed script | §11.5, §11.9, §15 |
 
 ---
 
-*End of `CORE_ARCHITECTURE.md` — v1.3, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12; v1.3 scaffold tracking).*
+*End of `CORE_ARCHITECTURE.md` — v1.4, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12; v1.3 scaffold tracking).*

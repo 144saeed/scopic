@@ -550,6 +550,12 @@ fn init(dir: &Utf8Path, update: bool) -> Result<(), Failure> {
     if report.modules.is_empty() && !update {
         println!("  (no source modules found: add Ports and `{{portal}}` cards by hand)");
     }
+    if report.results > 0 {
+        println!(
+            "  {:width$}  {} plot(s) suggested from results/",
+            "Results", report.results
+        );
+    }
     if !report.paper.is_empty() {
         println!("  paper: {} file(s) listed in the root", report.paper.len());
     }

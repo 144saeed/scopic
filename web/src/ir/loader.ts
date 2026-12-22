@@ -41,9 +41,22 @@ export interface MapDataSource {
   evict?(ids: readonly PortId[]): void;
 }
 
+/**
+ * The single-file payload: inert JSON in `<script type="application/json"
+ * id="scopic-bundle">` (§11.5; nothing executable, so the CSP needs no hash for it).
+ * `window.__SCOPIC_BUNDLE__` is still accepted (tests, older bundles).
+ */
+function embeddedBundle(): EmbeddedBundle | undefined {
+  if (window.__SCOPIC_BUNDLE__) return window.__SCOPIC_BUNDLE__;
+  const el = document.getElementById("scopic-bundle");
+  if (!el?.textContent) return undefined;
+  const parsed = JSON.parse(el.textContent) as EmbeddedBundle;
+  window.__SCOPIC_BUNDLE__ = parsed;
+  return parsed;
+}
+
 export function createDataSource(): MapDataSource {
-  const embedded =
-    typeof window !== "undefined" ? window.__SCOPIC_BUNDLE__ : undefined;
+  const embedded = typeof window !== "undefined" ? embeddedBundle() : undefined;
   if (embedded) {
     return {
       async loadManifest(): Promise<MapIR> {

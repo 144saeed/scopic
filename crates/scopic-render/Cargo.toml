@@ -8,6 +8,7 @@
     description = "ScOpic internal crate: scopic-render"
 
     [dependencies]
+    base64.workspace = true
     blake3.workspace = true
     ammonia.workspace = true
     scopic-config.workspace = true
@@ -17,6 +18,7 @@
     scopic-shell.workspace = true
     scopic-source.workspace = true
     serde_json.workspace = true
+    sha2.workspace = true
     thiserror.workspace = true
 
     [lints]

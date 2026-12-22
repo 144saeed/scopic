@@ -1374,6 +1374,7 @@ dependencies = [
  "base64 0.22.1",
  "scopic-engine",
  "scopic-ir",
+ "scopic-render",
  "scopic-shell",
  "serde",
  "serde_json",
@@ -1485,6 +1486,7 @@ name = "scopic-render"
 version = "0.1.0"
 dependencies = [
  "ammonia",
+ "base64 0.22.1",
  "blake3",
  "scopic-config",
  "scopic-ir",
@@ -1493,6 +1495,7 @@ dependencies = [
  "scopic-shell",
  "scopic-source",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 

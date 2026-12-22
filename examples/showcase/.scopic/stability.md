@@ -21,4 +21,11 @@ The mode stays bounded when $|g| \le 1$ for every $k$. The worst case is
 $\sin^2 = 1$, which gives $1 - 4r \ge -1$, that is $r \le 1/2$: exactly
 the limit {eq}`eq-cfl`.
 
+Try it: drag $r$ past $0.5$ and watch the grid-scale wiggle take over.
+
+```{embed} demo/ftcs.html
+:height: 300px
+:caption: The FTCS update from `src/heat.rs`, running live in a sandbox
+```
+
 The {port}`implementation <implementation>` picks $\Delta t$ just below this limit.

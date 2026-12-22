@@ -232,7 +232,7 @@ pub fn plotly_runtime(setting: &str, figure: &serde_json::Value) -> RuntimeKindI
     need
 }
 
-fn is_css_length(v: &str) -> bool {
+pub(crate) fn is_css_length(v: &str) -> bool {
     let num_end = v
         .find(|c: char| !(c.is_ascii_digit() || c == '.'))
         .unwrap_or(v.len());

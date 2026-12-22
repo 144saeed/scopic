@@ -3,7 +3,8 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scopic_engine::AssetTable;
-use scopic_ir::{Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
+use scopic_ir::{BlockIR, BlockKindIR, Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
+use scopic_render::embed::{csp_hash, inline_script_hashes};
 use scopic_shell::{
     JS_RUNTIMES, JsRuntime, KATEX_FONTS, KATEX_JS, KATEX_LICENSE, KATEX_VERSION, SHELL_CSS,
     SHELL_JS, katex_css_with_font_urls,
@@ -85,6 +86,27 @@ fn used_js_runtimes(manifest: &MapIR) -> Vec<&'static JsRuntime> {
         .collect()
 }
 
+/// Runtimes are loaded lazily by the shell when the first block needs them (§11.4);
+/// each inert placeholder tells it where its runtime lives.
+fn folder_runtime_head(has_katex: bool, js_runtimes: &[&JsRuntime]) -> String {
+    let mut head = if has_katex {
+        r#"  <link rel="stylesheet" href="./rt/katex.min.css">
+  <script type="text/plain" id="scopic-rt-katex" data-src="./rt/katex.min.js"></script>
+"#
+        .to_owned()
+    } else {
+        String::new()
+    };
+    for rt in js_runtimes {
+        let _ = writeln!(
+            head,
+            "  <script type=\"text/plain\" id=\"scopic-rt-{0}\" data-src=\"./rt/{0}.js\"></script>",
+            rt.name
+        );
+    }
+    head
+}
+
 fn emit_directory(
     out_dir: &Path,
     manifest: &MapIR,
@@ -95,29 +117,18 @@ fn emit_directory(
     let has_katex = uses_katex(manifest);
     let js_runtimes = used_js_runtimes(manifest);
 
-    // KaTeX JS is loaded lazily by the shell on first math render (§11.4); the inert
-    // placeholder tells it where the runtime lives. Other runtimes work the same way.
-    let mut runtime_head = if has_katex {
-        r#"  <link rel="stylesheet" href="./rt/katex.min.css">
-  <script type="text/plain" id="scopic-rt-katex" data-src="./rt/katex.min.js"></script>
-"#
-        .to_owned()
-    } else {
-        String::new()
-    };
-    for rt in &js_runtimes {
-        let _ = writeln!(
-            runtime_head,
-            "  <script type=\"text/plain\" id=\"scopic-rt-{0}\" data-src=\"./rt/{0}.js\"></script>",
-            rt.name
-        );
-    }
+    let runtime_head = folder_runtime_head(has_katex, &js_runtimes);
 
+    let csp = escape_html(&content_security_policy(
+        &Csp::Folder,
+        &embed_script_hashes(ports, assets),
+    ));
     let index_html = format!(
         r#"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="{csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
@@ -231,8 +242,10 @@ fn emit_single_file(
         ports,
         assets: embedded_assets,
     })?;
+    // Inert JSON (§11.5): `</` only occurs inside JSON strings, where `<\/` is the
+    // same string, so the element cannot be closed early.
     let safe_json = payload_json.replace("</", r"<\/");
-    let safe_js = SHELL_JS.replace("</", r"<\/");
+    let safe_js = escape_script_close(SHELL_JS);
 
     // Fonts are inlined as data URIs; the JS sits in an inert `text/plain` element and is
     // only executed by the shell when the first formula is rendered (§11.4, §11.5).
@@ -242,11 +255,11 @@ fn emit_single_file(
                 Some((_, bytes)) => format!("data:font/woff2;base64,{}", BASE64.encode(bytes)),
                 None => String::new(),
             });
-        let safe_katex_js = KATEX_JS.replace("</", r"<\/");
         format!(
             r#"  <style>{css}</style>
-  <script type="text/plain" id="scopic-rt-katex">{safe_katex_js}</script>
-"#
+  <script type="application/octet-stream" id="scopic-rt-katex" data-encoding="base64">{}</script>
+"#,
+            BASE64.encode(KATEX_JS.as_bytes())
         )
     } else {
         String::new()
@@ -272,11 +285,18 @@ fn emit_single_file(
         String::new()
     };
 
+    let csp = escape_html(&content_security_policy(
+        &Csp::SingleFile {
+            shell: csp_hash(safe_js.as_bytes()),
+        },
+        &embed_script_hashes(ports, assets),
+    ));
     let html = format!(
         r#"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="{csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
@@ -284,7 +304,7 @@ fn emit_single_file(
 {runtime_block}</head>
 <body>
   <div id="scopic-app"></div>
-  <script>window.__SCOPIC_BUNDLE__ = {safe_json};</script>
+  <script type="application/json" id="scopic-bundle">{safe_json}</script>
   <script>{safe_js}</script>
 </body>
 </html>
@@ -292,6 +312,89 @@ fn emit_single_file(
     );
 
     write_bytes(&out_dir.join("index.html"), html.as_bytes())
+}
+
+/// Which Bundle a policy is for (§11.9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Csp {
+    /// Static folder: the shell and runtimes are files (`'self'`); it still fetches its
+    /// JSON (until JSONP shards, M7), so `connect-src 'self'`.
+    Folder,
+    /// Single file: only the inline shell (by hash) and `blob:` runtimes may run.
+    SingleFile { shell: String },
+}
+
+/// The Bundle's Content-Security-Policy (§11.9, v1.4). `embeds` are the hashes of the
+/// inline scripts of every `{embed}`: an `srcdoc` iframe inherits this policy, so its
+/// scripts run only if listed here. No network access in either variant (NFR-9).
+#[must_use]
+pub fn content_security_policy(kind: &Csp, embeds: &[String]) -> String {
+    let (script_self, connect, style_self) = match kind {
+        Csp::Folder => ("'self'".to_owned(), "'self'", "'self' "),
+        Csp::SingleFile { shell } => (shell.clone(), "'none'", ""),
+    };
+    let mut script = format!("{script_self} blob:");
+    for h in embeds {
+        script.push(' ');
+        script.push_str(h);
+    }
+    format!(
+        "default-src 'none'; script-src {script}; style-src {style_self}'unsafe-inline' blob:; \
+         img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; \
+         frame-src blob: data: about:; connect-src {connect}; base-uri 'none'; \
+         form-action 'none'; object-src 'none'"
+    )
+}
+
+/// Hashes of the inline scripts of every embed in the map, sorted and unique.
+fn embed_script_hashes(ports: &BTreeMap<PortId, PortIR>, assets: &AssetTable) -> Vec<String> {
+    let mut hashes: Vec<String> = ports
+        .values()
+        .flat_map(|p| embed_assets(&p.blocks))
+        .filter_map(|h| assets.entries.get(&h))
+        .flat_map(|e| inline_script_hashes(&String::from_utf8_lossy(&e.bytes)))
+        .collect();
+    hashes.sort();
+    hashes.dedup();
+    hashes
+}
+
+fn embed_assets(blocks: &[BlockIR]) -> Vec<Hash128> {
+    let mut out = Vec::new();
+    for b in blocks {
+        match &b.kind {
+            BlockKindIR::Embed { asset, .. } => out.push(asset.hash.clone()),
+            BlockKindIR::Admonition { children, .. } | BlockKindIR::BlockQuote { children } => {
+                out.extend(embed_assets(children));
+            }
+            BlockKindIR::List { items, .. } => {
+                for item in items {
+                    out.extend(embed_assets(item));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Make code safe inside an executable `<script>`: only `</script` can end the element,
+/// so only that is escaped (`<\/script` means the same in a JS string). Escaping every
+/// `</` would break a regex literal such as `/</`.
+fn escape_script_close(js: &str) -> String {
+    let lower = js.to_ascii_lowercase();
+    let mut out = String::with_capacity(js.len());
+    let mut last = 0;
+    let mut at = 0;
+    while let Some(pos) = lower[at..].find("</script") {
+        let i = at + pos;
+        out.push_str(&js[last..i]);
+        out.push_str("<\\/");
+        last = i + 2;
+        at = i + 2;
+    }
+    out.push_str(&js[last..]);
+    out
 }
 
 /// Licences of the runtimes embedded in a Bundle (§11.2, §16.6), in a fixed order.

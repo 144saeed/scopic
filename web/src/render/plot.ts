@@ -140,18 +140,23 @@ async function ensurePlotly(min: string): Promise<boolean> {
   return false;
 }
 
-/** JSON asset: decoded in place for `data:` URLs (single file; no `fetch`, CSP-safe). */
-export async function loadJson(url: string): Promise<unknown> {
+/** Text asset: decoded in place for `data:` URLs (single file; no `fetch`, CSP-safe). */
+export async function loadText(url: string): Promise<string> {
   const comma = url.indexOf(",");
   if (url.startsWith("data:") && comma > 0 && url.slice(0, comma).endsWith(";base64")) {
     const binary = atob(url.slice(comma + 1));
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return new TextDecoder().decode(bytes);
   }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`asset ${url}: ${res.status}`);
-  return res.json();
+  return res.text();
+}
+
+/** JSON asset (see `loadText`). */
+export async function loadJson(url: string): Promise<unknown> {
+  return JSON.parse(await loadText(url));
 }
 
 /** Test hook. */
