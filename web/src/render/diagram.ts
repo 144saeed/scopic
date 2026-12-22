@@ -103,6 +103,15 @@ function show(host: HTMLElement, svg: string, portals: readonly DiagramPortalIR[
   // Sanitised at compile time (SVG files) or by Mermaid under `securityLevel: "strict"`.
   host.innerHTML = svg;
   host.dataset.rendered = "true";
+  // The host carries the role and name (img, or group with portal links). Mermaid's
+  // own `role="img"` on the SVG would hide the links inside it (axe:
+  // nested-interactive) and lacks a name (svg-img-alt), so the SVG defers to it.
+  const root = host.querySelector(":scope > svg");
+  if (root) {
+    root.removeAttribute("aria-roledescription");
+    if (portals.length > 0) root.setAttribute("role", "presentation");
+    else root.setAttribute("aria-hidden", "true");
+  }
   bindPortals(host, portals);
 }
 
