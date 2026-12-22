@@ -26,3 +26,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.patch
+
+# Playwright e2e (M9b)
+web/e2e/.out/
+web/e2e/.results/
+web/playwright-report/

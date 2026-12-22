@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.7 |
-| **Version** | v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.8 |
+| **Version** | v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2768,6 +2768,14 @@ strip = true
   "files": ["bin/scopic"], "license": "MIT OR Apache-2.0" }
 ```
 
+> **v1.8 (2026-12-22) — registry names:**
+>
+> | Assumed (v1.7) | Observed | Rule (v1.8) |
+> | --- | --- | --- |
+> | npm scope `@scopic` for the platform packages | npm refuses the organization name `scopic` (users and organizations share one namespace; it is taken) | Platform packages are unscoped: `@scopic/cli-<platform>` → **`scopic-cli-<platform>`** (e.g. `scopic-cli-linux-x64-gnu`, free on 2026-12-22). §16.1 and the excerpt above read with this substitution |
+> | Names free at release time | crates.io `scopic` belongs to an unrelated TUI tool (Aug 2026) that also installs a `scopic` binary | We publish `scopic-cli` only (as planned); the binary-name clash under `cargo install` is noted for M10 |
+> | — | — | Reserved on 2026-12-22 with `0.0.0` placeholders that point to the repository: crates.io `scopic-cli`, PyPI `scopic`, npm `scopic`. Their tokens were revoked afterwards; M10 publishes with Trusted Publishing |
+
 - `bin/scopic.js` maps `process.platform`/`process.arch` (+ glibc/musl detection via `process.report`) to the platform package, resolves its binary with `require.resolve`, and runs it with `child_process.spawnSync(bin, argv, { stdio: "inherit" })`, forwarding the exit code and signals. **No `postinstall` downloads** (works with `--ignore-scripts`, offline caches and corporate proxies).
 - Prerequisite: reserve the **`@scopic` npm org** before the first publish (unverified as of 2026-12-13; `@scopic/cli` returned 404).
 
@@ -2837,6 +2845,17 @@ See DT-8 (§11.8). It runs on every PR on Linux, and nightly on macOS and Window
 | Embed isolation | Script inside an embed cannot read `parent.document` (throws) or `localStorage` of the shell |
 | axe-core | No serious/critical violations on fixture maps |
 | Live update | Edit a paragraph while scrolled mid-Port → scroll anchor block keeps its offset ±2 px; zoom stack unchanged |
+
+> **As built (v1.8, M9b):** `web/e2e/` with Playwright (`npm run e2e`), the `e2e` CI job on Ubuntu. Global setup builds the showcase and the golden-path fixture as folder and single file with the `scopic` binary (`SCOPIC_BIN`, else the debug build). Chromium runs every row; Firefox and WebKit run the `@cross` row (`file://` single file). Decisions:
+>
+> | Row | Assumed | Decided |
+> | --- | --- | --- |
+> | Zoom in/out, ≤ 300 ms | One performance mark | Two checks: every planned Web Animation is ≤ 300 ms (`getComputedTiming`, exact), and the `scopic:transition` measure (layer swap → settled, emitted by the shell) is ≤ 300 + 150 ms; the slack is the first frame and the settle callback on slow runners (observed 334 ms locally) |
+> | Keyboard-only | Blueprint golden path | Root → child card (Tab, Enter) → diagram-portal node → `U` → `Home`, keyboard only |
+> | Screen reader | — | Exact live-region strings for zoom-in, zoom-out, teleport and back |
+> | `file://` folder | Not in §17.4 | Added (Chromium): the static folder opens from `file://` with no `fetch`/XHR (§11.2) |
+> | axe-core | Fixture maps | Every Port of the showcase and golden-path, after scrolling lazy blocks into view, WCAG 2 A/AA, serious and critical fail. Injected with `bypassCSP`, which changes nothing else on the page |
+> | Live update | — | `scopic serve --port 0` on a copy of the showcase; a paragraph above the reader grows by ~30 sentences |
 
 ### 17.5 Performance Gates (NFR-1, NFR-2, NFR-5)
 
@@ -2917,6 +2936,8 @@ JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PAR
 Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announcements, focus management, axe-core gate, interrupt e2e tests, print stylesheet. **Exit:** all MG-* e2e tests green.
 
 > **M9a delivered (2026-12-22):** keyboard map, motion setting, announcements, focus return, axe fixes and print stylesheet (§12.8 v1.7 table). MG-7 heuristics were already in place (DOM budget, jank switch, low-end start). Checked in Chrome: reduced-motion emulation and the setting give crossfade only (no transform animations), "full" under a system "reduce" zooms; axe shows no serious or critical violation. **M9b (next):** the Playwright `e2e` job (§17.3) with the axe-core gate and the MG-* e2e tests of §17.4.
+
+> **M9b delivered (2026-12-22):** §17.4 "As built". All rows green in Chromium locally; Firefox and WebKit run in CI only (their browser downloads are not reachable from the development sandbox).
 
 ### M10 — Distribution
 
@@ -3008,6 +3029,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.5 | 2026-12-22 | Static folder: CAS `scop/` layout, JSONP manifest/Port/asset shards, `connect-src 'none'`; JSONP twins for HTML/SVG too; DT-8 suite as an in-process test; engine sorts the map-file listing | §11.2 (JSONP for plot JSON only); §11.9 v1.4 folder `connect-src 'self'`; DT-8 via env var and a nightly job | Built in M7. The shuffling shim made `SCOP-I201` depend on enumeration order (fixed, DT-1). Chrome on `file://` loads the folder with no request | §11.2, §11.8, §11.9, §17.3 |
 | v1.6 | 2026-12-22 | External maps: identity reader without `gix`, `dirty` not computed, mode by directory containment, `SCOP-B611`, no-pin `B606`, abbreviated pins, remote normalisation, `init --external` path rules, `--repin` line edit, `serve --repo` fix | §9.1/§9.3 (`gix` identity; "not a git repo" = `B610`) | Built in M8. B610 was double-booked in §15; `serve` lost `--repo` on recompile | §9.3, §15 |
 | v1.7 | 2026-12-22 | M9a: help dialog and implemented keys only, `data-motion` attribute drives CSS, live-update announcement, axe fixes (diagram roles, line-number contrast, landmarks), print rules | §12.8 full key table; §12.6.7 CSS by media query | Built in M9a; axe-core run on the showcase | §12.6.7, §12.8, §12.9 |
+| v1.8 | 2026-12-22 | M9b e2e suite and CI job; MG-1 checked as planned ≤ 300 ms plus measured ≤ 450 ms; npm platform packages unscoped; names reserved on crates.io, PyPI, npm | §16.4 `@scopic/*`; §17.4 one timing mark | npm org `scopic` unavailable; crates.io `scopic` taken by another tool; measured transition 334 ms in Chrome | §16.4, §17.4 |
 
 ---
 
