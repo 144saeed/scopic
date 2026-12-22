@@ -385,3 +385,7 @@ All notable changes to ScOpic will be documented in this file.
   - `--report json` prints the same data plus budgets and budget codes on stdout, for CI; diagnostics stay on stderr.
   - Asset entries are named by short hash and extension: the IR does not keep source paths.
 - **Showcase as a single file:** 6.83 MiB, under the 8 MiB warn budget. Runtimes are 6.69 MiB of it: Mermaid 3.38 MiB, Plotly basic 1.52 MiB, Vega 1.08 MiB, KaTeX 716 KiB.
+
+### Chore — test dependency
+
+- `jsdom` 26 → 31.3.0 (devDependency of `web/`, tests only): fixes `npm audit`'s two high-severity findings (`parse5` GHSA-wp8c-jm64-5g84, a denial of service in the HTML parser). Nothing shipped changes: the shell bundle is identical. jsdom 31 needs Node ^22.22.2 (CI uses 22).
