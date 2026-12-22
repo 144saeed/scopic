@@ -58,8 +58,10 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, archive: tar.gz }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, archive: tar.gz }
-          - { target: x86_64-apple-darwin, os: macos-latest, archive: tar.gz }
-          - { target: aarch64-apple-darwin, os: macos-latest, archive: tar.gz }
+          # Both macOS targets build on the Intel runner: arm64 runners often go
+          # unassigned for lack of capacity (§16.2 v1.10). arm64 is cross-built there.
+          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
+          - { target: aarch64-apple-darwin, os: macos-15-intel, archive: tar.gz }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
           - { target: aarch64-pc-windows-msvc, os: windows-11-arm, archive: zip }
     runs-on: ${{ matrix.os }}
@@ -103,9 +105,8 @@ jobs:
           fi
       - name: Smoke test
         shell: bash
-        # x86_64-apple-darwin is built on an arm64 runner; it runs there only under
-        # Rosetta, which the runner image may not have.
-        if: matrix.target != 'x86_64-apple-darwin'
+        # aarch64-apple-darwin is cross-built on an Intel runner and cannot run there.
+        if: matrix.target != 'aarch64-apple-darwin'
         run: |
           exe=scopic; [[ "$TARGET" == *windows* ]] && exe=scopic.exe
           "dist/$NAME/$exe" version
@@ -116,7 +117,7 @@ jobs:
         shell: pwsh
         run: |
           $null = [scriptblock]::Create((Get-Content packaging/install/install.ps1 -Raw))
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.NAME }}
           path: dist/${{ env.NAME }}.${{ matrix.archive }}
@@ -132,7 +133,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
