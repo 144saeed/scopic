@@ -4,7 +4,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { type ChildProcess, spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO, scopicBin } from "./global-setup";
@@ -58,17 +58,39 @@ test("live update keeps the reading position and the zoom stack (§12.11)", asyn
         el.getBoundingClientRect().top -
         el.closest<HTMLElement>(".scop-layer")!.getBoundingClientRect().top,
     );
-  const before = await offset();
+  /** The offset once layout has settled (runtimes, fonts, late hydration). */
+  const settled = async (): Promise<number> => {
+    let last = await offset();
+    for (let same = 0, i = 0; same < 3 && i < 40; i++) {
+      await page.waitForTimeout(150);
+      const now = await offset();
+      same = Math.abs(now - last) < 0.5 ? same + 1 : 0;
+      last = now;
+    }
+    return last;
+  };
+  const state = () =>
+    layer.evaluate((l) => ({ scrollTop: l.scrollTop, height: l.scrollHeight }));
+  const before = await settled();
+  const stateBefore = await state();
   const crumbs = await page.locator(".sc-crumb").allTextContents();
 
   // Lengthen a paragraph above the reader.
   const file = join(dir, ".scopic", "implementation.md");
   const text = readFileSync(file, "utf8");
   const added = "The grid is a plain struct. ".repeat(30);
-  writeFileSync(file, text.replace("The grid is a plain struct:", `${added}It is:`));
+  // Write the way editors save (temp file + rename), so the watcher never sees a
+  // half-written file.
+  writeFileSync(`${file}.tmp`, text.replace("The grid is a plain struct:", `${added}It is:`));
+  renameSync(`${file}.tmp`, file);
   await expect(layer).toContainText("It is:", { timeout: 20_000 });
 
-  expect(Math.abs((await offset()) - before)).toBeLessThanOrEqual(2);
+  const after = await settled();
+  const stateAfter = await state();
+  expect(
+    Math.abs(after - before),
+    `offset ${before} → ${after}; layer ${JSON.stringify(stateBefore)} → ${JSON.stringify(stateAfter)}`,
+  ).toBeLessThanOrEqual(2);
   await expect(page).toHaveURL(/#\/implementation$/);
   expect(await page.locator(".sc-crumb").allTextContents()).toEqual(crumbs);
   await expect(page.locator(".scop-layer")).toHaveCount(1);
