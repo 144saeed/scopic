@@ -15,6 +15,11 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 9b (E2E & accessibility gate):**
+  - Playwright suite in `web/e2e/` and an `e2e` CI job: zoom timing and focus, Up vs Back, interrupt, reduced motion, keyboard-only, screen-reader text, embed isolation, axe-core on every Port, `file://` in Chromium, Firefox and WebKit, live update.
+  - The shell records each transition as a `scopic:transition` performance measure.
+  - Spec v1.8 (additive, §20.3), including npm platform package names.
+
 - **Milestone 9a (Accessibility):**
   - `?` opens a keyboard-shortcut dialog (also a `?` button); `F` toggles full screen.
   - Motion setting (system / reduced / full), saved in the browser; CSS motion follows it.

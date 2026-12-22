@@ -365,6 +365,8 @@ export class ScopicApp {
     this.updateChrome(port.id);
     this.options.onShow?.(port.id);
 
+    // §17.4: the e2e suite reads `scopic:transition` measures (MG-1, ≤ 300 ms).
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     this.motion.run(
       t,
       out,
@@ -373,6 +375,13 @@ export class ScopicApp {
       { width: this.stage.clientWidth, height: this.stage.clientHeight },
       this.prefs(),
       () => {
+        if (out && typeof performance?.measure === "function") {
+          try {
+            performance.measure("scopic:transition", { start: t0, detail: t.kind });
+          } catch {
+            // Older engines without measure options: no mark, nothing else changes.
+          }
+        }
         out?.remove();
         inn.style.transform = "";
         inn.style.opacity = "";

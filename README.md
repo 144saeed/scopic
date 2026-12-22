@@ -11,7 +11,12 @@ ScOpic (`scopic`) is a file-based, language-agnostic codebase and research knowl
 
 ## Status
 
-Currently entering **Milestone 0 (Walking Skeleton)**.
+> ⚠️ **Pre-release.** ScOpic is under active development towards v0.1; formats and
+> commands may still change. The packages on crates.io (`scopic-cli`), PyPI and npm
+> (`scopic`) are name placeholders (`0.0.0`) until the first release.
+
+Milestones M0–M9 of the [architecture plan](docs/CORE_ARCHITECTURE.md) are done;
+M10 (distribution) is next. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
