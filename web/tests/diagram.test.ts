@@ -132,3 +132,83 @@ describe("deferred hydration (MG-6)", () => {
     expect(rendered).toBe(1);
   });
 });
+
+describe("diagram portals (D-12)", () => {
+  const portal = (node: string, target: string, kind: "child" | "teleport") => ({
+    node,
+    card: {
+      target,
+      kind: kind === "child" ? { type: "child" } : { type: "teleport", link_type: "see_also" },
+      title: [{ type: "text", text: target.toUpperCase() }],
+      summary: null,
+      teaser: null,
+      emphasis: "normal",
+      group: null,
+      auto: false,
+    },
+  });
+
+  it("binds Mermaid nodes as links, lists every target, and reuses the render", async () => {
+    let renders = 0;
+    (window as unknown as { mermaid: unknown }).mermaid = {
+      initialize: () => {},
+      render: async () => {
+        renders += 1;
+        return {
+          svg: '<svg><g class="node default" data-id="assemble"><rect/></g><g class="node" data-id="solve"><rect/></g></svg>',
+        };
+      },
+    };
+    const block = {
+      ...(diagram({ type: "mermaid", code: "flowchart LR; assemble --> solve" }) as object),
+      portals: [portal("assemble", "asm", "child"), portal("solve", "other", "teleport"), portal("ghost", "x", "child")],
+    } as unknown as BlockIR;
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderBlocks([block], root, callbacks as never);
+    await settle();
+
+    const node = root.querySelector('g[data-id="assemble"]') as SVGGElement;
+    expect(node.getAttribute("role")).toBe("link");
+    expect(node.getAttribute("tabindex")).toBe("0");
+    expect(node.getAttribute("data-href")).toBe("#/asm");
+    expect(node.getAttribute("data-nav")).toBe("zoom");
+    expect(node.getAttribute("aria-label")).toBe("ASM");
+    expect(root.querySelector('g[data-id="solve"]')?.getAttribute("data-nav")).toBe("teleport");
+
+    const links = [...root.querySelectorAll("a.sc-dp-link")].map((a) => [
+      a.getAttribute("href"),
+      (a as HTMLElement).dataset.nav,
+    ]);
+    expect(links).toEqual([["#/asm", "zoom"], ["#/other", "teleport"], ["#/x", "zoom"]]);
+
+    let clicked = 0;
+    root.addEventListener("click", () => (clicked += 1));
+    node.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(clicked).toBe(1);
+
+    // Shown again (zoom out): inserted at once from the cache, nodes bound.
+    const again = document.createElement("div");
+    document.body.appendChild(again);
+    renderBlocks([block], again, callbacks as never);
+    expect(again.querySelector('g[data-id="assemble"]')?.getAttribute("data-href")).toBe("#/asm");
+    expect(renders).toBe(1);
+  });
+
+  it("inlines an SVG asset with portals and binds its ids", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><g id="box-a"><rect/></g></svg>';
+    const block = {
+      ...(diagram({ type: "svg", asset: { hash: "abc", ext: "svg" } }) as object),
+      portals: [portal("box-a", "asm", "child")],
+    } as unknown as BlockIR;
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderBlocks([block], root, {
+      resolveAssetUrl: () => `data:image/svg+xml;base64,${btoa(svg)}`,
+      diagnostics: [],
+    } as never);
+    await settle();
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector("#box-a")?.getAttribute("data-href")).toBe("#/asm");
+  });
+});

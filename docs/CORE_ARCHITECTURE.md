@@ -2862,6 +2862,8 @@ Detection (§5.8.1), generation, README seeding, `.gitignore`, scaffold tracking
 
 `:portals:` parsing and validation (§6.5.5a, `SCOP-T309…T312`); diagram portals as topology edges (§5.3); IR 1.1 `DiagramPortalIR` + `IR_CHANGELOG.md`; shell node binding per renderer, portal list, node-origin zoom in/out (§12.6.2a), keyboard and announcements; showcase: a root overview diagram whose nodes zoom into Ports that hold their own diagrams (≥ 2 levels). **Exit:** e2e "click node → zoom → `#/child` → node in child diagram → zoom → Backspace twice → back at the same node"; property test: diagram portals obey T-1…T-6; reduced-motion and keyboard paths green.
 
+> **Delivered (2026-12-22):** as specified, with two recorded deviations: (1) instead of hydrating the parent diagram before measuring, the shell caches each rendered diagram and re-inserts it synchronously, so the zoom-out still measures the node; (2) an unrendered `dot`/`d2` diagram (`SCOP-B604`) becomes a note with its source and portal cards. Mermaid 13 nodes are bound by `g.node[data-id]` (checked in Chrome for flowchart, class and state diagrams).
+
 ### M7 — Static Folder Bundle & Determinism
 
 JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PARTY_LICENSES.txt`, determinism suite on 3 OSes (§17.2). **Exit:** DT-8 green.

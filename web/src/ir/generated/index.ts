@@ -16,6 +16,7 @@ export type * from './CollapseIR';
 export type * from './CrossLinkIR';
 export type * from './DiagnosticCountsIR';
 export type * from './DiagnosticIR';
+export type * from './DiagramPortalIR';
 export type * from './DiagramSourceIR';
 export type * from './DriftIR';
 export type * from './DriftStateIR';

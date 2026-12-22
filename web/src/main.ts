@@ -146,7 +146,7 @@ export class ScopicApp {
   }
 
   /** Apply one navigation event: reduce, sync browser history, then render. */
-  async dispatch(event: NavEvent, cardEl?: HTMLElement): Promise<void> {
+  async dispatch(event: NavEvent, cardEl?: Element): Promise<void> {
     // MG-1: a new event first finishes the running transition instantly.
     this.motion.settle();
     const from = this.state.current;
@@ -300,7 +300,7 @@ export class ScopicApp {
 
   // ── rendering ────────────────────────────────────────────────────────────
 
-  private show(port: PortIR, effect: NavEffect, cardEl: HTMLElement | null): void {
+  private show(port: PortIR, effect: NavEffect, cardEl: Element | null): void {
     const out = this.layer;
     const t = effect.transition;
     const inn = this.renderLayer(port);
@@ -516,9 +516,12 @@ export class ScopicApp {
   private onClick(ev: MouseEvent): void {
     if (ev.defaultPrevented || ev.button !== 0) return;
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; // new tab etc.
-    const a = (ev.target as Element | null)?.closest?.("a[data-nav]");
-    if (!(a instanceof HTMLAnchorElement) || !this.rootEl.contains(a)) return;
-    const route = parseRoute(a.getAttribute("href") ?? "");
+    // Links, and diagram portal nodes (SVG elements with `data-href`, D-12).
+    const a = (ev.target as Element | null)?.closest?.("a[data-nav], [data-nav][data-href]");
+    if (!(a instanceof HTMLElement || a instanceof SVGElement) || !this.rootEl.contains(a)) {
+      return;
+    }
+    const route = parseRoute(a.getAttribute("href") ?? a.getAttribute("data-href") ?? "");
     const target = route ? this.index.resolve(route.port) : null;
     if (!route || target === null) return;
     ev.preventDefault();
@@ -726,9 +729,16 @@ export function withoutTitleHeading(port: PortIR): PortIR["blocks"] {
   return port.blocks;
 }
 
-function findCard(layer: HTMLElement, target: PortId): HTMLElement | null {
-  return layer.querySelector<HTMLElement>(
-    `a.sc-portal-card[data-target-port="${cssEscape(target)}"]`,
+/**
+ * What a zoom starts from or returns to: the portal card, else the diagram node, else
+ * its entry in the diagram's link list (§12.6.2a).
+ */
+function findCard(layer: HTMLElement, target: PortId): Element | null {
+  const t = cssEscape(target);
+  return (
+    layer.querySelector(`a.sc-portal-card[data-target-port="${t}"]`) ??
+    layer.querySelector(`.sc-dp-node[data-target-port="${t}"]`) ??
+    layer.querySelector(`a.sc-dp-link[data-target-port="${t}"]`)
   );
 }
 
@@ -737,7 +747,7 @@ function relativeRect(r: DOMRect, stage: DOMRect): Rect {
 }
 
 /** Scroll `layer` so `el` is centred when it is not fully visible (clamped). */
-function centreInLayer(layer: HTMLElement, el: HTMLElement): void {
+function centreInLayer(layer: HTMLElement, el: Element): void {
   const lr = layer.getBoundingClientRect();
   const er = el.getBoundingClientRect();
   if (er.top >= lr.top && er.bottom <= lr.bottom) return;

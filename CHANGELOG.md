@@ -389,3 +389,36 @@ All notable changes to ScOpic will be documented in this file.
 ### Chore — test dependency
 
 - `jsdom` 26 → 31.3.0 (devDependency of `web/`, tests only): fixes `npm audit`'s two high-severity findings (`parse5` GHSA-wp8c-jm64-5g84, a denial of service in the HTML parser). Nothing shipped changes: the shell bundle is identical. jsdom 31 needs Node ^22.22.2 (CI uses 22).
+
+### M6.5 — Diagram Portals (D-12, §6.5.5a, §12.6.2a)
+
+- **`{diagram}` `:portals: node -> port, …`.** A diagram node now zooms into a Port (child) or teleports to one; the child Port can hold its own diagram, so diagrams nest.
+  - **Topology:** each pair is a containment edge, like a `{portal}` card: canonical parent, ordering, T-rules. A child placed this way gets no auto card. A node pointing at another Port's child is a teleport.
+  - **Checks:**
+
+    | Code | Severity | When |
+    | --- | --- | --- |
+    | `SCOP-T309` | error | Node not in the diagram, or listed twice (the first wins) |
+    | `SCOP-T310` | error | Unknown Port |
+    | `SCOP-T311` | warning | Mermaid kind without bindable nodes (only flowchart, class and state diagrams have them) |
+    | `SCOP-T312` | hint | Mermaid `click` lines are stripped; navigation belongs to `:portals:` |
+
+  - **Where the node key is looked up:**
+    - SVG: an element `id`. Graphviz: the node `<title>`.
+    - Mermaid and d2: a whole-word match in the source.
+  - **IR 1.1.0:** `Diagram.portals: Vec<DiagramPortalIR { node, card }>`, omitted when empty. The change is recorded in `docs/ir/IR_CHANGELOG.md`.
+- **Shell:**
+  - Portal nodes become links: `role="link"`, `tabindex=0`, the card title as name, and Enter or Space opens them.
+  - They carry the same `data-nav` as portal cards, so the zoom starts from the node's box.
+  - Mermaid 13 nodes are matched by `g.node[data-id]`, which was checked in Chrome for flowchart, class and state diagrams.
+  - Under every diagram with portals there is a **link list** (↘ zoom, ↗ teleport) for keyboard, screen readers, print, and nodes that cannot be matched.
+  - An SVG diagram with portals is inlined instead of shown as `<img>`. It was sanitised at compile time.
+  - Child and teleport nodes have their own hover/focus styles.
+- **Zoom out to the node (§12.6.2a):** a diagram seen once is cached as rendered SVG and re-inserted synchronously when its Port is shown again, so the zoom-out can measure the node at once. The fallback order is portal card, diagram node, then link-list entry.
+- **Recorded deviations:**
+  - The spec said to hydrate the parent diagram before measuring. The render cache gives the same result without an asynchronous Mermaid render inside the transition.
+  - A `dot`/`d2` diagram that cannot be rendered (`SCOP-B604`) becomes a note with its source and its portal cards, so the children stay reachable.
+- **Showcase:**
+  - The Root opens with a three-box overview: Physics → Numerics → Implementation.
+  - *The Implementation* has a call-flow diagram: `solve` zooms into *Inside the Time Loop*, and `stable_dt` teleports to *Why r ≤ 1/2?* (now `parent: numerics`).
+  - E2E in Chrome: Root node → Implementation → `solve` (via Enter) → Time Loop, then Backspace twice returns to Root with its nodes bound. No console errors.

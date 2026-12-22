@@ -107,6 +107,12 @@ pub enum BlockKindIR {
         source: DiagramSourceIR,
         caption: Option<Vec<InlineIR>>,
         label: Option<LabelId>,
+        // D-12 (IR 1.1): diagram nodes that zoom or teleport into Ports, in
+        // `:portals:` order. Omitted on the wire when empty. (Plain comments: ts-rs
+        // field docs produce trailing whitespace in the generated TypeScript.)
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<Vec<DiagramPortalIR>>", optional))]
+        portals: Vec<DiagramPortalIR>,
     },
     Html {
         sanitized: String,
@@ -303,6 +309,18 @@ pub enum SymbolKindIR {
 pub enum DiagramSourceIR {
     Svg { asset: AssetRefIR },
     Mermaid { code: String },
+}
+
+/// D-12: one diagram node that zooms (or teleports) into a Port (§6.5.5a).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DiagramPortalIR {
+    // Node key as written by the author (Mermaid node id, Graphviz node name, SVG id).
+    pub node: String,
+    // Same semantics as a portal card: kind (child or teleport), title, summary.
+    pub card: PortalIR,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

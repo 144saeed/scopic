@@ -791,6 +791,12 @@
                 "null"
               ]
             },
+            "portals": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DiagramPortalIR"
+              }
+            },
             "source": {
               "$ref": "#/$defs/DiagramSourceIR"
             },
@@ -1072,6 +1078,22 @@
         "severity",
         "message",
         "related"
+      ]
+    },
+    "DiagramPortalIR": {
+      "description": "D-12: one diagram node that zooms (or teleports) into a Port (§6.5.5a).",
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/PortalIR"
+        },
+        "node": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "card"
       ]
     },
     "DiagramSourceIR": {

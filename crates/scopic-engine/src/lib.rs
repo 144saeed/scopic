@@ -98,7 +98,7 @@ mod tests {
     use super::*;
     use scopic_ir::{
         BlockKindIR, DiagnosticIR, DiagramSourceIR, InlineIR, LinkOriginIR, PlotKindIR,
-        RuntimeKindIR, SandboxTokenIR, SeverityIR,
+        PortalKindIR, RuntimeKindIR, SandboxTokenIR, SeverityIR,
     };
     use scopic_source::MemoryFiles;
 
@@ -672,6 +672,7 @@ title: Solver
             source: DiagramSourceIR::Svg { asset },
             caption,
             label,
+            ..
         } = &blocks[0].kind
         else {
             panic!("svg diagram: {:?}", blocks[0].kind);
@@ -855,6 +856,81 @@ title: Solver
         );
         assert_eq!(diag(&out, "SCOP-B608").len(), 1);
         assert_eq!(diag(&out, "SCOP-B610").len(), 1);
+    }
+
+    /// D-12 (§6.5.5a): diagram portals are containment edges (canonical parent, no
+    /// auto card), carry cards, and report T309–T312.
+    #[test]
+    fn diagram_portals_are_containment_edges_with_checks() {
+        let out = compile_files(&[
+            (
+                "index.md",
+                "---\nid: index\n---\n\n\
+                 :::{diagram}\n:lang: mermaid\n\
+                 :portals: assemble -> asm, solve -> solver, ghost -> asm, ext -> nowhere, assemble -> solver\n\
+                 flowchart LR\n  assemble[Assemble] --> solve((Solve))\n  solve --> ext\n  click solve \"https://x\"\n:::\n\n\
+                 ```{diagram} ./arch.svg\n:portals: box-a -> asm\n```\n\n\
+                 :::{diagram}\n:lang: mermaid\n:portals: A -> solver\nsequenceDiagram\n  A->>B: hi\n:::\n",
+            ),
+            ("asm.md", "---\nid: asm\ntitle: Assembly\n---\nK.\n"),
+            ("solver.md", "---\nid: solver\ntitle: Solver\n---\nSolve.\n"),
+            (
+                "arch.svg",
+                r#"<svg xmlns="http://www.w3.org/2000/svg"><g id="box-a"><rect width="9" height="9"/></g></svg>"#,
+            ),
+        ]);
+        let blocks = &out.ports["index"].blocks;
+        let BlockKindIR::Diagram {
+            source: DiagramSourceIR::Mermaid { code },
+            portals,
+            ..
+        } = &blocks[0].kind
+        else {
+            panic!("diagram: {:?}", blocks[0].kind);
+        };
+        let pairs: Vec<(&str, &str)> = portals
+            .iter()
+            .map(|p| (p.node.as_str(), p.card.target.as_str()))
+            .collect();
+        assert_eq!(pairs, [("assemble", "asm"), ("solve", "solver")]);
+        assert!(portals.iter().all(|p| p.card.kind == PortalKindIR::Child));
+        assert_eq!(
+            portals[0].card.title,
+            [InlineIR::Text {
+                text: "Assembly".to_owned()
+            }]
+        );
+        assert!(!code.contains("click"), "click lines are stripped");
+
+        let BlockKindIR::Diagram {
+            portals: svg_portals,
+            ..
+        } = &blocks[1].kind
+        else {
+            panic!("svg diagram");
+        };
+        assert_eq!(svg_portals.len(), 1);
+
+        assert_eq!(
+            diag(&out, "SCOP-T309").len(),
+            2,
+            "ghost node, duplicate node"
+        );
+        assert_eq!(diag(&out, "SCOP-T310").len(), 1, "unknown Port");
+        assert_eq!(diag(&out, "SCOP-T311").len(), 1, "sequence diagram");
+        assert_eq!(diag(&out, "SCOP-T312").len(), 1, "click line");
+        assert!(
+            diag(&out, "SCOP-T307").is_empty(),
+            "children are placed: no auto cards"
+        );
+        assert!(
+            !blocks
+                .iter()
+                .any(|b| matches!(&b.kind, BlockKindIR::PortalGrid { .. })),
+            "no auto-card grid"
+        );
+        assert_eq!(summary(&out, "asm").parent.as_deref(), Some("index"));
+        assert_eq!(summary(&out, "solver").parent.as_deref(), Some("index"));
     }
 
     #[test]
