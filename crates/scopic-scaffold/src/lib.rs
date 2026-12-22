@@ -98,7 +98,45 @@ pub struct ModuleReport {
 /// [`ScaffoldError::AlreadyExists`] if `.scopic/scop.toml` exists; I/O or scan errors
 /// otherwise. Existing files are never overwritten.
 pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, ScaffoldError> {
-    let map_dir = project_root.join(".scopic");
+    init_map_in(
+        project_root,
+        &project_root.join(".scopic"),
+        &TargetToml::default(),
+        registry,
+    )
+}
+
+/// The `[target]` table `init` writes (§3.2): `path` relative to the map dir, plus the
+/// identity an external map is pinned to (§9.3).
+#[derive(Debug, Clone)]
+pub struct TargetToml {
+    pub path: String,
+    pub remote: Option<String>,
+    pub revision: Option<String>,
+}
+
+impl Default for TargetToml {
+    fn default() -> Self {
+        Self {
+            path: "..".to_owned(),
+            remote: None,
+            revision: None,
+        }
+    }
+}
+
+/// [`init_map`] into any map dir: `scopic init --external <DIR>` (§9.3). Nothing is
+/// written outside `map_dir`; the target is only read (R-E1).
+///
+/// # Errors
+/// As [`init_map`].
+pub fn init_map_in(
+    project_root: &Path,
+    map_dir: &Path,
+    target: &TargetToml,
+    registry: &Registry,
+) -> Result<InitReport, ScaffoldError> {
+    let map_dir = map_dir.to_path_buf();
     if map_dir.join("scop.toml").exists() {
         return Err(ScaffoldError::AlreadyExists(map_dir));
     }
@@ -150,7 +188,7 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
         });
     }
 
-    write_map(&map_dir, &title, &generated)?;
+    write_map(&map_dir, &scop_toml(&title, target), &generated)?;
 
     Ok(InitReport {
         map_dir,
@@ -229,7 +267,19 @@ fn results_port(id: &str, plots: &[String]) -> String {
 /// # Errors
 /// [`ScaffoldError::NoMap`] without `.scopic/scop.toml`; scan, lock or I/O errors.
 pub fn update_map(project_root: &Path, registry: &Registry) -> Result<InitReport, ScaffoldError> {
-    let map_dir = project_root.join(".scopic");
+    update_map_in(project_root, &project_root.join(".scopic"), registry)
+}
+
+/// [`update_map`] for a map in any directory (external maps, §9.3).
+///
+/// # Errors
+/// As [`update_map`].
+pub fn update_map_in(
+    project_root: &Path,
+    map_dir: &Path,
+    registry: &Registry,
+) -> Result<InitReport, ScaffoldError> {
+    let map_dir = map_dir.to_path_buf();
     let toml_path = map_dir.join("scop.toml");
     let Ok(toml) = fs::read_to_string(&toml_path) else {
         return Err(ScaffoldError::NoMap(map_dir));
@@ -480,9 +530,9 @@ fn paper_files(files: &[String]) -> Vec<String> {
 
 /// Write config, `.gitignore`, the Ports and `scop.lock` with a `[[scaffold]]` entry
 /// for every Port actually written (§5.8.4).
-fn write_map(map_dir: &Path, title: &str, generated: &[Generated]) -> Result<(), ScaffoldError> {
+fn write_map(map_dir: &Path, toml: &str, generated: &[Generated]) -> Result<(), ScaffoldError> {
     create_dir(map_dir)?;
-    write_new(&map_dir.join("scop.toml"), &scop_toml(title))?;
+    write_new(&map_dir.join("scop.toml"), toml)?;
     write_new(&map_dir.join(".gitignore"), MAP_GITIGNORE)?;
     let mut lock = LockFile::default();
     for g in generated {
@@ -719,16 +769,24 @@ fn root_port(
     out
 }
 
-fn scop_toml(title: &str) -> String {
-    format!(
+fn scop_toml(title: &str, target: &TargetToml) -> String {
+    let mut out = format!(
         "format_version = 1\n\n\
          [map]\n\
          title = {}\n\
          root = \"index\"\n\n\
          [target]\n\
-         path = \"..\"\n",
-        toml_string(title)
-    )
+         path = {}\n",
+        toml_string(title),
+        toml_string(&target.path)
+    );
+    if let Some(r) = &target.remote {
+        let _ = writeln!(out, "remote = {}", toml_string(r));
+    }
+    if let Some(r) = &target.revision {
+        let _ = writeln!(out, "revision = {}", toml_string(r));
+    }
+    out
 }
 
 /// A Port id from a module directory (§3.3 id grammar); `index` is reserved.

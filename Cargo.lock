@@ -1556,8 +1556,10 @@ dependencies = [
  "camino",
  "ignore",
  "scopic-ir",
+ "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

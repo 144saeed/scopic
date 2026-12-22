@@ -1,4 +1,5 @@
 mod drift;
+mod target;
 
 use crate::error::CompileError;
 use crate::references::{
@@ -41,20 +42,14 @@ struct ParsedPort {
     portal_targets: Vec<(String, Span)>,
 }
 
-pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError> {
-    let ParsedMap {
-        ports: parsed_list,
-        id_to_idx,
-        alias_to_id,
-        diagnostics: identity_diagnostics,
-    } = parse_all_ports(inputs)?;
-
-    let mut map_diagnostics = identity_diagnostics;
+/// `scop.toml` problems (`SCOP-C003`) and target identity checks (§9.3).
+fn config_diagnostics(inputs: &CompileInputs<'_>) -> Vec<DiagnosticIR> {
+    let mut out = Vec::new();
     // §3.2: unknown top-level keys are a forward-compatibility warning. Tables that the
     // spec defines but this version does not implement yet are accepted silently.
     for key in inputs.config.unknown.keys() {
         if !matches!(key.as_str(), "bibliography" | "serve") {
-            map_diagnostics.push(DiagnosticIR {
+            out.push(DiagnosticIR {
                 code: "SCOP-C003".to_owned(),
                 severity: SeverityIR::Warning,
                 message: format!("unknown key or table `{key}` in scop.toml; ignored"),
@@ -66,6 +61,23 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
             });
         }
     }
+    out.extend(target::target_diagnostics(
+        inputs.config,
+        inputs.source.identity(),
+    ));
+    out
+}
+
+pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, CompileError> {
+    let ParsedMap {
+        ports: parsed_list,
+        id_to_idx,
+        alias_to_id,
+        diagnostics: identity_diagnostics,
+    } = parse_all_ports(inputs)?;
+
+    let mut map_diagnostics = identity_diagnostics;
+    map_diagnostics.extend(config_diagnostics(inputs));
     let topo_inputs: Vec<PortTopologyInput> = parsed_list
         .iter()
         .map(|p| PortTopologyInput {
@@ -831,7 +843,11 @@ fn assemble_manifest(
                 || inputs.config.drift.show_in_bundle,
         },
         target: TargetIR {
-            mode: TargetModeIR::InRepo,
+            mode: if inputs.source.identity().external {
+                TargetModeIR::External
+            } else {
+                TargetModeIR::InRepo
+            },
             remote: inputs.source.identity().remote.clone(),
             revision: inputs.source.identity().revision.clone(),
             pinned_revision: inputs.config.target.revision.clone(),
