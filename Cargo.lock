@@ -1376,6 +1376,7 @@ dependencies = [
  "scopic-ir",
  "scopic-render",
  "scopic-shell",
+ "scopic-source",
  "serde",
  "serde_json",
  "thiserror",
@@ -1585,6 +1586,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "camino",
+ "rayon",
  "scopic-bundle",
  "scopic-config",
  "scopic-drift",

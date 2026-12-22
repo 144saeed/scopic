@@ -12,6 +12,8 @@ use scopic_shell::{
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+
+use scopic_source::hash128;
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -216,27 +218,19 @@ fn used_js_runtimes(manifest: &MapIR) -> Vec<&'static JsRuntime> {
         .collect()
 }
 
-/// Runtimes are loaded lazily by the shell when the first block needs them (§11.4);
-/// each inert placeholder tells it where its runtime lives.
-fn folder_runtime_head(has_katex: bool, js_runtimes: &[&JsRuntime]) -> String {
-    let mut head = if has_katex {
-        r#"  <link rel="stylesheet" href="./rt/katex.min.css">
-  <script type="text/plain" id="scopic-rt-katex" data-src="./rt/katex.min.js"></script>
-"#
-        .to_owned()
-    } else {
-        String::new()
-    };
-    for rt in js_runtimes {
-        let _ = writeln!(
-            head,
-            "  <script type=\"text/plain\" id=\"scopic-rt-{0}\" data-src=\"./rt/{0}.js\"></script>",
-            rt.name
-        );
-    }
-    head
-}
-
+/// The static folder (§11.2): content-addressed files under `scop/`, JSONP shards and
+/// data assets, so it works from `file://` with `connect-src 'none'` (ADR-0005).
+///
+/// ```text
+/// index.html                   bootstrap: CSP, shell, manifest name, runtime holders
+/// scop/shell.<h>.js|css
+/// scop/manifest.<h>.js         __scop.manifest({…})
+/// scop/ports/<shard_hash>.js   __scop.port("<id>", {…})
+/// scop/assets/<h>.<ext>        every asset by URL; JSON, HTML and SVG also as
+/// scop/assets/<h>.js           __scop.asset("<h>", "<text>")
+/// scop/rt/<h>.<ext>            only the runtimes in use (KaTeX fonts by hash too)
+/// THIRD_PARTY_LICENSES.txt     always present
+/// ```
 fn emit_directory(
     out_dir: &Path,
     manifest: &MapIR,
@@ -246,8 +240,65 @@ fn emit_directory(
     let title = escape_html(&manifest.map.title);
     let has_katex = uses_katex(manifest);
     let js_runtimes = used_js_runtimes(manifest);
+    let scop = out_dir.join("scop");
+    // `scop/` is ScOpic's own: clear it, or content-addressed files of earlier builds
+    // would pile up (and count towards the size report).
+    if scop.exists() {
+        fs::remove_dir_all(&scop).map_err(|source| BundleError::Io {
+            path: scop.clone(),
+            source,
+        })?;
+    }
+    create_dir(&scop.join("ports"))?;
+    if !assets.entries.is_empty() {
+        create_dir(&scop.join("assets"))?;
+    }
 
-    let runtime_head = folder_runtime_head(has_katex, &js_runtimes);
+    // Content-addressed: the name is the hash of the bytes (§11.3).
+    let put = |dir: &str, bytes: &[u8], ext: &str| -> Result<String, BundleError> {
+        let name = format!("{}.{ext}", hash128(bytes));
+        create_dir(&scop.join(dir))?;
+        write_bytes(&scop.join(dir).join(&name), bytes)?;
+        Ok(if dir.is_empty() {
+            format!("scop/{name}")
+        } else {
+            format!("scop/{dir}/{name}")
+        })
+    };
+    let shell_js = put("", SHELL_JS.as_bytes(), "js")?;
+    let shell_css = put("", SHELL_CSS.as_bytes(), "css")?;
+
+    let mut runtime_head = String::new();
+    if has_katex {
+        let mut fonts = BTreeMap::new();
+        for (file, bytes) in KATEX_FONTS {
+            let url = put("rt", bytes, "woff2")?;
+            fonts.insert(*file, url.trim_start_matches("scop/rt/").to_owned());
+        }
+        let css = katex_css_with_font_urls(|f| fonts.get(f).cloned().unwrap_or_default());
+        let css_url = put("rt", css.as_bytes(), "css")?;
+        let js_url = put("rt", KATEX_JS.as_bytes(), "js")?;
+        let _ = write!(
+            runtime_head,
+            "  <link rel=\"stylesheet\" href=\"{css_url}\">\n  <script type=\"text/plain\" id=\"scopic-rt-katex\" data-src=\"{js_url}\"></script>\n"
+        );
+    }
+    for rt in &js_runtimes {
+        let url = put("rt", rt.js.as_bytes(), "js")?;
+        let _ = writeln!(
+            runtime_head,
+            "  <script type=\"text/plain\" id=\"scopic-rt-{}\" data-src=\"{url}\"></script>",
+            rt.name
+        );
+    }
+    write_bytes(
+        &out_dir.join("THIRD_PARTY_LICENSES.txt"),
+        third_party_licenses(has_katex, &js_runtimes).as_bytes(),
+    )?;
+
+    write_shards(&scop, manifest, ports, assets)?;
+    let manifest_js = format!("__scop.manifest({});\n", serde_json::to_string(manifest)?);
+    let manifest_url = put("", manifest_js.as_bytes(), "js")?;
 
     let csp = escape_html(&content_security_policy(
         &Csp::Folder,
@@ -260,86 +311,67 @@ fn emit_directory(
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="{csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="scopic-manifest" content="{manifest_url}">
   <link rel="icon" href="data:,">
   <title>{title} — ScOpic</title>
-  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="{shell_css}">
 {runtime_head}</head>
 <body>
   <div id="scopic-app"></div>
-  <script src="./app.js" defer></script>
+  <script src="{shell_js}" defer></script>
 </body>
 </html>
 "#
     );
+    write_bytes(&out_dir.join("index.html"), index_html.as_bytes())
+}
 
-    write_bytes(&out_dir.join("index.html"), index_html.as_bytes())?;
-    write_bytes(&out_dir.join("app.css"), SHELL_CSS.as_bytes())?;
-    write_bytes(&out_dir.join("app.js"), SHELL_JS.as_bytes())?;
-
-    if !js_runtimes.is_empty() {
-        let rt_dir = out_dir.join("rt");
-        fs::create_dir_all(&rt_dir).map_err(|source| BundleError::Io {
-            path: rt_dir.clone(),
-            source,
-        })?;
-        for rt in &js_runtimes {
-            write_bytes(&rt_dir.join(format!("{}.js", rt.name)), rt.js.as_bytes())?;
-        }
-    }
-    if has_katex || !js_runtimes.is_empty() {
+/// `scop/ports/<shard_hash>.js` for every Port; every asset, plus a JSONP twin
+/// `scop/assets/<h>.js` for the text ones.
+fn write_shards(
+    scop: &Path,
+    manifest: &MapIR,
+    ports: &BTreeMap<PortId, PortIR>,
+    assets: &AssetTable,
+) -> Result<(), BundleError> {
+    for (id, port) in ports {
+        let shard = serde_json::to_string(port)?;
+        let hash = manifest
+            .ports
+            .iter()
+            .find(|p| &p.id == id)
+            .map_or_else(|| hash128(shard.as_bytes()), |p| p.shard_hash.clone());
+        let js = format!("__scop.port({},{});\n", serde_json::to_string(id)?, shard);
         write_bytes(
-            &out_dir.join("THIRD_PARTY_LICENSES.txt"),
-            third_party_licenses(has_katex, &js_runtimes).as_bytes(),
+            &scop.join("ports").join(format!("{hash}.js")),
+            js.as_bytes(),
         )?;
     }
-    if has_katex {
-        let rt_dir = out_dir.join("rt");
-        fs::create_dir_all(&rt_dir).map_err(|source| BundleError::Io {
-            path: rt_dir.clone(),
-            source,
-        })?;
-        let css = katex_css_with_font_urls(|f| format!("fonts/{f}"));
-        write_bytes(&rt_dir.join("katex.min.css"), css.as_bytes())?;
-        write_bytes(&rt_dir.join("katex.min.js"), KATEX_JS.as_bytes())?;
-        let fonts_dir = rt_dir.join("fonts");
-        fs::create_dir_all(&fonts_dir).map_err(|source| BundleError::Io {
-            path: fonts_dir.clone(),
-            source,
-        })?;
-        for (file, bytes) in KATEX_FONTS {
-            write_bytes(&fonts_dir.join(file), bytes)?;
-        }
-    }
-
-    let manifest_json = serde_json::to_vec_pretty(manifest)?;
-    write_bytes(&out_dir.join("manifest.json"), &manifest_json)?;
-
-    let ports_dir = out_dir.join("ports");
-    fs::create_dir_all(&ports_dir).map_err(|source| BundleError::Io {
-        path: ports_dir.clone(),
-        source,
-    })?;
-
-    for (id, port) in ports {
-        let shard_json = serde_json::to_vec_pretty(port)?;
-        write_bytes(&ports_dir.join(format!("{id}.json")), &shard_json)?;
-    }
-
-    if !assets.entries.is_empty() {
-        let assets_dir = out_dir.join("assets");
-        fs::create_dir_all(&assets_dir).map_err(|source| BundleError::Io {
-            path: assets_dir.clone(),
-            source,
-        })?;
-        for (hash, entry) in &assets.entries {
+    for (hash, entry) in &assets.entries {
+        write_bytes(
+            &scop.join("assets").join(format!("{hash}.{}", entry.ext)),
+            &entry.bytes,
+        )?;
+        if is_text_asset(&entry.mime) {
+            let text = String::from_utf8_lossy(&entry.bytes);
+            let js = format!(
+                "__scop.asset({},{});\n",
+                serde_json::to_string(hash)?,
+                serde_json::to_string(&text)?
+            );
             write_bytes(
-                &assets_dir.join(format!("{hash}.{}", entry.ext)),
-                &entry.bytes,
+                &scop.join("assets").join(format!("{hash}.js")),
+                js.as_bytes(),
             )?;
         }
     }
-
     Ok(())
+}
+
+/// Assets the shell reads as text (plot JSON, embed HTML, SVG for diagram portals):
+/// these also get a JSONP twin, since `fetch` does not work from `file://`.
+fn is_text_asset(mime: &str) -> bool {
+    matches!(mime, "application/json" | "text/html" | "image/svg+xml")
 }
 
 fn emit_single_file(
@@ -453,8 +485,8 @@ fn emit_single_file(
 /// Which Bundle a policy is for (§11.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Csp {
-    /// Static folder: the shell and runtimes are files (`'self'`); it still fetches its
-    /// JSON (until JSONP shards, M7), so `connect-src 'self'`.
+    /// Static folder: the shell, JSONP shards and runtimes are files (`'self'`); no
+    /// `fetch` at all (M7), so `connect-src 'none'`.
     Folder,
     /// Single file: only the inline shell (by hash) and `blob:` runtimes may run.
     SingleFile { shell: String },
@@ -465,9 +497,9 @@ pub enum Csp {
 /// scripts run only if listed here. No network access in either variant (NFR-9).
 #[must_use]
 pub fn content_security_policy(kind: &Csp, embeds: &[String]) -> String {
-    let (script_self, connect, style_self) = match kind {
-        Csp::Folder => ("'self'".to_owned(), "'self'", "'self' "),
-        Csp::SingleFile { shell } => (shell.clone(), "'none'", ""),
+    let (script_self, style_self) = match kind {
+        Csp::Folder => ("'self'".to_owned(), "'self' "),
+        Csp::SingleFile { shell } => (shell.clone(), ""),
     };
     let mut script = format!("{script_self} blob:");
     for h in embeds {
@@ -477,7 +509,7 @@ pub fn content_security_policy(kind: &Csp, embeds: &[String]) -> String {
     format!(
         "default-src 'none'; script-src {script}; style-src {style_self}'unsafe-inline' blob:; \
          img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; \
-         frame-src blob: data: about:; connect-src {connect}; base-uri 'none'; \
+         frame-src blob: data: about:; connect-src 'none'; base-uri 'none'; \
          form-action 'none'; object-src 'none'"
     )
 }
@@ -536,6 +568,9 @@ fn escape_script_close(js: &str) -> String {
 /// Licences of the runtimes embedded in a Bundle (§11.2, §16.6), in a fixed order.
 fn third_party_licenses(katex: bool, js: &[&JsRuntime]) -> String {
     let mut out = String::from("ScOpic Bundle - third-party runtimes\n");
+    if !katex && js.is_empty() {
+        out.push_str("\nThis Bundle embeds no third-party runtime.\n");
+    }
     if katex {
         let _ = write!(out, "\n== KaTeX {KATEX_VERSION} (MIT) ==\n{KATEX_LICENSE}");
     }
@@ -547,6 +582,13 @@ fn third_party_licenses(katex: bool, js: &[&JsRuntime]) -> String {
         );
     }
     out
+}
+
+fn create_dir(path: &Path) -> Result<(), BundleError> {
+    fs::create_dir_all(path).map_err(|source| BundleError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), BundleError> {

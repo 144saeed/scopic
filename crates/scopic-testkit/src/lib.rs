@@ -120,12 +120,8 @@ title: Euler Solver
             &EmitMode::Directory,
         )
         .expect("emit dir");
-        assert!(dist_dir.join("index.html").exists());
-        assert!(dist_dir.join("app.js").exists());
-        assert!(dist_dir.join("app.css").exists());
-        assert!(dist_dir.join("manifest.json").exists());
-        assert!(dist_dir.join("ports/index.json").exists());
-        assert!(dist_dir.join("ports/solver.json").exists());
+        assert_static_folder_layout(&dist_dir, &out.manifest);
+        assert!(dist_dir.join("THIRD_PARTY_LICENSES.txt").exists());
 
         let single_dir = map_dir.join("dist-single");
         emit_bundle(
@@ -229,9 +225,10 @@ title: Euler Solver
         )
         .expect("emit dir");
         let idx = fs::read_to_string(dist.join("index.html")).expect("read");
-        assert!(idx.contains(r#"id="scopic-rt-mermaid" data-src="./rt/mermaid.js""#));
+        let rt = cas("rt", mermaid.js.as_bytes(), "js");
+        assert!(idx.contains(&format!(r#"id="scopic-rt-mermaid" data-src="{rt}""#)));
         assert_eq!(
-            fs::read(dist.join("rt/mermaid.js")).expect("runtime"),
+            fs::read(dist.join(&rt)).expect("runtime"),
             mermaid.js.as_bytes()
         );
         let licences = fs::read_to_string(dist.join("THIRD_PARTY_LICENSES.txt")).expect("lic");
@@ -247,10 +244,13 @@ title: Euler Solver
             &EmitMode::Directory,
         )
         .expect("emit");
-        assert!(!dist2.join("rt").exists() && !dist2.join("THIRD_PARTY_LICENSES.txt").exists());
+        assert!(!dist2.join("scop/rt").exists());
+        let none = fs::read_to_string(dist2.join("THIRD_PARTY_LICENSES.txt")).expect("lic");
+        assert!(none.contains("no third-party runtime"), "{none}");
     }
 
-    /// §11.9 (v1.4): both Bundles carry a CSP with no network access; the single
+    /// §11.9 (v1.4, v1.5): both Bundles carry a CSP with no network access
+    /// (`connect-src 'none'`; the folder reads JSONP shards since M7); the single
     /// file allows only its own shell (by hash), `blob:` runtimes and the inline
     /// scripts of its embeds; the payload is inert JSON.
     #[test]
@@ -305,6 +305,36 @@ title: Euler Solver
         .expect("emit");
         let idx = fs::read_to_string(dist.join("index.html")).expect("read");
         assert!(idx.contains(&format!("script-src 'self' blob: {embed_hash};")));
+        assert!(
+            idx.contains("connect-src 'none'"),
+            "M7: the folder never fetches"
+        );
+    }
+
+    /// §11.2: a rebuild into the same folder leaves no shard of the earlier build.
+    #[test]
+    fn folder_rebuild_leaves_no_stale_files() {
+        let (_t1, map1, first) = compile_root("---\nid: index\n---\nOne $x$.\n");
+        let (_t2, _map2, second) = compile_root("---\nid: index\n---\nTwo.\n");
+        let dist = map1.join("dist");
+        for out in [&first, &second] {
+            emit_bundle(
+                &dist,
+                &out.manifest,
+                &out.ports,
+                &out.assets,
+                &EmitMode::Directory,
+            )
+            .expect("emit");
+        }
+        let shards = fs::read_dir(dist.join("scop/ports"))
+            .expect("ports")
+            .count();
+        assert_eq!(shards, 1);
+        assert!(
+            !dist.join("scop/rt").exists(),
+            "KaTeX of the first build is gone"
+        );
     }
 
     #[test]
@@ -374,16 +404,62 @@ title: Euler Solver
         )
         .expect("emit dir");
         let idx = fs::read_to_string(dist.join("index.html")).expect("read");
-        assert!(idx.contains(r#"data-src="./rt/katex.min.js""#));
+        let katex = cas("rt", scopic_shell::KATEX_JS.as_bytes(), "js");
+        assert!(idx.contains(&format!(r#"data-src="{katex}""#)));
         assert!(
-            !idx.contains(r#"<script src="./rt/katex.min.js""#),
+            !idx.contains(&format!(r#"<script src="{katex}""#)),
             "KaTeX must load lazily"
         );
-        assert_eq!(
-            fs::read_dir(dist.join("rt/fonts")).expect("fonts").count(),
-            n_fonts
-        );
+        for (_, bytes) in scopic_shell::KATEX_FONTS {
+            assert!(dist.join(cas("rt", bytes, "woff2")).exists());
+        }
+        let fonts = fs::read_dir(dist.join("scop/rt"))
+            .expect("rt")
+            .filter(|e| {
+                e.as_ref()
+                    .is_ok_and(|e| e.path().extension().is_some_and(|x| x == "woff2"))
+            })
+            .count();
+        assert_eq!(fonts, n_fonts);
         assert!(dist.join("THIRD_PARTY_LICENSES.txt").exists());
+    }
+
+    /// §11.2: content-addressed `scop/`, JSONP shards named by `shard_hash`.
+    fn assert_static_folder_layout(dist_dir: &std::path::Path, manifest: &scopic_ir::MapIR) {
+        let index_html = fs::read_to_string(dist_dir.join("index.html")).expect("index");
+        assert!(index_html.contains(&format!(
+            r#"<script src="{}" defer>"#,
+            cas("", scopic_shell::SHELL_JS.as_bytes(), "js")
+        )));
+        assert!(
+            dist_dir
+                .join(cas("", scopic_shell::SHELL_CSS.as_bytes(), "css"))
+                .exists()
+        );
+        let manifest_url = index_html
+            .split(r#"<meta name="scopic-manifest" content=""#)
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .expect("manifest meta");
+        let manifest_js = fs::read_to_string(dist_dir.join(manifest_url)).expect("manifest");
+        assert!(manifest_js.starts_with("__scop.manifest({"));
+        assert_eq!(manifest_url, cas("", manifest_js.as_bytes(), "js"));
+        for summary in &manifest.ports {
+            let shard =
+                fs::read_to_string(dist_dir.join(format!("scop/ports/{}.js", summary.shard_hash)))
+                    .expect("port shard");
+            assert!(shard.starts_with(&format!("__scop.port(\"{}\",{{", summary.id)));
+        }
+    }
+
+    /// Bundle-relative path of a content-addressed file (§11.3).
+    fn cas(dir: &str, bytes: &[u8], ext: &str) -> String {
+        let name = format!("{}.{ext}", scopic_source::hash128(bytes));
+        if dir.is_empty() {
+            format!("scop/{name}")
+        } else {
+            format!("scop/{dir}/{name}")
+        }
     }
 
     fn scopic_shell_font_count() -> usize {

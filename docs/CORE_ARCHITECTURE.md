@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.4 |
-| **Version** | v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.5 |
+| **Version** | v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2049,6 +2049,7 @@ dist/
 ```
 
 - **JSONP shards** (`.js` calling `__scop.port(...)`) load via `<script>` injection, which works on `file://` in every browser, unlike `fetch()`/XHR. Data assets needed by the shell (plot JSON) are also JSONP-wrapped (`__scop.asset("<h>", …)`). Binary assets (images, fonts) are referenced by URL (fine on `file://`).
+- **As built (v1.5, M7):** `index.html` names the manifest shard in `<meta name="scopic-manifest" content="scop/<h>.js">` and holds the runtimes as inert `<script type="text/plain" data-src="scop/rt/<h>.js">` holders (lazy, §11.4). `<h>` is the 128-bit `blake3` of the file's bytes, KaTeX fonts included (`scop/rt/<h>.woff2`, referenced from the rewritten KaTeX CSS). Port shards are named by the manifest's `shard_hash`. `scop/` is cleared on every build, so no file of an earlier build remains. `THIRD_PARTY_LICENSES.txt` is always written (it says so when no runtime is embedded). Shards use compact JSON (DT-2).
 
 ### 11.3 Content-Addressed Asset Store
 
@@ -2130,6 +2131,8 @@ scopic build --single-file
 | **DT-7** External tools | `dot`/`d2` outputs keyed by tool version; their use is opt-in and flagged in the report as a "non-hermetic input" |
 | **DT-8** Verification | CI builds every fixture twice (different temp dirs, shuffled directory enumeration via a test `MapFileSystem` shim, `RAYON_NUM_THREADS=1` vs `=8`) on Linux, macOS and Windows and compares bytes |
 
+> **DT-8 as built (v1.5, M7):** `crates/scopic-testkit/tests/determinism.rs`. Each fixture map and the showcase are copied into two temporary directories and built once from each: plain `DiskMapFs` with a 1-thread rayon pool, and a `ShuffledFs` shim (reversed, rotated enumeration) with an 8-thread pool (`ThreadPool::install`, same effect as `RAYON_NUM_THREADS`, without process-global state). Both the static folder and the single file must match byte for byte. It runs inside `cargo test`, so in the `test` job: Linux and Windows on every PR, plus macOS after merge to `main` (instead of a separate nightly `determinism` job, §17.3). **Found on first run:** a duplicate Port id (`SCOP-I201`) kept whichever file the `MapFileSystem` listed first, so the output followed the enumeration order. The engine now sorts and de-duplicates the listing itself (DT-1); the first path in sorted order keeps the id.
+
 ### 11.9 Isolation of `{embed}` & CSP (H-16, NFR-11)
 
 **Embed iframe:**
@@ -2170,6 +2173,15 @@ base-uri 'none'; form-action 'none'; object-src 'none'
 | Dev server "its own CSP" (unspecified) | Embeds edited live change their hashes on every save | Dev: HTTP header, `script-src 'self' 'unsafe-inline' blob:`, `connect-src 'self'` (WebSocket); still no other network |
 
 Verified in Chrome for all three transports: KaTeX, Mermaid, Plotly, Vega-Lite and an embed run with **no CSP violations**; the embed has `origin null`, cannot reach `parent.document` or `localStorage`, and its `fetch` is refused.
+
+**v1.5 — M7 closes the folder row above:**
+
+| Assumed (v1.4) | Observed (M7) | Rule (v1.5) |
+| --- | --- | --- |
+| Folder: `connect-src 'self'` until JSONP | With JSONP shards (§11.2) the folder makes no request but `<script>`/`<link>`/`<img>` loads. Chrome on `file://` runs `'self'` scripts injected this way | Folder: `connect-src 'none'`, same as the single file. Only the dev server keeps `connect-src 'self'` (WebSocket, `fetch` fallback) |
+| Only plot JSON needs a JSONP twin (§11.2) | The shell also reads embed HTML (`srcdoc`) and diagram SVG (portal binding) as text | Every `application/json`, `text/html` and `image/svg+xml` asset is written twice: `assets/<h>.<ext>` and `assets/<h>.js` (`__scop.asset("<h>", "<text>")`) |
+
+Verified in Chrome from `file:///…/index.html`: KaTeX, Mermaid, Plotly, Vega-Lite, the embed and the diagram-portal round trip work, with no console error. Firefox and WebKit on `file://` are not yet checked (the `e2e` job, §17.3, is not built).
 - Vega runs with the CSP-safe expression interpreter. Plotly and KaTeX need no `eval`.
 
 ---
@@ -2868,6 +2880,8 @@ Detection (§5.8.1), generation, README seeding, `.gitignore`, scaffold tracking
 
 JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PARTY_LICENSES.txt`, determinism suite on 3 OSes (§17.2). **Exit:** DT-8 green.
 
+> **Delivered (2026-12-22):** as specified (§11.2 as built, §11.8 DT-8 as built, §11.9 v1.5). CSP script hashes were already build-time since M6c (v1.4). Not in M7: the Playwright `e2e` job on Firefox/WebKit (§17.3); M7 was checked in Chrome only.
+
 ### M8 — External Maps
 
 `--map`/`--repo` across all commands, `init --external`, `gix` identity, revision pin and mismatch policy, remote check, licence detection + notice, `--repin`. **Exit:** Workflow D (blueprint §7.4) e2e passes on a fixture.
@@ -2963,6 +2977,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.2 | 2026-12-21 | Diagram Portals (D-12), additive; IR 1.0 → 1.1 (new optional field) | `{diagram}` read-only; zoom only from portal cards (§6.5.5 v1.1, M6) | Semantic zoom from overview diagrams, nesting to any depth; requested by the owner after M4 (live tour) | §0.2, §4.4, §5.3, §6.5.5a, §12.6.2a, §14.4, §15, §18 (M6.5), §20.1 |
 | v1.3 | 2026-12-21 | `[[scaffold]].module` (optional lock field); `init --update` known-root rule; `init` baselines anchors; "Results" scaffold Port moved from M5 to M6 | Lock entries named only `port`/`file`; §5.8.4 did not say how a root is recognised as known; results plots in M5 | `--update` must recognise modules even after a Port is renamed or deleted; a `{plot}` block before M6 would make a fresh scaffold fail `check` (`SCOP-P102`) | §3.5, §5.8.1, §5.8.4, §18 (M5) |
 | v1.4 | 2026-12-21 | Bundle CSP: embed script hashes, inert JSON payload, base64 `blob:` runtimes, folder `connect-src 'self'`, dev CSP; `SCOP-B610` | §11.9 as written (embed CSP alone; executable payload; `text/plain` runtimes) | Measured in Chrome during M6c: `srcdoc` iframes inherit the page policy, so the v1.3 design blocked every embed script | §11.5, §11.9, §15 |
+| v1.5 | 2026-12-22 | Static folder: CAS `scop/` layout, JSONP manifest/Port/asset shards, `connect-src 'none'`; JSONP twins for HTML/SVG too; DT-8 suite as an in-process test; engine sorts the map-file listing | §11.2 (JSONP for plot JSON only); §11.9 v1.4 folder `connect-src 'self'`; DT-8 via env var and a nightly job | Built in M7. The shuffling shim made `SCOP-I201` depend on enumeration order (fixed, DT-1). Chrome on `file://` loads the folder with no request | §11.2, §11.8, §11.9, §17.3 |
 
 ---
 

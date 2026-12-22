@@ -15,8 +15,16 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 7 (Static Folder Bundle & Determinism):**
+  - The static folder uses the content-addressed layout of §11.2: `index.html` plus `scop/` with `shell.<h>.js|css`, a JSONP manifest shard, JSONP Port shards named by `shard_hash`, assets and only the runtimes in use (KaTeX fonts by hash too). `scop/` is cleared on each build.
+  - The shell loads the folder by `<script>` injection (`__scop.manifest/port/asset`), so it opens from `file://` with no server. Plot JSON, embed HTML and diagram SVG get JSONP twins. Folder CSP: `connect-src 'none'`.
+  - `THIRD_PARTY_LICENSES.txt` is always written.
+  - DT-8 determinism suite (`scopic-testkit/tests/determinism.rs`): every fixture and the showcase built twice (different temp dirs, shuffled map-file enumeration, 1 vs 8 rayon threads); both Bundles must match byte for byte.
+  - Spec v1.5 (additive, §20.3).
+
 ### Fixed
 
+- **Determinism (M7):** a duplicate Port id (`SCOP-I201`) kept whichever file was listed first, so the output depended on directory enumeration order; the engine now sorts the listing (DT-1).
 - **CI & generated IR (M1 step 1):**
   - `ci.yml` was invalid YAML (whole body indented) and never ran; rewritten with `lint`, `test` (Linux/macOS/Windows), `gen-sync` (IR-1) and `web` (typecheck, vitest, `dist/` sync) jobs. Toolchain is now read from `rust-toolchain.toml`.
   - `ts-rs` bindings were exported to `crates/web/` instead of `web/src/ir/generated/` (path was relative to `TS_RS_EXPORT_DIR`, default `./bindings`). Export dir is now set in `.cargo/config.toml`; stray `crates/web/` removed; `web/` type-checks again.
