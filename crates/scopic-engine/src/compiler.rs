@@ -249,7 +249,11 @@ struct ParsedMap {
 }
 
 fn parse_all_ports(inputs: &CompileInputs<'_>) -> Result<ParsedMap, CompileError> {
-    let md_files = inputs.map_files.list_markdown_files()?;
+    // DT-1: never trust the enumeration order of a `MapFileSystem` (first path wins
+    // a duplicate id, F-2); found by the DT-8 suite's shuffling shim (M7).
+    let mut md_files = inputs.map_files.list_markdown_files()?;
+    md_files.sort();
+    md_files.dedup();
     let raw_asts: Vec<Result<(RelPath, PortAst), CompileError>> = md_files
         .par_iter()
         .map(|rel| {

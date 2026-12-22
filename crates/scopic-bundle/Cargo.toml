@@ -13,6 +13,7 @@
     scopic-ir.workspace = true
     scopic-render.workspace = true
     scopic-shell.workspace = true
+    scopic-source.workspace = true
     serde.workspace = true
     serde_json.workspace = true
     thiserror.workspace = true

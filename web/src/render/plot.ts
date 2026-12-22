@@ -1,5 +1,6 @@
 import type { BlockIR } from "../ir/generated";
 import { type InlineRenderContext, renderInlines } from "./inlines";
+import { loadAssetText } from "../ir/jsonp";
 import { loadRuntime, whenNearViewport } from "./runtimes";
 
 type PlotBlock = Extract<BlockIR, { type: "plot" }>;
@@ -140,7 +141,10 @@ async function ensurePlotly(min: string): Promise<boolean> {
   return false;
 }
 
-/** Text asset: decoded in place for `data:` URLs (single file; no `fetch`, CSP-safe). */
+/**
+ * Text asset: decoded in place for `data:` URLs (single file), read from its JSONP
+ * twin in the static folder; only the dev server `fetch`es (§11.2).
+ */
 export async function loadText(url: string): Promise<string> {
   const comma = url.indexOf(",");
   if (url.startsWith("data:") && comma > 0 && url.slice(0, comma).endsWith(";base64")) {
@@ -149,6 +153,8 @@ export async function loadText(url: string): Promise<string> {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return new TextDecoder().decode(bytes);
   }
+  const jsonp = loadAssetText(url);
+  if (jsonp) return jsonp;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`asset ${url}: ${res.status}`);
   return res.text();

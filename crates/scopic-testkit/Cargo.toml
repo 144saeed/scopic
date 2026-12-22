@@ -24,6 +24,7 @@ scopic-shell.workspace = true
 scopic-source.workspace = true
 scopic-symbols.workspace = true
 serde.workspace = true
+rayon.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 

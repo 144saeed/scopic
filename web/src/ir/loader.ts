@@ -1,4 +1,5 @@
 import type { AssetRefIR, MapIR, PortIR } from "./generated";
+import { loadShard, staticManifestUrl } from "./jsonp";
 
 export type PortId = string;
 
@@ -77,6 +78,9 @@ export function createDataSource(): MapDataSource {
     };
   }
 
+  const manifestUrl = staticManifestUrl();
+  if (manifestUrl) return jsonpSource(manifestUrl);
+
   const cache = new Map<PortId, PortIR>();
   return {
     async loadManifest(): Promise<MapIR> {
@@ -107,6 +111,30 @@ export function createDataSource(): MapDataSource {
     },
     evict(ids: readonly PortId[]): void {
       for (const id of ids) cache.delete(id);
+    },
+  };
+}
+
+/**
+ * Static folder (§11.2): the manifest and Port shards are JSONP, located by the
+ * manifest's `shard_hash` (content-addressed; no `fetch`, works from `file://`).
+ */
+function jsonpSource(manifestUrl: string): MapDataSource {
+  let manifest: Promise<MapIR> | undefined;
+  const loadManifest = (): Promise<MapIR> => {
+    manifest ??= loadShard<MapIR>("manifest", manifestUrl);
+    return manifest;
+  };
+  return {
+    loadManifest,
+    async loadPort(id: PortId): Promise<PortIR> {
+      const map = await loadManifest();
+      const summary = map.ports.find((p) => p.id === id);
+      if (!summary) throw new Error(`Port not in manifest: ${id}`);
+      return loadShard<PortIR>(`port:${id}`, `scop/ports/${summary.shard_hash}.js`);
+    },
+    resolveAssetUrl(asset: AssetRefIR): string {
+      return `scop/assets/${asset.hash}.${asset.ext}`;
     },
   };
 }
