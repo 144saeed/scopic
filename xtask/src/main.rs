@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 mod corpus;
+mod release;
 
 #[derive(Parser)]
 #[command(name = "xtask", about = "ScOpic workspace maintenance tasks")]
@@ -29,6 +30,19 @@ enum Cmd {
         /// Minimum number of source lines
         #[arg(long, default_value_t = 50_000)]
         lines: usize,
+    },
+    /// Set the release version everywhere (Cargo.toml, Cargo.lock, package.json; §16.6)
+    ReleasePrep {
+        /// The new version, e.g. 0.1.0
+        version: String,
+    },
+    /// Fail unless every version equals `[workspace.package].version` (§16.6)
+    CheckVersions,
+    /// Write `THIRD_PARTY_NOTICES.md` (Rust crates and embedded JS runtimes; §16.6)
+    Notices {
+        /// Fail if the committed file is out of date instead of writing it
+        #[arg(long)]
+        check: bool,
     },
 }
 
@@ -233,6 +247,9 @@ fn main() -> Result<()> {
     match xtask.cmd {
         Cmd::CheckLayers => check_layers(),
         Cmd::GenIr => gen_ir(),
+        Cmd::ReleasePrep { version } => release::release_prep(&version),
+        Cmd::CheckVersions => release::check_versions(),
+        Cmd::Notices { check } => release::notices(check),
         Cmd::GenCorpus { dir, lines } => {
             if dir.exists() && fs::read_dir(&dir)?.next().is_some() {
                 bail!("`{}` is not empty", dir.display());

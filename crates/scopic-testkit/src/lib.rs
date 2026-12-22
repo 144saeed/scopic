@@ -211,7 +211,7 @@ title: Euler Solver
         assert_eq!(
             base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body)
                 .expect("base64"),
-            mermaid.js.as_bytes(),
+            mermaid.js().as_bytes(),
             "the runtime bytes are carried unchanged"
         );
 
@@ -225,11 +225,11 @@ title: Euler Solver
         )
         .expect("emit dir");
         let idx = fs::read_to_string(dist.join("index.html")).expect("read");
-        let rt = cas("rt", mermaid.js.as_bytes(), "js");
+        let rt = cas("rt", mermaid.js().as_bytes(), "js");
         assert!(idx.contains(&format!(r#"id="scopic-rt-mermaid" data-src="{rt}""#)));
         assert_eq!(
             fs::read(dist.join(&rt)).expect("runtime"),
-            mermaid.js.as_bytes()
+            mermaid.js().as_bytes()
         );
         let licences = fs::read_to_string(dist.join("THIRD_PARTY_LICENSES.txt")).expect("lic");
         assert!(licences.contains("== Mermaid ") && !licences.contains("KaTeX"));

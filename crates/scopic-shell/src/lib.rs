@@ -2,6 +2,8 @@
 //!
 //! Vendored runtimes are pinned in `runtimes/runtimes.toml` (§2.4).
 
+use std::sync::OnceLock;
+
 /// Minified JavaScript bundle compiled from `web/src/main.ts`.
 pub const SHELL_JS: &str = include_str!("../dist/app.js");
 
@@ -114,7 +116,9 @@ pub struct JsRuntime {
     pub kind: RuntimeKindName,
     /// File stem and holder id suffix: `rt/{name}.js`, `#scopic-rt-{name}`.
     pub name: &'static str,
-    pub js: &'static str,
+    /// The script, DEFLATE-compressed at build time (`build.rs`; §16.1 size target).
+    js_z: &'static [u8],
+    js_cache: &'static OnceLock<String>,
     pub version: &'static str,
     /// Display name, SPDX id and licence text for `THIRD_PARTY_LICENSES.txt`.
     pub title: &'static str,
@@ -154,12 +158,25 @@ pub const PLOTLY_CARTESIAN_TRACES: &[&str] = &[
 
 const PLOTLY_LICENSE: &str = include_str!("../runtimes/plotly/LICENSE");
 
+macro_rules! compressed {
+    ($name:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".js.z"))
+    };
+}
+
+static MERMAID_JS: OnceLock<String> = OnceLock::new();
+static PLOTLY_BASIC_JS: OnceLock<String> = OnceLock::new();
+static PLOTLY_CARTESIAN_JS: OnceLock<String> = OnceLock::new();
+static PLOTLY_FULL_JS: OnceLock<String> = OnceLock::new();
+static VEGA_JS: OnceLock<String> = OnceLock::new();
+
 /// Script-only runtimes, sorted by `name` (KaTeX, with CSS and fonts, is separate).
 pub static JS_RUNTIMES: &[JsRuntime] = &[
     JsRuntime {
         kind: "mermaid",
         name: "mermaid",
-        js: include_str!("../runtimes/mermaid/mermaid.min.js"),
+        js_z: compressed!("mermaid"),
+        js_cache: &MERMAID_JS,
         version: MERMAID_VERSION,
         title: "Mermaid",
         spdx: "MIT",
@@ -168,7 +185,8 @@ pub static JS_RUNTIMES: &[JsRuntime] = &[
     JsRuntime {
         kind: "plotly-basic",
         name: "plotly-basic",
-        js: include_str!("../runtimes/plotly/plotly-basic.min.js"),
+        js_z: compressed!("plotly-basic"),
+        js_cache: &PLOTLY_BASIC_JS,
         version: PLOTLY_VERSION,
         title: "Plotly.js (basic)",
         spdx: "MIT",
@@ -177,7 +195,8 @@ pub static JS_RUNTIMES: &[JsRuntime] = &[
     JsRuntime {
         kind: "plotly-cartesian",
         name: "plotly-cartesian",
-        js: include_str!("../runtimes/plotly/plotly-cartesian.min.js"),
+        js_z: compressed!("plotly-cartesian"),
+        js_cache: &PLOTLY_CARTESIAN_JS,
         version: PLOTLY_VERSION,
         title: "Plotly.js (cartesian)",
         spdx: "MIT",
@@ -186,7 +205,8 @@ pub static JS_RUNTIMES: &[JsRuntime] = &[
     JsRuntime {
         kind: "plotly-full",
         name: "plotly-full",
-        js: include_str!("../runtimes/plotly/plotly.min.js"),
+        js_z: compressed!("plotly-full"),
+        js_cache: &PLOTLY_FULL_JS,
         version: PLOTLY_VERSION,
         title: "Plotly.js",
         spdx: "MIT",
@@ -195,17 +215,9 @@ pub static JS_RUNTIMES: &[JsRuntime] = &[
     JsRuntime {
         kind: "vega",
         name: "vega",
-        // One script, in dependency order; `;` guards against a missing final newline.
-        js: concat!(
-            include_str!("../runtimes/vega/vega.min.js"),
-            "\n;\n",
-            include_str!("../runtimes/vega/vega-lite.min.js"),
-            "\n;\n",
-            include_str!("../runtimes/vega/vega-interpreter.iife.js"),
-            "\n;\n",
-            include_str!("../runtimes/vega/vega-embed.min.js"),
-            "\n"
-        ),
+        // One script, in dependency order (joined in build.rs with `\n;\n`).
+        js_z: compressed!("vega"),
+        js_cache: &VEGA_JS,
         version: VEGA_VERSION,
         title: "Vega 6.4.3, Vega-Lite 6.5.0, vega-embed 8.0.0, vega-interpreter 2.3.3",
         spdx: "BSD-3-Clause",
@@ -221,6 +233,21 @@ pub static JS_RUNTIMES: &[JsRuntime] = &[
         ),
     },
 ];
+
+impl JsRuntime {
+    /// The script, inflated once on first use.
+    ///
+    /// # Panics
+    /// Only if the build-time compressed copy is corrupt (a broken build).
+    #[must_use]
+    pub fn js(&self) -> &'static str {
+        self.js_cache.get_or_init(|| {
+            let bytes = miniz_oxide::inflate::decompress_to_vec(self.js_z)
+                .expect("runtime compressed by build.rs");
+            String::from_utf8(bytes).expect("runtime is UTF-8")
+        })
+    }
+}
 
 /// The script-only runtime for an IR runtime kind name, if it is one.
 #[must_use]
@@ -256,6 +283,37 @@ pub fn katex_css_with_font_urls(font_url: impl Fn(&str) -> String) -> String {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    /// The build-time compressed scripts inflate to the vendored files, byte for byte.
+    #[test]
+    fn compressed_runtimes_round_trip() {
+        let get = |k: &str| js_runtime(k).expect(k).js();
+        assert_eq!(
+            get("mermaid"),
+            include_str!("../runtimes/mermaid/mermaid.min.js")
+        );
+        assert_eq!(
+            get("plotly-basic"),
+            include_str!("../runtimes/plotly/plotly-basic.min.js")
+        );
+        assert_eq!(
+            get("plotly-full"),
+            include_str!("../runtimes/plotly/plotly.min.js")
+        );
+        let vega = concat!(
+            include_str!("../runtimes/vega/vega.min.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-lite.min.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-interpreter.iife.js"),
+            "\n;\n",
+            include_str!("../runtimes/vega/vega-embed.min.js"),
+            "\n"
+        );
+        assert_eq!(get("vega"), vega);
+        // The second call returns the cached string.
+        assert!(std::ptr::eq(get("vega"), get("vega")));
+    }
 
     /// DT-6: every vendored file matches the SHA-256 pinned in `runtimes.toml`, and the
     /// pinned versions match the constants.

@@ -268,7 +268,7 @@ async fn serve_js_runtime(AxumPath(file): AxumPath<String>) -> Response {
                 header::CONTENT_TYPE,
                 "application/javascript; charset=utf-8",
             )],
-            rt.js,
+            rt.js(),
         )
             .into_response(),
         None => (StatusCode::NOT_FOUND, "unknown runtime").into_response(),

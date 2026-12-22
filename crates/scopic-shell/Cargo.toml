@@ -6,7 +6,13 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "ScOpic internal crate: scopic-shell"
+build = "build.rs"
+
 [dependencies]
+miniz_oxide.workspace = true
+
+[build-dependencies]
+miniz_oxide.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true

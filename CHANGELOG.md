@@ -15,6 +15,14 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 10a (Release workflow):**
+  - `release.yml`: on a `v<version>` tag, builds archives for Linux (static musl), macOS and Windows on x64 and arm64, with `SHA256SUMS`, build provenance and a draft GitHub Release; pull requests that touch it run a dry run.
+  - `install.sh` and `install.ps1` installers that verify checksums and need no admin rights.
+  - Embedded JavaScript runtimes are compressed: the binary drops from 34.7 to under 30 MiB.
+  - `scopic version` prints one line with the commit and all runtime versions.
+  - `cargo xtask release-prep`, `check-versions` and `notices`; `THIRD_PARTY_NOTICES.md`.
+  - Spec v1.9 (additive, §20.3).
+
 - **Milestone 9b (E2E & accessibility gate):**
   - Playwright suite in `web/e2e/` and an `e2e` CI job: zoom timing and focus, Up vs Back, interrupt, reduced motion, keyboard-only, screen-reader text, embed isolation, axe-core on every Port, `file://` in Chromium, Firefox and WebKit, live update.
   - The shell records each transition as a `scopic:transition` performance measure.

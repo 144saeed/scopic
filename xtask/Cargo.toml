@@ -12,6 +12,7 @@
     scopic-ir = { path = "../crates/scopic-ir", features = ["ts", "schema"] }
     serde.workspace = true
     serde_json.workspace = true
+    toml.workspace = true
     ts-rs.workspace = true
 
     [lints]
