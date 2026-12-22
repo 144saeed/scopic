@@ -15,6 +15,14 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 9a (Accessibility):**
+  - `?` opens a keyboard-shortcut dialog (also a `?` button); `F` toggles full screen.
+  - Motion setting (system / reduced / full), saved in the browser; CSS motion follows it.
+  - "Content updated." is announced after live updates (at most every 5 s).
+  - Print stylesheet: the current Port, full length, without chrome.
+  - axe-core fixes: diagram roles and names, code line-number contrast, landmarks.
+  - Spec v1.7 (additive, §20.3).
+
 - **Milestone 8 (External Maps, Workflow D):**
   - `scopic init --external <MAP_DIR> --repo <REPO>` scaffolds a map outside the repository and records `[target]` path, remote and revision. The repository is only read.
   - Target identity from Git metadata (HEAD, refs, packed refs, worktrees, `origin`), without running `git`.

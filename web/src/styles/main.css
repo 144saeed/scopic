@@ -314,7 +314,8 @@ body {
 .sc-line-num {
   user-select: none;
   min-width: 2.5rem;
-  color: #a8a29e;
+  /* ≥ 4.5:1 on the code and emphasis backgrounds (axe color-contrast). */
+  color: #6b645e;
   text-align: right;
   padding-right: 0.9rem;
 }
@@ -748,13 +749,12 @@ body {
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sc-portal-card {
-    transition: none;
-  }
-  .sc-portal-card:hover {
-    transform: none;
-  }
+/* MG-2: the shell sets data-motion from the motion setting (system/reduced/full). */
+.scop-root[data-motion="reduced"] .sc-portal-card {
+  transition: none;
+}
+.scop-root[data-motion="reduced"] .sc-portal-card:hover {
+  transform: none;
 }
 
 /* Dev server (§10.6): fatal banner and compile indicator */
@@ -794,10 +794,8 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .scop-root[data-compiling] .sc-map-title::after {
-    animation: none;
-  }
+.scop-root[data-motion="reduced"][data-compiling] .sc-map-title::after {
+  animation: none;
 }
 
 .sc-diag-summary[hidden] {
@@ -839,4 +837,144 @@ button.sc-anchor-loc {
 button.sc-anchor-loc:hover,
 button.sc-anchor-loc:focus-visible {
   color: var(--sc-accent);
+}
+
+/* §12.8: shortcut help and motion setting */
+.sc-help-btn {
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--sc-border);
+  border-radius: 999px;
+  background: var(--sc-surface);
+  color: var(--sc-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sc-diag-summary[hidden] + .sc-help-btn {
+  margin-left: auto;
+}
+
+.sc-help-btn:hover,
+.sc-help-btn:focus-visible {
+  border-color: var(--sc-accent);
+  color: var(--sc-accent);
+}
+
+.sc-help {
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--sc-border);
+  border-radius: 0.75rem;
+  background: var(--sc-surface);
+  color: var(--sc-text);
+}
+
+.sc-help::backdrop {
+  background: rgb(28 25 23 / 0.35);
+}
+
+.sc-help h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.sc-help-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.sc-help-keys th,
+.sc-help-keys td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--sc-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.sc-help-keys th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.sc-help kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--sc-border);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  background: var(--sc-code-bg);
+  font-family: var(--sc-font-mono);
+  font-size: 0.8rem;
+}
+
+.sc-help-motion {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sc-border);
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.sc-help-close {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--sc-accent);
+  border-radius: 0.4rem;
+  background: var(--sc-accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Print (M9): the Port on screen, full length, without chrome or motion. */
+@media print {
+  .sc-topbar,
+  .sc-dev-banner,
+  .sc-toast,
+  .sc-help,
+  .sc-ack-btn,
+  button.sc-anchor-loc {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .scop-root {
+    display: block;
+    height: auto;
+  }
+  .scop-stage {
+    overflow: visible;
+  }
+  .scop-layer {
+    position: static;
+    overflow: visible;
+    contain: none;
+    background: #fff;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .scop-layer:not([data-active]) {
+    display: none;
+  }
+  pre,
+  figure,
+  table,
+  .sc-portal-card,
+  .sc-anchor {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  .sc-port-body a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    color: var(--sc-muted);
+  }
 }

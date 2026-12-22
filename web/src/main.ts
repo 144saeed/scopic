@@ -34,8 +34,16 @@ import {
   type MotionPrefs,
   type Rect,
   startsDegraded,
-  systemMotionPrefs,
 } from "./motion/engine";
+import {
+  type MotionSetting,
+  loadMotionSetting,
+  resolveMotion,
+  saveMotionSetting,
+  systemReducedMotion,
+  watchSystemMotion,
+} from "./motion/prefs";
+import { createHelpDialog, type HelpDialog } from "./ui/help";
 import { renderBlocks, TELEPORT_DESC_ID } from "./render/blocks";
 import {
   blockKey,
@@ -45,6 +53,9 @@ import {
   type ScrollAnchor,
 } from "./render/reconcile";
 import { inlinesToPlainText, renderInlines } from "./render/inlines";
+
+/** §12.9: live updates are announced at most once per 5 s. */
+const LIVE_ANNOUNCE_MS = 5000;
 
 const LINK_TYPES: readonly LinkTypeIR[] = [
   "see-also",
@@ -92,6 +103,10 @@ export class ScopicApp {
   private diagBadge!: HTMLElement;
   private banner!: HTMLElement;
   private bannerText!: HTMLElement;
+  private help!: HelpDialog;
+  private motionSetting: MotionSetting = "system";
+  /** `performance.now()` of the last "Content updated." (§12.9: at most one per 5 s). */
+  private lastLiveAnnounce = -Infinity;
 
   constructor(
     private readonly rootEl: HTMLElement,
@@ -101,7 +116,10 @@ export class ScopicApp {
 
   async mount(): Promise<void> {
     this.index = new MapIndex(await this.dataSource.loadManifest());
+    this.motionSetting = loadMotionSetting();
     this.buildChrome();
+    this.syncMotionAttr();
+    watchSystemMotion(() => this.syncMotionAttr());
 
     window.addEventListener("popstate", (ev) => {
       const entryId =
@@ -247,6 +265,11 @@ export class ScopicApp {
     this.shown = port;
 
     restoreAnchor(layer, body, anchor);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now - this.lastLiveAnnounce >= LIVE_ANNOUNCE_MS) {
+      this.lastLiveAnnounce = now;
+      this.announce("Content updated.");
+    }
     if (hadFocus) {
       const el = focused as HTMLElement;
       if (!el.isConnected) {
@@ -450,7 +473,22 @@ export class ScopicApp {
     this.diagBadge.className = "sc-diag-summary";
     header.appendChild(this.diagBadge);
     this.renderDiagSummary();
+
+    const helpBtn = document.createElement("button");
+    helpBtn.type = "button";
+    helpBtn.className = "sc-help-btn";
+    helpBtn.setAttribute("aria-label", "Keyboard shortcuts and settings");
+    helpBtn.title = "Keyboard shortcuts and settings (?)";
+    helpBtn.textContent = "?";
+    helpBtn.addEventListener("click", () => this.help.open());
+    header.appendChild(helpBtn);
     this.rootEl.appendChild(header);
+
+    this.help = createHelpDialog(
+      () => this.motionSetting,
+      (s) => this.setMotion(s),
+    );
+    this.rootEl.appendChild(this.help.el);
 
     this.banner = document.createElement("div");
     this.banner.className = "sc-dev-banner";
@@ -471,16 +509,17 @@ export class ScopicApp {
     this.stage.className = "scop-stage";
     this.rootEl.appendChild(this.stage);
 
+    // Inside the banner landmark (axe: region), not after `<main>`.
     this.announcer = document.createElement("div");
     this.announcer.className = "sr-only";
     this.announcer.setAttribute("aria-live", "polite");
-    this.rootEl.appendChild(this.announcer);
+    header.appendChild(this.announcer);
 
     const desc = document.createElement("span");
     desc.id = TELEPORT_DESC_ID;
     desc.className = "sr-only";
     desc.textContent = "Related, opens elsewhere in the map";
-    this.rootEl.appendChild(desc);
+    header.appendChild(desc);
 
     this.toast = document.createElement("div");
     this.toast.className = "sc-toast";
@@ -564,6 +603,8 @@ export class ScopicApp {
   }
 
   private onKey(ev: KeyboardEvent): void {
+    // A shell whose root left the document (tests, embedding hosts) stays quiet.
+    if (!this.rootEl.isConnected) return;
     const t = ev.target as HTMLElement | null;
     if (
       t &&
@@ -572,6 +613,8 @@ export class ScopicApp {
     ) {
       return;
     }
+    // The help dialog is modal: it handles its own keys (`Esc` closes it).
+    if (this.help.isOpen) return;
     // Enter activates links natively; Space does not, so cards get it here (§12.8).
     if (ev.key === " " && t instanceof HTMLAnchorElement && t.classList.contains("sc-portal-card")) {
       ev.preventDefault();
@@ -589,7 +632,13 @@ export class ScopicApp {
       }
       return;
     }
-    if (ev.key === "Backspace" || ev.key === "u" || ev.key === "U") {
+    if (ev.key === "?") {
+      ev.preventDefault();
+      this.help.open();
+    } else if (ev.key === "f" || ev.key === "F") {
+      ev.preventDefault();
+      this.toggleFullscreen();
+    } else if (ev.key === "Backspace" || ev.key === "u" || ev.key === "U") {
       ev.preventDefault();
       void this.dispatch({ type: "UP" });
     } else if (ev.key === "Home") {
@@ -665,7 +714,35 @@ export class ScopicApp {
   }
 
   private prefs(): MotionPrefs {
-    return (this.options.motionPrefs ?? systemMotionPrefs)();
+    return this.options.motionPrefs
+      ? this.options.motionPrefs()
+      : resolveMotion(this.motionSetting, systemReducedMotion());
+  }
+
+  /** The motion setting in effect (system, reduced or full; §12.6.7). */
+  motionSettingInUse(): MotionSetting {
+    return this.motionSetting;
+  }
+
+  private setMotion(s: MotionSetting): void {
+    this.motionSetting = s;
+    saveMotionSetting(s);
+    this.syncMotionAttr();
+  }
+
+  /** CSS follows the effective setting: `data-motion="reduced|full"` on the root. */
+  private syncMotionAttr(): void {
+    this.rootEl.dataset.motion = this.prefs().reduced ? "reduced" : "full";
+  }
+
+  private toggleFullscreen(): void {
+    const doc = document as Document & { fullscreenElement?: Element | null };
+    try {
+      if (doc.fullscreenElement) void document.exitFullscreen?.();
+      else void document.documentElement.requestFullscreen?.();
+    } catch {
+      // Not allowed here (e.g. inside an iframe without `allowfullscreen`).
+    }
   }
 
   // ── Related panel (T-5, MG-5) ────────────────────────────────────────────

@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.6 |
-| **Version** | v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.7 |
+| **Version** | v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2456,6 +2456,16 @@ examples:
 
 - Keys are ignored when focus is inside an input, `contenteditable` or an iframe.
 
+**v1.7 — as built in M9a:**
+
+| Assumed (v1.6) | Observed / decided (M9a) | Rule (v1.7) |
+| --- | --- | --- |
+| Full key table | Trails (`→`/`←`/`PageDown`/`PageUp`, `T`) and search (`/`) do not exist yet | Those keys arrive with their features. `?` opens a modal `<dialog>` (also from a `?` button in the top bar) listing only the keys that work; while it is open, shell keys are ignored; `Esc` closes it natively and focus returns to where it was. `F` toggles `requestFullscreen` (silently ignored where refused) |
+| Motion setting in `localStorage` (§12.6.7) | — | The help dialog holds it (system / reduced / full), key `scopic.motion`, in `try/catch`. The shell sets `data-motion="reduced|full"` on its root from the effective value (system preference observed live), and every CSS motion rule keys off that attribute instead of the media query, so "full" also re-enables card motion |
+| "Content updated." debounced (§12.9) | — | At most one per 5 s, after an in-place update |
+| — | axe-core 4.14 on the showcase (5 Ports, `wcag2a`, `wcag2aa`, `best-practice`): Mermaid sets `role="img"` on its SVG without a name (svg-img-alt, serious) and, with diagram portals, around focusable nodes (nested-interactive, serious); code line numbers had 2.3:1 contrast (serious); the live region and teleport description sat outside landmarks (region, moderate) | The diagram host carries role and name; its SVG becomes `aria-hidden` (no portals) or `role="presentation"` (portals). Line numbers `#6b645e` (≥ 5.3:1 on code and emphasis backgrounds). Live region and description move into the banner landmark. Remaining: one *minor* `empty-table-header` from author content |
+| Print stylesheet | — | `@media print`: no chrome, toasts or dialog; only the active layer, full length, no transforms; `break-inside: avoid` for code, figures, tables and cards; external URLs printed after links. Plots and diagrams not yet scrolled into view print their fallback (source and portal list) |
+
 ### 12.9 Screen-Reader Announcements (MG-8)
 
 | Transition | Announcement (polite live region) |
@@ -2906,6 +2916,8 @@ JSONP shards, CAS layout (§11.2), CSP with build-time script hashes, `THIRD_PAR
 
 Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announcements, focus management, axe-core gate, interrupt e2e tests, print stylesheet. **Exit:** all MG-* e2e tests green.
 
+> **M9a delivered (2026-12-22):** keyboard map, motion setting, announcements, focus return, axe fixes and print stylesheet (§12.8 v1.7 table). MG-7 heuristics were already in place (DOM budget, jank switch, low-end start). Checked in Chrome: reduced-motion emulation and the setting give crossfade only (no transform animations), "full" under a system "reduce" zooms; axe shows no serious or critical violation. **M9b (next):** the Playwright `e2e` job (§17.3) with the axe-core gate and the MG-* e2e tests of §17.4.
+
 ### M10 — Distribution
 
 `release.yml` (8 targets), `dist` installers, maturin wheels + sdist, npm platform packages + launcher, crates publishing script, version sync, staging smoke tests (§16.7). **Exit:** a dry-run release to staging indexes passes all smoke tests.
@@ -2995,6 +3007,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.4 | 2026-12-21 | Bundle CSP: embed script hashes, inert JSON payload, base64 `blob:` runtimes, folder `connect-src 'self'`, dev CSP; `SCOP-B610` | §11.9 as written (embed CSP alone; executable payload; `text/plain` runtimes) | Measured in Chrome during M6c: `srcdoc` iframes inherit the page policy, so the v1.3 design blocked every embed script | §11.5, §11.9, §15 |
 | v1.5 | 2026-12-22 | Static folder: CAS `scop/` layout, JSONP manifest/Port/asset shards, `connect-src 'none'`; JSONP twins for HTML/SVG too; DT-8 suite as an in-process test; engine sorts the map-file listing | §11.2 (JSONP for plot JSON only); §11.9 v1.4 folder `connect-src 'self'`; DT-8 via env var and a nightly job | Built in M7. The shuffling shim made `SCOP-I201` depend on enumeration order (fixed, DT-1). Chrome on `file://` loads the folder with no request | §11.2, §11.8, §11.9, §17.3 |
 | v1.6 | 2026-12-22 | External maps: identity reader without `gix`, `dirty` not computed, mode by directory containment, `SCOP-B611`, no-pin `B606`, abbreviated pins, remote normalisation, `init --external` path rules, `--repin` line edit, `serve --repo` fix | §9.1/§9.3 (`gix` identity; "not a git repo" = `B610`) | Built in M8. B610 was double-booked in §15; `serve` lost `--repo` on recompile | §9.3, §15 |
+| v1.7 | 2026-12-22 | M9a: help dialog and implemented keys only, `data-motion` attribute drives CSS, live-update announcement, axe fixes (diagram roles, line-number contrast, landmarks), print rules | §12.8 full key table; §12.6.7 CSS by media query | Built in M9a; axe-core run on the showcase | §12.6.7, §12.8, §12.9 |
 
 ---
 
