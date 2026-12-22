@@ -144,11 +144,22 @@ title: Euler Solver
 
     /// Compile a fresh `init` map whose Root is `index` (no source files).
     fn compile_root(index: &str) -> (tempfile::TempDir, std::path::PathBuf, CompileOutput) {
+        compile_root_with(index, &[])
+    }
+
+    /// As [`compile_root`], with extra files written into the map directory first.
+    fn compile_root_with(
+        index: &str,
+        extra: &[(&str, &str)],
+    ) -> (tempfile::TempDir, std::path::PathBuf, CompileOutput) {
         let dir = tempdir().expect("tempdir");
         let map_dir = init_map(dir.path(), &builtin_registry())
             .expect("init_map")
             .map_dir;
         fs::write(map_dir.join("index.md"), index).expect("write index");
+        for (name, text) in extra {
+            fs::write(map_dir.join(name), text).expect("write extra");
+        }
         let cfg = MapConfig::from_toml_str(
             &fs::read_to_string(map_dir.join("scop.toml")).expect("read toml"),
         )
@@ -239,6 +250,63 @@ title: Euler Solver
         assert!(!dist2.join("rt").exists() && !dist2.join("THIRD_PARTY_LICENSES.txt").exists());
     }
 
+    /// §11.9 (v1.4): both Bundles carry a CSP with no network access; the single
+    /// file allows only its own shell (by hash), `blob:` runtimes and the inline
+    /// scripts of its embeds; the payload is inert JSON.
+    #[test]
+    fn bundles_carry_a_csp_that_lists_embed_scripts() {
+        let (_tmp, map2, out) = compile_root_with(
+            "---\nid: index\n---\n\nInline $x$.\n\n```{embed} ./demo.html\n```\n",
+            &[("demo.html", "<p>x</p><script>let a = 1;</script>")],
+        );
+        let embed_hash = scopic_render::embed::csp_hash(b"let a = 1;");
+
+        let single = map2.join("single");
+        emit_bundle(
+            &single,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::SingleFile,
+        )
+        .expect("emit");
+        let html = fs::read_to_string(single.join("index.html")).expect("read");
+        let csp = html
+            .split("http-equiv=\"Content-Security-Policy\" content=\"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .expect("CSP meta")
+            .to_owned();
+        assert!(csp.contains(&embed_hash), "{csp}");
+        assert!(csp.contains("connect-src 'none'") && csp.contains("default-src 'none'"));
+        assert!(!csp.contains("script-src 'unsafe-inline'"));
+        let shell = html
+            .rsplit("<script>")
+            .next()
+            .and_then(|r| r.split("</script>").next())
+            .expect("shell");
+        assert!(csp.contains(&scopic_render::embed::csp_hash(shell.as_bytes())));
+        assert!(html.contains(r#"<script type="application/json" id="scopic-bundle">"#));
+        assert!(html.contains(r#"id="scopic-rt-katex" data-encoding="base64""#));
+        assert_eq!(
+            html.matches("<script>").count(),
+            1,
+            "the shell is the only executable"
+        );
+
+        let dist = map2.join("dist");
+        emit_bundle(
+            &dist,
+            &out.manifest,
+            &out.ports,
+            &out.assets,
+            &EmitMode::Directory,
+        )
+        .expect("emit");
+        let idx = fs::read_to_string(dist.join("index.html")).expect("read");
+        assert!(idx.contains(&format!("script-src 'self' blob: {embed_hash};")));
+    }
+
     #[test]
     fn katex_runtime_ships_fonts_license_and_loads_lazily() {
         let dir = tempdir().expect("tempdir");
@@ -287,7 +355,9 @@ title: Euler Solver
         .expect("emit single");
         let html = fs::read_to_string(single.join("index.html")).expect("read");
         assert_eq!(html.matches("data:font/woff2;base64,").count(), n_fonts);
-        assert!(html.contains(r#"<script type="text/plain" id="scopic-rt-katex">"#));
+        assert!(html.contains(
+            r#"<script type="application/octet-stream" id="scopic-rt-katex" data-encoding="base64">"#
+        ));
         assert!(
             html.contains(&format!("KaTeX {} (MIT)", scopic_shell::KATEX_VERSION)),
             "licence notice missing"

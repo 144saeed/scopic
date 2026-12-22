@@ -183,6 +183,14 @@ async fn hello_subscribe_and_updates() {
     // Every runtime holder is present in dev (an edit may add the first diagram), and
     // each runtime is served; unknown names are not.
     assert!(page.contains(r#"id="scopic-rt-mermaid" data-src="/rt/mermaid.js""#));
+    let csp = page
+        .lines()
+        .find(|l| {
+            l.to_ascii_lowercase()
+                .starts_with("content-security-policy:")
+        })
+        .expect("CSP header");
+    assert!(csp.contains("connect-src 'self'") && csp.contains("default-src 'none'"));
     let rt = reqwest_get(addr, "/rt/mermaid.js").await;
     assert!(rt.starts_with("HTTP/1.1 200") && rt.contains("javascript"));
     assert!(

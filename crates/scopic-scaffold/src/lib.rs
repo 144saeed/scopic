@@ -75,6 +75,8 @@ pub struct InitReport {
     pub parsed: usize,
     /// Files not parsed because of the file-count or time budget.
     pub skipped: usize,
+    /// Plots suggested in the "Results" Port (`results/**/*.json`, §5.8.1).
+    pub results: usize,
 }
 
 #[derive(Debug)]
@@ -120,10 +122,16 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
     let mut taken = BTreeSet::from(["index".to_owned()]);
     let all: Vec<usize> = (0..scan.roots.len()).collect();
     let built = build_modules(project_root, registry, &scan, &all, &mut taken, None);
+    let plots = results_plots(project_root, &scan.files);
+    let results_id = (!plots.is_empty()).then(|| {
+        let id = unique_id("results", &mut taken);
+        (id.clone(), results_port(&id, &plots))
+    });
     let root_text = root_port(
         &title,
         seed.as_ref().map(|s| s.body.as_str()),
         &built.reports,
+        results_id.as_ref().map(|(id, _)| id.as_str()),
         &paper,
     );
     let mut generated = vec![Generated {
@@ -133,6 +141,14 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
         module: None,
     }];
     generated.extend(built.ports);
+    if let Some((id, text)) = results_id {
+        generated.push(Generated {
+            file: format!("{id}/index.md"),
+            id,
+            text,
+            module: None,
+        });
+    }
 
     write_map(&map_dir, &title, &generated)?;
 
@@ -144,7 +160,62 @@ pub fn init_map(project_root: &Path, registry: &Registry) -> Result<InitReport, 
         paper,
         parsed: built.parsed,
         skipped: built.skipped,
+        results: plots.len(),
     })
+}
+
+/// At most this many plots are suggested in the "Results" Port.
+pub const MAX_RESULT_PLOTS: usize = 12;
+
+/// `results/**/*.json` files that are Plotly figures (`data` + `layout`) or Vega /
+/// Vega-Lite specs (`$schema`), sorted (§5.8.1).
+fn results_plots(root: &Path, files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|f| {
+            let p = Path::new(f.as_str());
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                && f.split('/').rev().skip(1).any(|seg| seg == "results")
+        })
+        .filter(|f| {
+            let path = root.join(f.as_str());
+            let small = fs::metadata(&path).is_ok_and(|m| m.len() <= 5 << 20);
+            small
+                && fs::read(&path)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .is_some_and(|v| is_plot_json(&v))
+        })
+        .take(MAX_RESULT_PLOTS)
+        .cloned()
+        .collect()
+}
+
+fn is_plot_json(v: &serde_json::Value) -> bool {
+    let plotly = v.get("data").is_some_and(serde_json::Value::is_array)
+        && v.get("layout").is_some_and(serde_json::Value::is_object);
+    let vega = v
+        .get("$schema")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|s| s.contains("vega"));
+    plotly || vega
+}
+
+fn results_port(id: &str, plots: &[String]) -> String {
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "---\nid: {id}\ntitle: \"Results\"\nsummary: \"TODO\"\n---\n\n{SCAFFOLD_COMMENT}\n\n\
+         TODO: say what these results show and which part of the code produced them.\n"
+    );
+    for p in plots {
+        let _ = write!(
+            out,
+            "\n```{{plot}} {p}\n:caption: TODO: what `{p}` shows\n```\n"
+        );
+    }
+    out
 }
 
 /// `scopic init --update` (§5.8.4): add scaffold Ports for module roots that have none
@@ -241,6 +312,7 @@ pub fn update_map(project_root: &Path, registry: &Registry) -> Result<InitReport
         paper: Vec::new(),
         parsed: built.parsed,
         skipped: built.skipped,
+        results: 0,
     })
 }
 
@@ -607,6 +679,7 @@ fn root_port(
     title: &str,
     readme: Option<&str>,
     modules: &[ModuleReport],
+    results: Option<&str>,
     paper: &[String],
 ) -> String {
     let mut out = String::new();
@@ -633,6 +706,9 @@ fn root_port(
         for m in modules {
             let _ = write!(out, "\n```{{portal}} {}\n```\n", m.id);
         }
+    }
+    if let Some(id) = results {
+        let _ = write!(out, "\n## Results\n\n```{{portal}} {id}\n```\n");
     }
     if !paper.is_empty() {
         out.push_str("\n## Paper\n\n");
@@ -887,6 +963,34 @@ mod tests {
         let tracked: Vec<&str> = lock.scaffold.iter().map(|s| s.file.as_str()).collect();
         assert_eq!(tracked, ["index.md", "solver/index.md", "src/index.md"]);
         assert_eq!(lock.scaffold[0].generated_hash, hash128(index.as_bytes()));
+    }
+
+    /// §5.8.1: Plotly figures (`data` + `layout`) and Vega specs under `results/`
+    /// become suggested `{plot}` blocks in a "Results" Port linked from the Root.
+    #[test]
+    fn results_json_becomes_a_results_port_with_plots() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        fs::create_dir_all(root.join("results/runs")).expect("mkdir");
+        fs::create_dir_all(root.join("data")).expect("mkdir");
+        fs::write(root.join("results/a.json"), r#"{"data": [], "layout": {}}"#).expect("w");
+        fs::write(
+            root.join("results/runs/b.json"),
+            r#"{"$schema": "https://vega.github.io/schema/vega-lite/v6.json"}"#,
+        )
+        .expect("w");
+        fs::write(root.join("results/c.json"), r#"{"data": []}"#).expect("w");
+        fs::write(root.join("results/d.json"), "not json").expect("w");
+        fs::write(root.join("data/e.json"), r#"{"data": [], "layout": {}}"#).expect("w");
+
+        let report = init_map(root, &registry()).expect("init");
+        assert_eq!(report.results, 2);
+        let port = fs::read_to_string(report.map_dir.join("results/index.md")).expect("port");
+        assert!(port.contains("```{plot} results/a.json\n"));
+        assert!(port.contains("```{plot} results/runs/b.json\n"));
+        assert!(!port.contains("c.json") && !port.contains("e.json"));
+        let index = fs::read_to_string(report.map_dir.join("index.md")).expect("root");
+        assert!(index.contains("## Results\n\n```{portal} results\n```"));
     }
 
     #[test]

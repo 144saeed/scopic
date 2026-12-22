@@ -346,3 +346,28 @@ All notable changes to ScOpic will be documented in this file.
   - *Why r ≤ 1/2?* shows a Vega-Lite chart of |g(kΔx)|.
   - `results/make_results.py` regenerates both files (standard library only).
   - Checked in Chrome as a single file and with `scopic serve`.
+
+### M6c — `{embed}`, Bundle CSP, "Results" scaffold (§6.5.4, §11.9, §5.8.1)
+
+- **`{embed}`:**
+  - A self-contained `.html` shown in an `srcdoc` iframe with `sandbox="allow-scripts"`. `:allow:` may add only `popups` and `downloads`; `same-origin`, `top-navigation` and `forms` are a compile error.
+  - Other options: `:height:` (CSS length, default `480px`) and `:caption:`.
+  - A no-network CSP is prepended to the document.
+  - The iframe is `referrerpolicy="no-referrer"`, loaded when near the viewport.
+  - Resize protocol: `postMessage({scopic: "resize", height})` is accepted only from the frame's own window and clamped to 100–4000 px.
+  - `SCOP-B608` for `http(s)://` or `//` resources (`src`, `href` except `<a>`, `url(…)`, `@import`, …). New `SCOP-B610` for inline `on…=` handlers.
+  - Checked in Chrome: the embed's origin is `null`; `parent.document`, `localStorage` and `fetch` are all refused.
+- **Bundle CSP (spec v1.4, measured in Chrome):**
+  - An `srcdoc` iframe inherits the page's policy, so the v1.3 design would have blocked every embed script. Embeds are therefore stored with HTML newline normalisation, and the SHA-256 of each inline `<script>` goes into the Bundle's `script-src`.
+  - **Single file:**
+    - `script-src 'sha256-<shell>' blob: <embed hashes>` and `connect-src 'none'`.
+    - The payload is now inert `<script type="application/json" id="scopic-bundle">`, so the shell is the only executable inline script.
+    - KaTeX now ships as base64 like the other runtimes.
+    - The shell escapes only `</script`.
+  - **Static folder:** `script-src 'self' blob: <embed hashes>` and `connect-src 'self'`, because it still fetches JSON until M7.
+  - **Dev server:** a CSP header with `'unsafe-inline'`, because live-edited embeds change hash on every save, and `connect-src 'self'` for the WebSocket.
+  - KaTeX, Mermaid, Plotly, Vega-Lite and the embed all run with **zero CSP violations** in all three transports.
+- **`scopic init` "Results" Port:**
+  - Plotly figures (`data` + `layout`) and Vega/Vega-Lite specs under `results/**/*.json` (up to 12, at most 5 MiB each) become suggested `{plot}` blocks, with TODO captions.
+  - The Root gets a "Results" portal.
+- **Showcase:** *Why r ≤ 1/2?* embeds `demo/ftcs.html`, a live FTCS run with an r slider. Above 0.5 the grid-scale wiggle takes over.

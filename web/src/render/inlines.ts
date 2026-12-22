@@ -1,5 +1,6 @@
 import type { AssetRefIR, DiagnosticIR, InlineIR } from "../ir/generated";
 import { formatRoute } from "../core/route";
+import { loadRuntime, resetRuntimesForTests } from "./runtimes";
 
 export interface InlineRenderContext {
   resolveAssetUrl?: (asset: AssetRefIR) => string;
@@ -26,29 +27,13 @@ const pendingTex: PendingTex[] = [];
 let katexLoading: Promise<void> | null = null;
 
 /**
- * Load the KaTeX runtime on first use (§11.4). The bundle ships it in an inert
- * `<script type="text/plain" id="scopic-rt-katex">` element: either inline (single-file)
- * or as `data-src` (static folder / dev server). Resolves even if loading fails, so
- * formulas simply stay as TeX source.
+ * Load the KaTeX runtime on first use (§11.4) from its inert holder (base64 in a
+ * single file, `data-src` otherwise; see `loadRuntime`). Resolves even if loading
+ * fails, so formulas simply stay as TeX source.
  */
 export function ensureKatex(): Promise<void> {
   if (typeof window === "undefined" || window.katex) return Promise.resolve();
-  if (katexLoading) return katexLoading;
-  const holder = document.getElementById("scopic-rt-katex");
-  if (!holder) return Promise.resolve();
-  katexLoading = new Promise<void>((resolve) => {
-    const script = document.createElement("script");
-    const src = holder.dataset.src;
-    if (src) {
-      script.src = src;
-      script.onload = () => resolve();
-      script.onerror = () => resolve();
-    } else {
-      script.textContent = holder.textContent ?? "";
-    }
-    document.head.appendChild(script);
-    if (!src) resolve();
-  });
+  katexLoading ??= loadRuntime("katex", () => window.katex !== undefined).then(() => {});
   return katexLoading;
 }
 
@@ -85,6 +70,7 @@ export function renderTexInto(
 /** Test hook: forget loader state between tests. */
 export function resetKatexLoaderForTests(): void {
   katexLoading = null;
+  resetRuntimesForTests();
   pendingTex.length = 0;
 }
 

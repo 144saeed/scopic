@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FTCS stability demo</title>
+<style>
+  body { margin: 0; padding: 12px 14px; font: 14px/1.4 system-ui, sans-serif; color: #1f2933; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  label { font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: 220px; display: block; margin-top: 10px;
+           border: 1px solid #d9dee5; border-radius: 6px; }
+  .bad { color: #b42318; font-weight: 600; }
+  button { font: inherit; padding: 2px 10px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <label for="r">r = <span id="rv">0.45</span></label>
+  <input id="r" type="range" min="0.30" max="0.60" step="0.01" value="0.45">
+  <button id="reset" type="button">Restart</button>
+  <span id="status"></span>
+</div>
+<canvas id="c" width="800" height="220"></canvas>
+<script>
+// Self-contained (no network): the same FTCS update as src/heat.rs, drawn live.
+(function () {
+  var N = 41, u, step, r = 0.45;
+  var canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+  var rv = document.getElementById("rv"), status = document.getElementById("status");
+  function init() {
+    u = [];
+    for (var i = 0; i < N; i++) u.push(Math.sin(Math.PI * i / (N - 1)) + 1e-6 * (i % 2 ? -1 : 1));
+    u[0] = u[N - 1] = 0;
+    step = 0;
+  }
+  function advance() {
+    var next = u.slice();
+    for (var i = 1; i < N - 1; i++) next[i] = u[i] + r * (u[i + 1] - 2 * u[i] + u[i - 1]);
+    u = next;
+    step++;
+  }
+  function draw() {
+    var w = canvas.width, h = canvas.height, max = 0;
+    for (var i = 0; i < N; i++) max = Math.max(max, Math.abs(u[i]));
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "#d9dee5";
+    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    ctx.strokeStyle = max > 1.5 ? "#b42318" : "#0f766e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var j = 0; j < N; j++) {
+      var x = j / (N - 1) * w, y = h / 2 - Math.max(-1.2, Math.min(1.2, u[j])) * (h / 2.6);
+      if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    var blown = max > 1.5;
+    status.textContent = "step " + step + "  ·  max |u| = " + max.toExponential(2);
+    status.className = blown ? "bad" : "";
+  }
+  function tick() {
+    if (step < 400) { advance(); advance(); }
+    draw();
+    requestAnimationFrame(tick);
+  }
+  document.getElementById("r").addEventListener("input", function (e) {
+    r = parseFloat(e.target.value);
+    rv.textContent = r.toFixed(2);
+    init();
+  });
+  document.getElementById("reset").addEventListener("click", init);
+  init();
+  tick();
+  parent.postMessage({ scopic: "resize", height: document.body.scrollHeight + 4 }, "*");
+})();
+</script>
+</body>
+</html>

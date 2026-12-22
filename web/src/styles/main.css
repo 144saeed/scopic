@@ -594,6 +594,31 @@ body {
   color: var(--sc-muted);
 }
 
+/* {embed} (§6.5.4) */
+.sc-embed {
+  margin: 1.5rem 0;
+}
+
+.sc-embed-frame {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--sc-border);
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+.sc-embed-caption {
+  margin-top: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--sc-muted);
+  text-align: center;
+}
+
+.sc-embed-error {
+  font-size: 0.86rem;
+  color: var(--sc-danger, #b42318);
+}
+
 /* {plot} (§6.5.3) */
 .sc-plot {
   margin: 1.5rem 0;

@@ -98,7 +98,7 @@ mod tests {
     use super::*;
     use scopic_ir::{
         BlockKindIR, DiagnosticIR, DiagramSourceIR, InlineIR, LinkOriginIR, PlotKindIR,
-        RuntimeKindIR, SeverityIR,
+        RuntimeKindIR, SandboxTokenIR, SeverityIR,
     };
     use scopic_source::MemoryFiles;
 
@@ -804,6 +804,57 @@ title: Solver
             validates[0].origin,
             LinkOriginIR::Validates { .. }
         ));
+    }
+
+    /// §6.5.4, §14.4: embeds keep `allow-scripts`, may add popups/downloads only, and
+    /// warn about network resources (B608) and inline handlers (B610).
+    #[test]
+    fn embeds_are_sandboxed_and_warn_about_network_and_handlers() {
+        let out = compile_files(&[
+            (
+                "index.md",
+                "---\nid: index\n---\n\n```{embed} ./demo.html\n:allow: popups, downloads\n:caption: Demo\n```\n\n\
+                 ```{embed} ./demo.html\n:allow: same-origin\n```\n\n```{embed} ./net.html\n```\n",
+            ),
+            (
+                "demo.html",
+                "<p>x</p>\r\n<script>\r\nlet a = 1;\r\n</script>\n",
+            ),
+            (
+                "net.html",
+                "<script src=\"https://cdn.example/x.js\"></script><button onclick=\"go()\">go</button>",
+            ),
+        ]);
+        let blocks = &out.ports["index"].blocks;
+        let BlockKindIR::Embed {
+            asset,
+            sandbox,
+            height,
+            ..
+        } = &blocks[0].kind
+        else {
+            panic!("embed: {:?}", blocks[0].kind);
+        };
+        assert_eq!(
+            sandbox,
+            &[
+                SandboxTokenIR::AllowScripts,
+                SandboxTokenIR::AllowPopups,
+                SandboxTokenIR::AllowDownloads
+            ]
+        );
+        assert_eq!(height, "480px");
+        let html = String::from_utf8_lossy(&out.assets.entries[&asset.hash].bytes).into_owned();
+        assert!(
+            !html.contains('\r'),
+            "line endings normalised for CSP hashes"
+        );
+        assert!(
+            matches!(&blocks[1].kind, BlockKindIR::Error { .. }),
+            "same-origin refused"
+        );
+        assert_eq!(diag(&out, "SCOP-B608").len(), 1);
+        assert_eq!(diag(&out, "SCOP-B610").len(), 1);
     }
 
     #[test]

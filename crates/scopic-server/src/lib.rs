@@ -187,8 +187,16 @@ async fn serve_index(State(live): State<Arc<Live>>) -> Response {
 </html>
 "#
     ));
-    ([NO_STORE], html).into_response()
+    ([NO_STORE, (header::CONTENT_SECURITY_POLICY, DEV_CSP)], html).into_response()
 }
+
+/// The dev page's policy (§11.9): like a Bundle's, but inline scripts may run (the
+/// session bootstrap, and embeds edited live, whose hashes change on every save), and
+/// the web socket may connect back to this server. Still no other network access.
+const DEV_CSP: &str = "default-src 'none'; script-src 'self' 'unsafe-inline' blob:; \
+     style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; \
+     font-src 'self' data: blob:; media-src 'self' data: blob:; frame-src blob: data: about:; \
+     connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 
 async fn serve_js() -> impl IntoResponse {
     (
