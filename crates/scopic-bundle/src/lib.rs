@@ -27,6 +27,99 @@ pub enum BundleError {
 
     #[error("JSON serialization error: {0}")]
     Json(#[from] serde_json::Error),
+
+    /// `SCOP-B602`: nothing is written (§11.7).
+    #[error(
+        "single file is {size} bytes, over the {max}-byte budget (`[build.budget].single_file_max`)"
+    )]
+    OverBudget { size: u64, max: u64 },
+}
+
+/// What a Bundle is made of (§11.7, NFR-4): printed by `scopic build`, and the data of
+/// `--report json`. Items are sorted by size, largest first.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct SizeReport {
+    /// `"single_file"` or `"directory"`.
+    pub mode: &'static str,
+    /// Bytes of the single file, or of every file in the folder.
+    pub total: u64,
+    pub shell: u64,
+    pub manifest: u64,
+    /// Port shards as serialised JSON (the unit of `SCOP-B603`).
+    pub ports: Vec<SizeItem>,
+    /// Content-addressed assets as shipped (base64 inside a single file).
+    pub assets: Vec<SizeItem>,
+    /// Runtimes as shipped (base64 inside a single file).
+    pub runtimes: Vec<SizeItem>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct SizeItem {
+    pub name: String,
+    pub bytes: u64,
+}
+
+const fn base64_len(n: usize) -> u64 {
+    (n.div_ceil(3) * 4) as u64
+}
+
+fn sorted(mut items: Vec<SizeItem>) -> Vec<SizeItem> {
+    items.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    items
+}
+
+impl SizeReport {
+    fn new(
+        single: bool,
+        total: u64,
+        manifest: &MapIR,
+        ports: &BTreeMap<PortId, PortIR>,
+        assets: &AssetTable,
+    ) -> Result<Self, BundleError> {
+        let shipped = |n: usize| if single { base64_len(n) } else { n as u64 };
+        let port_items = ports
+            .iter()
+            .map(|(id, p)| {
+                Ok(SizeItem {
+                    name: id.clone(),
+                    bytes: serde_json::to_vec(p)?.len() as u64,
+                })
+            })
+            .collect::<Result<Vec<_>, serde_json::Error>>()?;
+        let asset_items = assets
+            .entries
+            .iter()
+            .map(|(h, e)| SizeItem {
+                name: format!("{}.{}", &h[..h.len().min(12)], e.ext),
+                bytes: shipped(e.bytes.len()),
+            })
+            .collect();
+        let mut runtimes: Vec<SizeItem> = used_js_runtimes(manifest)
+            .iter()
+            .map(|rt| SizeItem {
+                name: rt.name.to_owned(),
+                bytes: shipped(rt.js.len()),
+            })
+            .collect();
+        if uses_katex(manifest) {
+            let fonts: usize = KATEX_FONTS.iter().map(|(_, b)| b.len()).sum();
+            runtimes.push(SizeItem {
+                name: "katex".to_owned(),
+                bytes: shipped(KATEX_JS.len())
+                    + shipped(fonts)
+                    + katex_css_with_font_urls(|f| format!("./fonts/{f}")).len() as u64,
+            });
+        }
+        Ok(Self {
+            mode: if single { "single_file" } else { "directory" },
+            total,
+            shell: (SHELL_JS.len() + SHELL_CSS.len()) as u64,
+            manifest: serde_json::to_vec(manifest)?.len() as u64,
+            ports: sorted(port_items),
+            assets: sorted(asset_items),
+            runtimes: sorted(runtimes),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,16 +152,53 @@ pub fn emit_bundle(
     ports: &BTreeMap<PortId, PortIR>,
     assets: &AssetTable,
     mode: &EmitMode,
-) -> Result<(), BundleError> {
+) -> Result<SizeReport, BundleError> {
+    emit_bundle_with(out_dir, manifest, ports, assets, mode, 0)
+}
+
+/// [`emit_bundle`] with a single-file size limit (`0` = none): above it nothing is
+/// written and [`BundleError::OverBudget`] is returned (`SCOP-B602`, §11.7).
+///
+/// # Errors
+/// As [`emit_bundle`], plus [`BundleError::OverBudget`].
+pub fn emit_bundle_with(
+    out_dir: &Path,
+    manifest: &MapIR,
+    ports: &BTreeMap<PortId, PortIR>,
+    assets: &AssetTable,
+    mode: &EmitMode,
+    single_file_max: u64,
+) -> Result<SizeReport, BundleError> {
     fs::create_dir_all(out_dir).map_err(|source| BundleError::Io {
         path: out_dir.to_path_buf(),
         source,
     })?;
 
     match mode {
-        EmitMode::Directory => emit_directory(out_dir, manifest, ports, assets),
-        EmitMode::SingleFile => emit_single_file(out_dir, manifest, ports, assets),
+        EmitMode::Directory => {
+            emit_directory(out_dir, manifest, ports, assets)?;
+            SizeReport::new(false, dir_size(out_dir), manifest, ports, assets)
+        }
+        EmitMode::SingleFile => {
+            let total = emit_single_file(out_dir, manifest, ports, assets, single_file_max)?;
+            SizeReport::new(true, total, manifest, ports, assets)
+        }
     }
+}
+
+/// Bytes of every file under `dir`.
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(_) => e.metadata().map_or(0, |m| m.len()),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 fn uses_katex(manifest: &MapIR) -> bool {
@@ -217,7 +347,8 @@ fn emit_single_file(
     manifest: &MapIR,
     ports: &BTreeMap<PortId, PortIR>,
     assets: &AssetTable,
-) -> Result<(), BundleError> {
+    max: u64,
+) -> Result<u64, BundleError> {
     let title = escape_html(&manifest.map.title);
     let has_katex = uses_katex(manifest);
     let js_runtimes = used_js_runtimes(manifest);
@@ -311,7 +442,12 @@ fn emit_single_file(
 {license_comment}"#
     );
 
-    write_bytes(&out_dir.join("index.html"), html.as_bytes())
+    let size = html.len() as u64;
+    if max > 0 && size > max {
+        return Err(BundleError::OverBudget { size, max });
+    }
+    write_bytes(&out_dir.join("index.html"), html.as_bytes())?;
+    Ok(size)
 }
 
 /// Which Bundle a policy is for (§11.9).

@@ -108,3 +108,27 @@ describe("loadRuntime (§11.4)", () => {
     await expect(a).resolves.toBe(true);
   });
 });
+
+describe("deferred hydration (MG-6)", () => {
+  it("starts heavy blocks only after the running transition ends", async () => {
+    const { holdHydration, releaseHydration } = await import("../src/render/runtimes");
+    let rendered = 0;
+    (window as unknown as { mermaid: unknown }).mermaid = {
+      initialize: () => {},
+      render: async () => {
+        rendered += 1;
+        return { svg: "<svg></svg>" };
+      },
+    };
+    holdHydration();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderBlocks([diagram({ type: "mermaid", code: "graph TD" })], root, callbacks as never);
+    await settle();
+    expect(rendered).toBe(0);
+    expect(root.querySelector("pre")?.textContent).toBe("graph TD");
+    releaseHydration();
+    await settle();
+    expect(rendered).toBe(1);
+  });
+});

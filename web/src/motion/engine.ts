@@ -3,6 +3,7 @@
  * Every transition is interruptible: `settle()` jumps to the end state synchronously
  * and runs the pending completion exactly once (MG-1).
  */
+import { holdHydration, releaseHydration } from "../render/runtimes";
 import type { TransitionKind } from "../core/map-index";
 
 export interface Rect {
@@ -226,6 +227,8 @@ export class MotionEngine {
       el.style.transformOrigin = "0 0";
     }
     out.style.pointerEvents = "none";
+    // MG-6: plots, diagrams and embeds in the new layer start after the transition.
+    holdHydration();
     let finished = false;
     // MG-7: sample frame pacing while a zoom runs.
     const tick = (ts: number): void => {
@@ -247,6 +250,7 @@ export class MotionEngine {
         console.info("ScOpic: slow frames during zoom; using crossfade transitions for this session (MG-7).");
       }
       done();
+      releaseHydration();
     };
     this.pending = finish;
     this.running = steps.map((a) => a.el.animate(a.keyframes, a.options));

@@ -145,6 +145,61 @@ fn errors_exit_1_and_build_writes_nothing_without_keep_going() {
     );
 }
 
+/// §11.7: B602 writes nothing unless asked; B601/B603 warn; `--report json` is data.
+#[test]
+fn size_budgets_and_json_report() {
+    let dir = repo_with_map("\nHello.\n");
+    let toml = dir.path().join(".scopic/scop.toml");
+    let base = fs::read_to_string(&toml).expect("toml");
+    let out_dir = dir.path().join("single");
+    let out = out_dir.to_str().expect("utf8");
+
+    fs::write(
+        &toml,
+        format!("{base}\n[build.budget]\nsingle_file_max = \"10 KiB\"\n"),
+    )
+    .expect("w");
+    let over = scopic(dir.path(), &["build", "--single-file", "-o", out]);
+    assert_eq!(code(&over), 1);
+    assert!(stderr(&over).contains("SCOP-B602"), "{}", stderr(&over));
+    assert!(!out_dir.join("index.html").exists(), "B602 writes nothing");
+    let forced = scopic(
+        dir.path(),
+        &["build", "--single-file", "--keep-going", "-o", out],
+    );
+    assert_eq!(code(&forced), 1);
+    assert!(out_dir.join("index.html").exists());
+
+    fs::write(
+        &toml,
+        format!(
+            "{base}\n[build.budget]\nsingle_file_warn = \"10 KiB\"\nsingle_file_max = \"0\"\nshard_warn = \"1 B\"\n"
+        ),
+    )
+    .expect("w");
+    let warned = scopic(
+        dir.path(),
+        &["build", "--single-file", "--report", "json", "-o", out],
+    );
+    assert_eq!(code(&warned), 0, "{}", stderr(&warned));
+    assert!(stderr(&warned).contains("SCOP-B601") && stderr(&warned).contains("SCOP-B603"));
+    let json: serde_json::Value =
+        serde_json::from_slice(&warned.stdout).expect("stdout is the JSON report");
+    assert_eq!(json["size"]["mode"], "single_file");
+    let total = json["size"]["total"].as_u64().expect("total");
+    assert_eq!(
+        total,
+        fs::metadata(out_dir.join("index.html"))
+            .expect("file")
+            .len()
+    );
+    assert_eq!(
+        json["diagnostics"],
+        serde_json::json!(["SCOP-B601", "SCOP-B603"])
+    );
+    assert_eq!(json["size"]["ports"][0]["name"], "index");
+}
+
 #[test]
 fn warnings_fail_only_with_deny_and_formats_are_machine_readable() {
     // An unknown frontmatter key is a warning (SCOP-P108).

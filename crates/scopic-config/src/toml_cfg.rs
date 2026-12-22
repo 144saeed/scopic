@@ -187,6 +187,89 @@ pub struct BuildSection {
     /// `"cartesian"` or `"full"` (§11.6).
     #[serde(default = "default_plotly_bundle")]
     pub plotly_bundle: String,
+    /// Size budgets (§11.7, NFR-4).
+    #[serde(default)]
+    pub budget: BudgetSection,
+}
+
+/// `[build.budget]`: sizes as `"8 MiB"`, `"512 KiB"`, `"900 B"` or a byte count;
+/// `"0"` disables a budget.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BudgetSection {
+    /// `SCOP-B601` (warning) above this single-file size.
+    #[serde(default = "default_single_file_warn", deserialize_with = "byte_size")]
+    pub single_file_warn: u64,
+    /// `SCOP-B602` (error) above this single-file size.
+    #[serde(default = "default_single_file_max", deserialize_with = "byte_size")]
+    pub single_file_max: u64,
+    /// `SCOP-B603` (warning) for a Port shard above this size.
+    #[serde(default = "default_shard_warn", deserialize_with = "byte_size")]
+    pub shard_warn: u64,
+}
+
+const fn default_single_file_warn() -> u64 {
+    8 << 20
+}
+const fn default_single_file_max() -> u64 {
+    32 << 20
+}
+const fn default_shard_warn() -> u64 {
+    512 << 10
+}
+
+impl Default for BudgetSection {
+    fn default() -> Self {
+        Self {
+            single_file_warn: default_single_file_warn(),
+            single_file_max: default_single_file_max(),
+            shard_warn: default_shard_warn(),
+        }
+    }
+}
+
+/// Parse `"8 MiB"`, `"1.5 MiB"`, `"512 KiB"`, `"900 B"`, `"0"` or an integer.
+///
+/// # Errors
+/// A message for any other form.
+pub fn parse_byte_size(s: &str) -> Result<u64, String> {
+    let t = s.trim();
+    let split = t
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(t.len());
+    let (num, unit) = (t[..split].trim(), t[split..].trim());
+    let n: f64 = num
+        .parse()
+        .map_err(|_| format!("`{s}` is not a size such as \"8 MiB\" or \"512 KiB\""))?;
+    let factor: f64 = match unit.to_ascii_lowercase().as_str() {
+        "" | "b" => 1.0,
+        "kib" | "kb" | "k" => 1024.0,
+        "mib" | "mb" | "m" => 1_048_576.0,
+        "gib" | "gb" | "g" => 1_073_741_824.0,
+        _ => {
+            return Err(format!(
+                "`{s}`: unknown unit `{unit}` (use B, KiB, MiB or GiB)"
+            ));
+        }
+    };
+    let bytes = (n * factor).round();
+    if !(0.0..=1e15).contains(&bytes) {
+        return Err(format!("`{s}` is out of range"));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Ok(bytes as u64)
+}
+
+fn byte_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Int(u64),
+        Text(String),
+    }
+    match Raw::deserialize(d)? {
+        Raw::Int(n) => Ok(n),
+        Raw::Text(s) => parse_byte_size(&s).map_err(serde::de::Error::custom),
+    }
 }
 
 fn default_plotly_bundle() -> String {
@@ -201,6 +284,7 @@ impl Default for BuildSection {
             strict: false,
             diagram_tools: Vec::new(),
             plotly_bundle: default_plotly_bundle(),
+            budget: BudgetSection::default(),
         }
     }
 }

@@ -10,13 +10,36 @@ pub use frontmatter::{
     is_valid_port_id,
 };
 pub use toml_cfg::{
-    BuildSection, ContentSection, DriftSection, MapConfig, MapSection, MathSection, NumberingMode,
-    SUPPORTED_FORMAT_VERSION, SourcesSection, TargetSection,
+    BudgetSection, BuildSection, ContentSection, DriftSection, MapConfig, MapSection, MathSection,
+    NumberingMode, SUPPORTED_FORMAT_VERSION, SourcesSection, TargetSection, parse_byte_size,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn budgets_parse_human_sizes() {
+        assert_eq!(parse_byte_size("8 MiB"), Ok(8 << 20));
+        assert_eq!(parse_byte_size("512KiB"), Ok(512 << 10));
+        assert_eq!(parse_byte_size("1.5 MiB"), Ok(1_572_864));
+        assert_eq!(parse_byte_size("0"), Ok(0));
+        assert!(parse_byte_size("lots").is_err());
+        assert!(parse_byte_size("3 parsecs").is_err());
+        let cfg = MapConfig::from_toml_str(
+            "format_version = 1\n[map]\ntitle = \"x\"\n[build.budget]\nsingle_file_max = \"0\"\nshard_warn = 1000\n",
+        )
+        .expect("config");
+        assert_eq!(cfg.build.budget.single_file_max, 0);
+        assert_eq!(cfg.build.budget.shard_warn, 1000);
+        assert_eq!(cfg.build.budget.single_file_warn, 8 << 20);
+        assert!(
+            MapConfig::from_toml_str(
+                "format_version = 1\n[map]\ntitle = \"x\"\n[build.budget]\nshard_warn = \"big\"\n"
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn parses_minimal_scop_toml() {
