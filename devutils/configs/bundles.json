@@ -13,42 +13,59 @@
         ".ruff_cache",
         "node_modules",
         "target",
-        "/.scopic/dist",
-        "devutils"
+        "*.scopic/dist",
+        "devutils",
+        "*.patch"
       ],
       "collapse_dirs": ["generated", "queries"]
     }
   },
   "repomix": {
-    "all": {
-      "include": ["**/*"],
+    "release": {
+      "include": [
+        "README.md",
+        "CHANGELOG.md",
+        "Cargo.toml",
+        "rust-toolchain.toml",
+        "deny.toml",
+        "clippy.toml",
+        ".cargo/**/*",
+        ".gitignore",
+        ".gitattributes",
+        ".github/**/*",
+        "packaging/**/*",
+        "xtask/**/*",
+        "crates/*/Cargo.toml",
+        "crates/scopic-cli/README.md",
+        "crates/scopic-shell/build.rs",
+        "web/package.json",
+        "web/e2e/smoke.mjs"
+      ],
       "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
         "*.pdf",
         "*.png",
         "*.jpg",
-        "crates/scopic-shell/runtimes/**",
-        "web/src/ir/generated/**",
-        "crates/scopic-shell/dist/**"
+        "*.svg",
+        "*.woff2"
       ]
     },
     "arch": {
-      "include": ["README.md", "LICENSE-APACHE", "LICENSE-MIT", "docs/**/*"],
-      "ignore": ["*.pdf", "*.png", "*.jpg"]
-    },
-    "workspace": {
-      "include": [
-        "Cargo.toml",
-        "clippy.toml",
-        "deny.toml",
-        "rust-toolchain.toml",
-        ".cargo/**/*",
-        ".github/**/*",
-        ".scopic/*.toml",
-        ".scopic/*.md",
-        "xtask/**/*",
-        "crates/*/Cargo.toml"
-      ],
-      "ignore": [".scopic/dist/**"]
+      "include": ["README.md", "docs/*.md"],
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2"
+      ]
     },
     "core-ir": {
       "include": [
@@ -57,7 +74,18 @@
         "crates/scopic-source/**/*",
         "crates/scopic-myst/**/*"
       ],
-      "ignore": []
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2",
+        "crates/scopic-myst/tests/conformance/myst.tests.json"
+      ]
     },
     "plugins": {
       "include": [
@@ -66,11 +94,31 @@
         "crates/scopic-render/**/*",
         "crates/scopic-drift/**/*"
       ],
-      "ignore": []
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2"
+      ]
     },
     "engine": {
       "include": ["crates/scopic-engine/**/*", "crates/scopic-bundle/**/*"],
-      "ignore": []
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2"
+      ]
     },
     "app": {
       "include": [
@@ -79,23 +127,63 @@
         "crates/scopic-cli/**/*",
         "crates/scopic-testkit/**/*"
       ],
-      "ignore": []
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2"
+      ]
     },
     "web": {
       "include": [
-        "crates/scopic-shell/**/*",
+        "crates/scopic-shell/src/**/*",
+        "crates/scopic-shell/build.rs",
+        "crates/scopic-shell/Cargo.toml",
+        "crates/scopic-shell/runtimes/runtimes.toml",
         "web/package.json",
         "web/tsconfig.json",
+        "web/playwright.config.ts",
         "web/scripts/**/*",
         "web/src/**/*",
-        "web/tests/**/*"
+        "web/tests/**/*",
+        "web/e2e/**/*"
       ],
       "ignore": [
-        "web/dist/**",
-        "web/node_modules/**",
-        "crates/scopic-shell/dist/**",
-        "crates/scopic-shell/runtimes/**",
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2",
         "web/src/ir/generated/**"
+      ]
+    },
+    "examples": {
+      "include": [
+        "fixtures/**/*",
+        "examples/**/*",
+        ".scopic/*.toml",
+        ".scopic/*.md"
+      ],
+      "ignore": [
+        "THIRD_PARTY_NOTICES.md",
+        "**/dist/**",
+        "**/.scopic/dist/**",
+        "*.patch",
+        "*.pdf",
+        "*.png",
+        "*.jpg",
+        "*.svg",
+        "*.woff2",
+        "fixtures/golden/**"
       ]
     }
   }
