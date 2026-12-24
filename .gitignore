@@ -19,6 +19,12 @@ Thumbs.db
 # Editor & DevUtils
 .obsidian/
 devutils/reports/
+# Personal tooling and notes: kept on the owner's machine, not in the repository
+CLAUDE.md
+devutils/configs/
+devutils/scripts/make_tree.py
+devutils/scripts/run_mix.py
+devutils/just/dev.just
 # Python
 __pycache__/
 *.py[cod]
