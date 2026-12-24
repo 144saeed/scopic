@@ -38,6 +38,14 @@ BASE_REPOMIX_CONFIG = {
             "package-lock.json",
             "pnpm-lock.yaml",
             "poetry.lock",
+            # Never bundle credentials, even by accident.
+            "**/.env",
+            "**/.env.*",
+            "**/*.pem",
+            "**/*.key",
+            "**/.npmrc",
+            "**/.pypirc",
+            "**/credentials*",
         ],
     },
 }
