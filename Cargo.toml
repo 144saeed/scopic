@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors = ["Saeed Oveisi"]
 license = "MIT OR Apache-2.0"
@@ -29,19 +29,19 @@ rust-version = "1.98"
 
 [workspace.dependencies]
 # Internal crates
-scopic-ir = { version = "0.1.0", path = "crates/scopic-ir" }
-scopic-config = { version = "0.1.0", path = "crates/scopic-config" }
-scopic-source = { version = "0.1.0", path = "crates/scopic-source" }
-scopic-myst = { version = "0.1.0", path = "crates/scopic-myst" }
-scopic-plugin-api = { version = "0.1.0", path = "crates/scopic-plugin-api" }
-scopic-symbols = { version = "0.1.0", path = "crates/scopic-symbols" }
-scopic-render = { version = "0.1.0", path = "crates/scopic-render" }
-scopic-drift = { version = "0.1.0", path = "crates/scopic-drift" }
-scopic-engine = { version = "0.1.0", path = "crates/scopic-engine" }
-scopic-scaffold = { version = "0.1.0", path = "crates/scopic-scaffold" }
-scopic-bundle = { version = "0.1.0", path = "crates/scopic-bundle" }
-scopic-shell = { version = "0.1.0", path = "crates/scopic-shell" }
-scopic-server = { version = "0.1.0", path = "crates/scopic-server" }
+scopic-ir = { version = "0.1.1", path = "crates/scopic-ir" }
+scopic-config = { version = "0.1.1", path = "crates/scopic-config" }
+scopic-source = { version = "0.1.1", path = "crates/scopic-source" }
+scopic-myst = { version = "0.1.1", path = "crates/scopic-myst" }
+scopic-plugin-api = { version = "0.1.1", path = "crates/scopic-plugin-api" }
+scopic-symbols = { version = "0.1.1", path = "crates/scopic-symbols" }
+scopic-render = { version = "0.1.1", path = "crates/scopic-render" }
+scopic-drift = { version = "0.1.1", path = "crates/scopic-drift" }
+scopic-engine = { version = "0.1.1", path = "crates/scopic-engine" }
+scopic-scaffold = { version = "0.1.1", path = "crates/scopic-scaffold" }
+scopic-bundle = { version = "0.1.1", path = "crates/scopic-bundle" }
+scopic-shell = { version = "0.1.1", path = "crates/scopic-shell" }
+scopic-server = { version = "0.1.1", path = "crates/scopic-server" }
 scopic-testkit = { path = "crates/scopic-testkit" }
 
 # Core external dependencies

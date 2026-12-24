@@ -8,6 +8,22 @@ formats and commands). How 0.1.0 came to be, milestone by milestone, is in
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+The first release on npm. ScOpic itself is unchanged from 0.1.0.
+
+### Fixed
+
+- The npm packages (`scopic` and `@scopic-cli/<platform>`) are published. 0.1.0
+  reached PyPI only: its npm step failed, so it has no npm packages, installers or
+  GitHub Release. Use 0.1.1.
+
+### Added
+
+- Docs: update and uninstall commands for every install method, a ready GitHub
+  Actions workflow (check on pull requests, publish the map on Pages), and a
+  troubleshooting table in the User Guide.
+
 ## [0.1.0] - 2026-12-24
 
 The first release.
