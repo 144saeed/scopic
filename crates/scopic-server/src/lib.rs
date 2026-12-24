@@ -14,7 +14,8 @@ pub use watch::{DEBOUNCE, WatchGuard, WatchRoots, start as start_watching};
 use axum::Router;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use scopic_engine::CompileOutput;
@@ -69,7 +70,57 @@ pub fn router(live: Arc<Live>) -> Router {
         .route("/rt/katex.min.js", get(serve_katex_js))
         .route("/rt/fonts/{file}", get(serve_katex_font))
         .route("/rt/{file}", get(serve_js_runtime))
+        .layer(middleware::from_fn(loopback_host_only))
         .with_state(live)
+}
+
+/// DNS rebinding (§14.2): a page on another site may resolve its own name to
+/// 127.0.0.1 and reach this server; its requests still carry that name in `Host`.
+/// Only loopback names are served (HTTP 421 otherwise).
+async fn loopback_host_only(req: Request<axum::body::Body>, next: Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    if is_loopback_authority(host) {
+        next.run(req).await
+    } else {
+        (
+            StatusCode::MISDIRECTED_REQUEST,
+            "scopic serve answers only on localhost",
+        )
+            .into_response()
+    }
+}
+
+/// `localhost`, `127.0.0.1` or `[::1]`, with or without a port.
+fn is_loopback_authority(authority: &str) -> bool {
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((h, port)) if port.is_empty() || port.starts_with(':') => h,
+            _ => return false,
+        }
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1"
+    )
+}
+
+/// A browser sends `Origin` on every `WebSocket` upgrade; it must be this server's
+/// own (loopback) origin. A client without `Origin` is not a web page (§14.2).
+fn loopback_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    origin
+        .to_str()
+        .ok()
+        .and_then(|o| o.strip_prefix("http://"))
+        .is_some_and(is_loopback_authority)
 }
 
 /// Start the live state (scheduler) on the current runtime.
@@ -139,9 +190,13 @@ struct WsQuery {
 /// The session token keeps other origins' pages from opening the socket.
 async fn serve_ws(
     ws: WebSocketUpgrade,
+    headers: HeaderMap,
     Query(q): Query<WsQuery>,
     State(live): State<Arc<Live>>,
 ) -> Response {
+    if !loopback_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin WebSocket refused").into_response();
+    }
     if q.session != live.session {
         return (StatusCode::FORBIDDEN, "invalid session").into_response();
     }
@@ -301,4 +356,49 @@ fn escape_html(raw: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_loopback_authority, loopback_origin};
+    use axum::http::{HeaderMap, HeaderValue, header};
+
+    #[test]
+    fn only_loopback_hosts_and_origins_are_accepted() {
+        for ok in [
+            "localhost",
+            "localhost:4747",
+            "LOCALHOST:1",
+            "127.0.0.1:4747",
+            "[::1]:4747",
+            "[::1]",
+        ] {
+            assert!(is_loopback_authority(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "evil.example",
+            "evil.example:4747",
+            "127.0.0.1.evil.example",
+            "localhost.evil.example:4747",
+            "[::1]x",
+            "10.0.0.2:4747",
+        ] {
+            assert!(!is_loopback_authority(bad), "{bad}");
+        }
+        let mut h = HeaderMap::new();
+        assert!(loopback_origin(&h), "no Origin: not a browser page");
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://127.0.0.1:4747"),
+        );
+        assert!(loopback_origin(&h));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://evil.example"),
+        );
+        assert!(!loopback_origin(&h));
+        h.insert(header::ORIGIN, HeaderValue::from_static("null"));
+        assert!(!loopback_origin(&h));
+    }
 }

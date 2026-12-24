@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 fn build(index: &str, other: &str) -> CompileOutput {
     let cfg = MapConfig::from_toml_str("format_version = 1\n[map]\ntitle = \"T\"\n").expect("cfg");
@@ -275,14 +276,50 @@ async fn failures_keep_the_last_good_map_and_bursts_coalesce() {
 
 /// Minimal HTTP/1.1 GET without an HTTP client dependency.
 async fn reqwest_get(addr: std::net::SocketAddr, path: &str) -> String {
+    get_with_host(addr, path, &addr.to_string()).await
+}
+
+async fn get_with_host(addr: std::net::SocketAddr, path: &str, host: &str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut s = tokio::net::TcpStream::connect(addr).await.expect("connect");
-    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes())
-        .await
-        .expect("write");
+    s.write_all(
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes(),
+    )
+    .await
+    .expect("write");
     let mut out = String::new();
     s.read_to_string(&mut out).await.expect("read");
     out
+}
+
+/// §14.2 DNS rebinding: another site's name (in `Host`) is refused, and so is a
+/// `WebSocket` opened by a page of another origin, even with the right session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn other_hosts_and_origins_are_refused() {
+    let (_host, live, addr, _ws) = setup().await;
+    let page = get_with_host(addr, "/", "evil.example").await;
+    assert!(page.starts_with("HTTP/1.1 421"), "{page}");
+    assert!(!page.contains(&live.session), "the session must not leak");
+    assert!(
+        get_with_host(addr, "/__scop/port/index", "evil.example:4747")
+            .await
+            .starts_with("HTTP/1.1 421")
+    );
+    assert!(
+        get_with_host(addr, "/", &format!("localhost:{}", addr.port()))
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+
+    let url = format!("ws://{addr}/__scop/ws?session={}", live.session);
+    let mut req = url.as_str().into_client_request().expect("request");
+    req.headers_mut()
+        .insert("Origin", "http://evil.example".parse().expect("origin"));
+    assert!(tokio_tungstenite::connect_async(req).await.is_err());
+    let mut req = url.as_str().into_client_request().expect("request");
+    req.headers_mut()
+        .insert("Origin", format!("http://{addr}").parse().expect("origin"));
+    assert!(tokio_tungstenite::connect_async(req).await.is_ok());
 }
 
 /// A change that leaves the map as it was (a log file, an unrelated file) is not

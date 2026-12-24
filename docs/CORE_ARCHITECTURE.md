@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.12 |
-| **Version** | v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.13 |
+| **Version** | v1.13 (2026-12-24: dev-server Host and Origin checks as built; see §14.2, §20.3). v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2583,6 +2583,12 @@ COMMANDS
 | Path traversal | No path-based file serving. All content is served by content hash or Port id lookup |
 | Arbitrary file open | `OpenInEditor` accepts only `RelPath`s that resolve inside the map dir or target root, and only existing files |
 
+> **v1.13 — §14.2 as built:**
+>
+> | Assumed (v1.12) | Observed (pre-release review) | Rule (v1.13) |
+> | --- | --- | --- |
+> | `Host` and `Origin` checks in place | The server checked only the session token, and the served page contains that token: a page that rebinds its own name to 127.0.0.1 could read the page, then open the `WebSocket` (read anchored code, send `Ack`, open the editor) | Every route answers 421 unless `Host` is `localhost`, `127.0.0.1` or `[::1]` (any port). A `WebSocket` upgrade with an `Origin` must come from `http://` one of those; an upgrade without `Origin` is not from a web page and is accepted with the session token. `--host` is not implemented, so there is no non-loopback bound host |
+
 ### 14.3 Process Execution
 
 - The editor command and the opt-in diagram tools (`dot`, `d2`) are spawned with `std::process::Command` and an argument vector (template split by `shell-words`). **No shell interpretation** happens.
@@ -3076,6 +3082,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.10 | 2026-12-22 | macOS release builds on `macos-15-intel`; arm64 cross-built and not smoke-tested in CI; artifact actions on Node 24 | v1.9: `macos-latest` (arm64) for both macOS targets | Both macOS jobs never got a runner (two attempts, 15 min each) | §16.2 |
 | v1.11 | 2026-12-23 | M10b: PyPI packaging (wheels for 8 platforms, sdist, `python -m scopic`); npm launcher and 6 platform packages without a glibc/musl split; `stage.sh`; ship refuses cancelled checks | §16.3 excerpt; §16.4 8 platform packages with `libc` | Wheel and sdist built and run locally; npm packages packed, installed and run locally | §16.3, §16.4 |
 | v1.12 | 2026-12-24 | M10c: publish jobs behind the `release` environment (PyPI by OIDC; npm and crates.io by OIDC with a first-release secret fallback), `promote`, `verify`; `cargo xtask publish-crates`; smoke tests from the archives; `scopic-cli` crate README and metadata | §16.5 retrying script; §16.6 licence files in crates; §16.7 staging indexes | Smoke script run locally against a single-file build; crate dry run of all 14 crates | §16.5, §16.6, §16.7 |
+| v1.13 | 2026-12-24 | Dev server: `Host` allowlist (421) and `WebSocket` `Origin` check, found in the pre-release review | §14.2 checks assumed in place | Unit tests for the allowlist; live test: foreign `Host` gets 421 without the session token, foreign `Origin` cannot open the socket | §14.2 |
 
 ---
 
