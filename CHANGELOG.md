@@ -46,7 +46,8 @@ The first release.
   with installers, checksums and build provenance; `pipx install scopic`;
   `npx scopic`; `cargo install --git`.
 - **Documentation:** a [User Guide](docs/USER_GUIDE.md) and a
-  [live demo](https://144saeed.github.io/scopic/).
+  [live demo](https://144saeed.github.io/scopic/): a map of ScOpic's own code, and the
+  heat-equation showcase.
 
 ### Known limitations
 

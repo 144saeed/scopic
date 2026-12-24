@@ -782,7 +782,8 @@ body {
   cursor: pointer;
 }
 
-.scop-root[data-compiling] .sc-map-title::after {
+.scop-root[data-compiling] .sc-map-title::after,
+.scop-root[data-compiling] .sc-map-title[hidden] ~ .sc-breadcrumbs .sc-crumb-item:first-child .sc-crumb::after {
   content: " ●";
   color: var(--sc-accent);
   animation: sc-pulse 1s ease-in-out infinite;
@@ -794,7 +795,8 @@ body {
   }
 }
 
-.scop-root[data-motion="reduced"][data-compiling] .sc-map-title::after {
+.scop-root[data-motion="reduced"][data-compiling] .sc-map-title::after,
+.scop-root[data-motion="reduced"][data-compiling] .sc-crumb::after {
   animation: none;
 }
 

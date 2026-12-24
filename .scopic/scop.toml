@@ -1,6 +1,6 @@
 format_version = 1
 
 [map]
-title = "Project Map"
-description = "Codebase conceptual map"
+title = "ScOpic"
+description = "A live map of ScOpic's own code: from Markdown and source to the zoomable page"
 root = "index"

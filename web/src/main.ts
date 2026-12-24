@@ -199,7 +199,7 @@ export class ScopicApp {
     this.dataSource.evict?.([...changed, ...removed]);
     this.setBanner(null);
     this.rootEl.removeAttribute("data-compiling");
-    this.mapTitle.textContent = manifest.map.title;
+    this.syncMapTitle();
     this.renderDiagSummary();
     const current = this.state.current;
     if (current === null) return;
@@ -459,7 +459,7 @@ export class ScopicApp {
 
     this.mapTitle = document.createElement("span");
     this.mapTitle.className = "sc-map-title";
-    this.mapTitle.textContent = this.index.manifest.map.title;
+    this.syncMapTitle();
     header.appendChild(this.mapTitle);
 
     this.upBtn = document.createElement("button");
@@ -535,6 +535,16 @@ export class ScopicApp {
     this.toast.setAttribute("role", "status");
     this.toast.hidden = true;
     this.rootEl.appendChild(this.toast);
+  }
+
+  /**
+   * The map title, unless the root Port has the same title: then the first
+   * breadcrumb already says it, and the top bar would show it twice.
+   */
+  private syncMapTitle(): void {
+    const title = this.index.manifest.map.title;
+    this.mapTitle.textContent = title;
+    this.mapTitle.hidden = this.index.title(this.index.root) === title;
   }
 
   private updateChrome(current: PortId): void {
