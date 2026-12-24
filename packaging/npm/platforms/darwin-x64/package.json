@@ -1,5 +1,5 @@
 {
-  "name": "scopic-cli-darwin-x64",
+  "name": "@scopic-cli/darwin-x64",
   "version": "0.1.0",
   "description": "The scopic binary for darwin-x64 (x86_64-apple-darwin). Install `scopic` instead.",
   "author": "Saeed Oveisi",

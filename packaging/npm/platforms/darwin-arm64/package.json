@@ -1,5 +1,5 @@
 {
-  "name": "scopic-cli-darwin-arm64",
+  "name": "@scopic-cli/darwin-arm64",
   "version": "0.1.0",
   "description": "The scopic binary for darwin-arm64 (aarch64-apple-darwin). Install `scopic` instead.",
   "author": "Saeed Oveisi",

@@ -117,7 +117,7 @@ pub fn release_prep(version: &str) -> Result<()> {
     Ok(())
 }
 
-/// Set `"version"` (the first, top-level one) and every `"scopic-cli-*"` dependency
+/// Set `"version"` (the first, top-level one) and every `"@scopic-cli/*"` dependency
 /// version in a `package.json`, editing the text so formatting and key order stay.
 fn set_json_versions(text: &str, version: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -125,7 +125,7 @@ fn set_json_versions(text: &str, version: &str) -> String {
     for line in text.split_inclusive('\n') {
         let t = line.trim_start();
         let is_top = !top_done && t.starts_with("\"version\":");
-        let is_dep = t.starts_with("\"scopic-cli-");
+        let is_dep = t.starts_with("\"@scopic-cli/");
         if (is_top || is_dep)
             && let Some((key, _)) = line.split_once(':')
         {
@@ -165,7 +165,7 @@ pub fn check_versions() -> Result<()> {
         }
         if let Some(deps) = v.get("optionalDependencies").and_then(Value::as_object) {
             for (name, dep) in deps {
-                if name.starts_with("scopic-cli-") && dep.as_str() != Some(want.as_str()) {
+                if name.starts_with("@scopic-cli/") && dep.as_str() != Some(want.as_str()) {
                     bad.push(format!("{rel}: {name} {dep}"));
                 }
             }
@@ -616,7 +616,7 @@ mod tests {
     #[test]
     fn package_json_versions_keep_formatting() {
         let before = "{\n      \"name\": \"scopic\",\n      \"version\": \"0.1.0\",\n      \
-                      \"optionalDependencies\": {\n            \"scopic-cli-linux-x64-gnu\": \"0.1.0\",\n            \
+                      \"optionalDependencies\": {\n            \"@scopic-cli/linux-x64\": \"0.1.0\",\n            \
                       \"other\": \"1.0.0\"\n      },\n      \"zeta\": { \"version\": \"9\" }\n}\n";
         let after = set_json_versions(before, "0.2.0");
         assert_eq!(after, before.replacen("\"0.1.0\"", "\"0.2.0\"", 2));

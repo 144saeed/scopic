@@ -22,12 +22,12 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "optionalDependencies": {
-    "scopic-cli-linux-x64": "0.1.0",
-    "scopic-cli-linux-arm64": "0.1.0",
-    "scopic-cli-darwin-x64": "0.1.0",
-    "scopic-cli-darwin-arm64": "0.1.0",
-    "scopic-cli-win32-x64": "0.1.0",
-    "scopic-cli-win32-arm64": "0.1.0"
+    "@scopic-cli/linux-x64": "0.1.0",
+    "@scopic-cli/linux-arm64": "0.1.0",
+    "@scopic-cli/darwin-x64": "0.1.0",
+    "@scopic-cli/darwin-arm64": "0.1.0",
+    "@scopic-cli/win32-x64": "0.1.0",
+    "@scopic-cli/win32-arm64": "0.1.0"
   },
   "engines": {
     "node": ">=18"
