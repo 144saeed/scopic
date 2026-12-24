@@ -6,6 +6,8 @@
 # <archives-dir> holds the scopic-<version>-<target>.{tar.gz,zip} files of release.yml.
 # Each platform package gets its binary from the matching archive; every package gets
 # the licences and notices. Writes one `npm pack` tarball per package to <out-dir>.
+# With SCOPIC_STAGE_ALLOW_MISSING=1 (pull-request dry runs, which build no macOS
+# archives) a platform without an archive is skipped instead of failing.
 set -euo pipefail
 
 archives="$(cd "$1" && pwd)"
@@ -29,6 +31,10 @@ for dir in "$work"/platforms/*/; do
     tar -xzf "$archives/$name.tar.gz" -C "$tmp"
   elif [[ -f "$archives/$name.zip" ]]; then
     (cd "$tmp" && unzip -q "$archives/$name.zip")
+  elif [[ "${SCOPIC_STAGE_ALLOW_MISSING:-}" == 1 ]]; then
+    echo "stage.sh: no $name archive, skipping its package"
+    rm -rf "$dir"
+    continue
   else
     echo "stage.sh: missing $name archive in $archives" >&2
     exit 1

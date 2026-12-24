@@ -20,7 +20,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: 0,
+  // One retry on CI: the live-update test (§12.11) has failed once on a race between
+  // the update and the scroll anchor (PR #54). Playwright still reports it as flaky.
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { viewport: { width: 1100, height: 850 } },
   projects: [
