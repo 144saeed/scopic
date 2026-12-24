@@ -307,6 +307,10 @@ jobs:
             "$GITHUB_WORKSPACE/npm-packages/scopic-cli-linux-x64-$version.tgz" \
             "$GITHUB_WORKSPACE/npm-packages/scopic-$version.tgz"
           npx --no-install scopic version
+      - name: Publish dry run (same npm and paths as publish-npm)
+        run: |
+          npm install -g npm@latest
+          for f in ./npm-packages/*.tgz; do npm publish "$f" --access public --dry-run; done
       - uses: actions/upload-artifact@v6
         with:
           name: npm-packages
@@ -427,11 +431,12 @@ jobs:
             fi
           }
           # `npm pack` names @scopic-cli/<platform> scopic-cli-<platform>-<version>.tgz.
-          for f in npm-packages/scopic-cli-*-"$VERSION".tgz; do
+          # The leading ./ matters: npm 12 reads `dir/file.tgz` as a GitHub repository.
+          for f in ./npm-packages/scopic-cli-*-"$VERSION".tgz; do
             base="$(basename "$f" "-$VERSION.tgz")"
             publish "$f" "@scopic-cli/${base#scopic-cli-}"
           done
-          publish "npm-packages/scopic-$VERSION.tgz" scopic
+          publish "./npm-packages/scopic-$VERSION.tgz" scopic
 
   promote:
     needs: [plan, publish-pypi, publish-npm]
