@@ -71,10 +71,9 @@ Ports, anchors, drift review, diagrams and plots, building, and every command.
 
 ## Status
 
-> ⚠️ **Pre-release.** ScOpic is under active development towards v0.1; formats and
-> commands may still change. Until the first release the PyPI and npm packages
-> (`scopic`) are name placeholders (`0.0.0`) and the install commands above do not
-> work yet.
+ScOpic 0.1 is the first release. Before 1.0, a minor version may still change the
+map format or commands; the [CHANGELOG](CHANGELOG.md) says what changed and how to
+upgrade.
 
 ## Contributing and security
 
