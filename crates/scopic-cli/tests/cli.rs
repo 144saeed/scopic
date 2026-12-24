@@ -441,3 +441,40 @@ fn lock_merge_conflicts_are_resolved_from_sources() {
     assert!(String::from_utf8_lossy(&fixed.stdout).contains("index/step"));
     assert_eq!(fs::read_to_string(&lock_path).expect("lock"), clean);
 }
+
+/// §3.2 `[build]`: `output` is the default out dir, `single_file_name` names the single
+/// file (`{map_slug}` from the map title), `strict` makes warnings fail the build.
+#[test]
+fn build_section_sets_output_name_and_strictness() {
+    let dir = repo_with_map("");
+    let toml = dir.path().join(".scopic/scop.toml");
+    let base = fs::read_to_string(&toml).expect("toml");
+    fs::write(
+        &toml,
+        format!(
+            "{base}\n[build]\noutput = \"site\"\nsingle_file_name = \"{{map_slug}}.scopic.html\"\n"
+        ),
+    )
+    .expect("w");
+    let out = scopic(dir.path(), &["build", "--single-file"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let site = dir.path().join(".scopic/site");
+    let names: Vec<String> = fs::read_dir(&site)
+        .expect("site")
+        .map(|e| e.expect("entry").file_name().into_string().expect("utf8"))
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].ends_with(".scopic.html"), "{names:?}");
+
+    // An unknown frontmatter key is a warning (SCOP-P108): fatal only when strict.
+    let index = dir.path().join(".scopic/index.md");
+    let body = fs::read_to_string(&index).expect("index").replacen(
+        "id: index",
+        "id: index\ncolour: red",
+        1,
+    );
+    fs::write(&index, body).expect("w");
+    assert_eq!(code(&scopic(dir.path(), &["build"])), 0);
+    fs::write(&toml, format!("{base}\n[build]\nstrict = true\n")).expect("w");
+    assert_eq!(code(&scopic(dir.path(), &["build"])), 1);
+}

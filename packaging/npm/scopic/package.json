@@ -1,7 +1,10 @@
 {
   "name": "scopic",
   "version": "0.1.0",
-  "description": "ScOpic: zoomable, drift-checked maps of a codebase.",
+  "description": "ScOpic: zoom into how your code is understood. Zoomable maps of a codebase, checked against the live code.",
+  "keywords": ["documentation", "codebase", "explorer", "myst", "visualization"],
+  "author": "Saeed Oveisi",
+  "bugs": "https://github.com/144saeed/scopic/issues",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
