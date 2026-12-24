@@ -62,18 +62,28 @@ describe("smoothness budget (MG-7)", () => {
     expect(slowFrames([])).toBe(0);
   });
 
+  it("ignores the first frame and a steady 30 Hz pace", () => {
+    // A long first frame (layout of the new layer) is not jank.
+    expect(slowFrames([0, 120, 136, 152, 168, 184])).toBe(0);
+    // iPhone in Low Power Mode: every frame is ~33 ms.
+    expect(slowFrames([0, 33, 67, 100, 133, 167, 200, 233])).toBe(0);
+    // At 30 Hz a frame is slow only past twice the median.
+    expect(slowFrames([0, 33, 67, 100, 200, 233, 333, 367])).toBe(2);
+  });
+
   it("starts in crossfade only on weak devices", () => {
     expect(startsDegraded({ hardwareConcurrency: 2, deviceMemory: 2 })).toBe(true);
     expect(startsDegraded({ hardwareConcurrency: 2 })).toBe(false);
     expect(startsDegraded({ hardwareConcurrency: 8, deviceMemory: 1 })).toBe(false);
   });
 
-  it("switches the session to crossfade after a janky zoom", async () => {
-    // Fake layers whose animations finish on the next task; rAF delivers 60 ms frames.
+  it("switches the session to crossfade after two janky zooms in a row", async () => {
+    // Fake layers whose animations finish after 150 ms; every third rAF frame takes 80 ms.
     let clock = 0;
+    let n = 0;
     const raf = globalThis.requestAnimationFrame;
     globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) =>
-      setTimeout(() => cb((clock += 60)), 0)) as typeof requestAnimationFrame;
+      setTimeout(() => cb((clock += n++ % 3 === 2 ? 80 : 16)), 0)) as typeof requestAnimationFrame;
     const animations: Keyframe[][] = [];
     const layer = () =>
       ({
@@ -82,7 +92,7 @@ describe("smoothness budget (MG-7)", () => {
         animate: (k: Keyframe[]) => {
           animations.push(k);
           return {
-            finished: new Promise((r) => setTimeout(r, 40)),
+            finished: new Promise((r) => setTimeout(r, 150)),
             finish() {},
             cancel() {},
           };
@@ -91,9 +101,14 @@ describe("smoothness budget (MG-7)", () => {
     try {
       const m = new MotionEngine();
       const rect = { x: 10, y: 10, w: 100, h: 50 };
-      await new Promise<void>((done) =>
-        m.run({ kind: "zoom-in", via: "a", levels: 1 }, layer(), layer(), rect, { width: 800, height: 600 }, { reduced: false }, done),
-      );
+      const zoom = () =>
+        new Promise<void>((done) =>
+          m.run({ kind: "zoom-in", via: "a", levels: 1 }, layer(), layer(), rect, { width: 800, height: 600 }, { reduced: false }, done),
+        );
+      await zoom();
+      // One janky zoom is not enough (§12.6.9: the last 2 zooms).
+      expect(m.degraded).toBe(false);
+      await zoom();
       expect(m.degraded).toBe(true);
       expect(JANK_FRAMES).toBe(3);
 
