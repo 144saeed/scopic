@@ -220,6 +220,21 @@ test.describe("a phone (WebKit, touch) @mobile", () => {
     for (const n of notes) test.info().annotations.push({ type: "shell", description: n });
     expect(errors).toEqual([]);
   });
+
+  test("the top bar stays one line, three levels down @mobile", async ({ page }) => {
+    await openMap(page, "showcase", "single");
+    await zoomCard(page, "physics").tap();
+    await atRest(page, "physics");
+    await zoomCard(page, "boundary-conditions").tap();
+    await atRest(page, "boundary-conditions");
+    const bar = page.locator(".sc-topbar");
+    const up = await page.locator(".sc-up-btn").boundingBox();
+    const box = await bar.boundingBox();
+    // One row: no taller than its tallest control plus padding.
+    expect(box!.height).toBeLessThanOrEqual(up!.height + 24);
+    // The root stands in for the (hidden, identical) map title; the middle level is hidden.
+    expect(await page.locator(".sc-crumb:visible").allTextContents()).toEqual([ROOT_TITLE, await page.locator(".sc-crumb-active").textContent()]);
+  });
 });
 
 test("static folder opens from file:// with JSONP shards (§11.2)", async ({ page }) => {
