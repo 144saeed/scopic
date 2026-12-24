@@ -1,0 +1,26 @@
+{
+  "name": "scopic-cli-linux-arm64",
+  "version": "0.1.0",
+  "description": "The scopic binary for linux-arm64 (aarch64-unknown-linux-musl). Install `scopic` instead.",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/144saeed/scopic.git"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin/scopic",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scopic": {
+    "target": "aarch64-unknown-linux-musl"
+  }
+}

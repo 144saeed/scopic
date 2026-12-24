@@ -1,0 +1,33 @@
+# PyPI distribution of the `scopic` binary (§16.3). The wheel installs the executable
+# into the environment's scripts directory; `python -m scopic` runs the same binary.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "scopic"
+description = "ScOpic: zoomable, drift-checked maps of a codebase."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md"]
+dynamic = ["version"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Programming Language :: Rust",
+    "Topic :: Documentation",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Documentation",
+]
+
+[project.urls]
+Repository = "https://github.com/144saeed/scopic"
+Changelog = "https://github.com/144saeed/scopic/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "../../crates/scopic-cli/Cargo.toml"
+python-source = "python"
+profile = "dist"
+strip = true

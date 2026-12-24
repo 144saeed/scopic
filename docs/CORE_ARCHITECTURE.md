@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.10 |
-| **Version** | v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.11 |
+| **Version** | v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2793,6 +2793,17 @@ strip = true
 - `bin/scopic.js` maps `process.platform`/`process.arch` (+ glibc/musl detection via `process.report`) to the platform package, resolves its binary with `require.resolve`, and runs it with `child_process.spawnSync(bin, argv, { stdio: "inherit" })`, forwarding the exit code and signals. **No `postinstall` downloads** (works with `--ignore-scripts`, offline caches and corporate proxies).
 - Prerequisite: reserve the **`@scopic` npm org** before the first publish (unverified as of 2026-12-13; `@scopic/cli` returned 404).
 
+> **v1.11 — §16.3 and §16.4 as built (M10b):**
+>
+> | Assumed (v1.10) | Observed / decided (M10b) | Rule (v1.11) |
+> | --- | --- | --- |
+> | `pyproject.toml` excerpt | Built and tried locally: a `manylinux` wheel (maturin 1.17) installs `scopic` and runs; the sdist (4.3 MB, the workspace without `xtask`) builds a working wheel | `packaging/pypi/pyproject.toml` as in the excerpt plus `profile = "dist"`, `readme`, `license-files` (copied in by CI) and project URLs. `python -m scopic` looks in the environment's and the user scheme's scripts directory; `os.execv` on POSIX, a subprocess on Windows (where `execv` does not keep the console) |
+> | Wheels from `maturin-action` | — | `release.yml` job `wheels`: manylinux 2014 and musllinux 1.2 containers on x86_64 and aarch64 (native arm runner), macOS x86_64 and arm64 on `macos-15-intel` (arm64 cross-built), Windows x64 and arm64. Each runnable wheel is installed with `pip --no-index` and run (`scopic version`, `python -m scopic version`). Job `sdist` too. Built in every dry run; published in M10c |
+> | npm: 8 platform packages with `-gnu`/`-musl` and `libc` | The Linux release binaries are static musl and run on glibc and musl alike | 6 platform packages, one per OS and CPU: **`scopic-cli-{linux,darwin,win32}-{x64,arm64}`**, without `libc`. The launcher needs no glibc/musl detection |
+> | Launcher | Tried locally: runs the binary, forwards exit codes, explains a missing platform package | `packaging/npm/scopic/bin/scopic.js` as specified (`require.resolve` of the platform package, `spawnSync` with inherited stdio, exit code and signal forwarded, no postinstall) |
+> | Platform packages built how | — | `packaging/npm/stage.sh <archives> <out>` fills each platform package from the release archive of its `scopic.target` and runs `npm pack`; job `npm` in `release.yml` does this and installs the launcher with the Linux x64 package to run it. Release assets stay the archives and installers; wheels, sdist and npm tarballs are workflow artifacts until M10c publishes them |
+> | — | `just ship` merged PR #45 although two checks had been cancelled (`gh pr checks --watch` exits 0) | The ship recipe now refuses to merge when any check is cancelled |
+
 ### 16.5 crates.io (`cargo install scopic-cli`)
 
 - `crates/scopic-cli/Cargo.toml`: `name = "scopic-cli"`, `[[bin]] name = "scopic"`, `path = "src/main.rs"`.
@@ -2959,6 +2970,8 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 
 > **M10a delivered (2026-12-22):** release workflow, installers, version sync, notices, compressed runtimes (§16 v1.9 table). **Next:** M10b (PyPI wheels with the `-gnu` builds, npm packages), M10c (crates publishing, staging smoke tests, first release).
 
+> **M10b delivered (2026-12-23):** PyPI wheels and sdist, npm packages (§16.3–16.4 v1.11 table). **Next:** M10c (Trusted Publishing to PyPI, npm and crates.io, smoke tests, first release).
+
 ### v0.1 Release Criteria
 
 | # | Criterion |
@@ -3048,6 +3061,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.8 | 2026-12-22 | M9b e2e suite and CI job; MG-1 checked as planned ≤ 300 ms plus measured ≤ 450 ms; npm platform packages unscoped; names reserved on crates.io, PyPI, npm | §16.4 `@scopic/*`; §17.4 one timing mark | npm org `scopic` unavailable; crates.io `scopic` taken by another tool; measured transition 334 ms in Chrome | §16.4, §17.4 |
 | v1.9 | 2026-12-22 | M10a: hand-written installers instead of `dist`; 6 archive targets in `release.yml`, `-gnu` with M10b; draft release, tag/version check, PR dry run; runtimes DEFLATE-compressed; version line; `release-prep`, `check-versions`, `notices` | §16.2 `dist` installers, 8-target matrix; §16.1 size target | `dist` binary 34.7 MiB uncompressed, 28.8 MiB with compressed runtimes | §16.1, §16.2, §16.6 |
 | v1.10 | 2026-12-22 | macOS release builds on `macos-15-intel`; arm64 cross-built and not smoke-tested in CI; artifact actions on Node 24 | v1.9: `macos-latest` (arm64) for both macOS targets | Both macOS jobs never got a runner (two attempts, 15 min each) | §16.2 |
+| v1.11 | 2026-12-23 | M10b: PyPI packaging (wheels for 8 platforms, sdist, `python -m scopic`); npm launcher and 6 platform packages without a glibc/musl split; `stage.sh`; ship refuses cancelled checks | §16.3 excerpt; §16.4 8 platform packages with `libc` | Wheel and sdist built and run locally; npm packages packed, installed and run locally | §16.3, §16.4 |
 
 ---
 
