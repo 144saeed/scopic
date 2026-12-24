@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.14 |
-| **Version** | v1.14 (2026-12-24: editorial before the first public release, neutral examples; `[build]` keys as built; see §3.2, §11.1, §20.3). v1.13 (2026-12-24: dev-server Host and Origin checks as built; see §14.2, §20.3). v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.15 |
+| **Version** | v1.15 (2026-12-24: crates.io deferred past v0.1; live demo on GitHub Pages; see §16.5, §18, §20.3). v1.14 (2026-12-24: editorial before the first public release, neutral examples; `[build]` keys as built; see §3.2, §11.1, §20.3). v1.13 (2026-12-24: dev-server Host and Origin checks as built; see §14.2, §20.3). v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2833,6 +2833,13 @@ strip = true
 - Requirement documented in the README: a C compiler (tree-sitter grammars compile via `cc`). Node.js is **not** required (committed `dist/`).
 - `cargo xtask publish-crates` publishes in topological layer order (L0 → L6) with `--locked`, retrying on index propagation delay.
 
+> **v1.15 — §16.5 deferred:**
+>
+> | Assumed (v1.14) | Observed / decided (pre-release review) | Rule (v1.15) |
+> | --- | --- | --- |
+> | v0.1 publishes `scopic-cli` and its 13 internal crates to crates.io | `cargo install` needs every internal crate on crates.io: 13 permanent public pages for crates with no stable API, 14 uploads per release, and a token for each new crate, since a trusted publisher can only be added to a crate that exists | v0.1 is not published to crates.io; Rust users run `cargo install --git https://github.com/144saeed/scopic --locked scopic-cli`. The `scopic-cli` name stays reserved (0.0.0). `release.yml` loses `publish-crates`; job `crates` (the workspace dry run) and `cargo xtask publish-crates` stay, so publishing can be turned on later without new work |
+> | — | The showcase is the best introduction | `pages.yml` builds the showcase single file at every push to `main` and deploys it to GitHub Pages (the README's live demo); each GitHub Release carries it as `scopic-showcase.html` |
+
 ### 16.6 Version & Licence Synchronisation
 
 - **Single source of truth:** `[workspace.package].version`. `cargo xtask release-prep <ver>` updates the npm `package.json` files (main + 8 platforms + `optionalDependencies`). maturin reads the Cargo version dynamically. CI asserts that all versions are equal.
@@ -3006,7 +3013,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | 3 | NFR-1, NFR-2, NFR-3, NFR-8 gates green |
 | 4 | 7 languages, all ScOpic directives, declared MyST subset documented |
 | 5 | In-repo and external maps both functional |
-| 6 | Published to GitHub Releases, PyPI (`scopic`), npm (`scopic` + `@scopic/*`), crates.io (`scopic-cli`) |
+| 6 | Published to GitHub Releases, PyPI (`scopic`), npm (`scopic` + `@scopic/*`), crates.io (`scopic-cli`) — v1.15: GitHub Releases, PyPI `scopic`, npm `scopic` + `scopic-cli-<platform>`; crates.io deferred |
 | 7 | Blueprint v0.x exit criterion begins: the maintainer uses ScOpic weekly on their own solvers and analysis pipelines |
 
 **Post-v0.1 (remaining v0.x → v1.0):** BibTeX citations (`hayagriva`), Trails + presentation mode, search index, `check` stabilisation + GitHub Action, Homebrew/Scoop/conda-forge.
@@ -3090,6 +3097,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.12 | 2026-12-24 | M10c: publish jobs behind the `release` environment (PyPI by OIDC; npm and crates.io by OIDC with a first-release secret fallback), `promote`, `verify`; `cargo xtask publish-crates`; smoke tests from the archives; `scopic-cli` crate README and metadata | §16.5 retrying script; §16.6 licence files in crates; §16.7 staging indexes | Smoke script run locally against a single-file build; crate dry run of all 14 crates | §16.5, §16.6, §16.7 |
 | v1.13 | 2026-12-24 | Dev server: `Host` allowlist (421) and `WebSocket` `Origin` check, found in the pre-release review | §14.2 checks assumed in place | Unit tests for the allowlist; live test: foreign `Host` gets 421 without the session token, foreign `Origin` cannot open the socket | §14.2 |
 | v1.14 | 2026-12-24 | Editorial: neutral examples instead of private project names; `[build].output`, `strict`, `single_file_name` applied (default `index.html`); hidden `--root` flag removed | §3.2 keys in effect; §11.1 `<map_slug>.scopic.html` | CLI test of the three keys | §3.2, §11.1, §18 |
+| v1.15 | 2026-12-24 | crates.io publishing deferred (install from Git); GitHub Pages live demo; showcase as a release asset; CHANGELOG curated, development history in `docs/DEVELOPMENT_LOG.md` | §16.5 publish in v0.1; §18 criterion 6 | actionlint; Pages build runs on its pull request | §16.5, §18 |
 
 ---
 

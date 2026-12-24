@@ -302,6 +302,14 @@ jobs:
           # The archives only; wheels and npm packages go to their registries (M10c).
           pattern: scopic-*
           merge-multiple: true
+      - name: Showcase (the live demo as one file)
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          name="scopic-$VERSION-x86_64-unknown-linux-musl"
+          tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/scopic" --map examples/showcase build --single-file -o "$RUNNER_TEMP/showcase"
+          cp "$RUNNER_TEMP/showcase/index.html" dist/scopic-showcase.html
       - name: Checksums and installers
         run: |
           cp packaging/install/install.sh packaging/install/install.ps1 dist/
@@ -334,6 +342,8 @@ jobs:
   # approval in GitHub (Settings → Environments → release → Required reviewers).
   # Registries authenticate the workflow by OIDC (Trusted Publishing); a repository
   # secret is used only where the registry has no trusted publisher yet (§16.7 v1.12).
+  # crates.io is not published to before a later release (§16.5 v1.15); job `crates`
+  # keeps checking that the crates package.
 
   publish-pypi:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -396,29 +406,8 @@ jobs:
           done
           publish "npm-packages/scopic-$VERSION.tgz" scopic
 
-  publish-crates:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [plan, crates, release]
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          rustflags: ""
-      - uses: rust-lang/crates-io-auth-action@v1
-        id: auth
-        # Fails until crates.io has a trusted publisher for every crate; the
-        # repository secret covers the first release.
-        continue-on-error: true
-      - run: cargo xtask publish-crates
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
-
   promote:
-    needs: [plan, publish-pypi, publish-npm, publish-crates]
+    needs: [plan, publish-pypi, publish-npm]
     runs-on: ubuntu-latest
     permissions:
       contents: write
