@@ -28,6 +28,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      grepInvert: /@mobile/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1100, height: 850 },
@@ -43,6 +44,12 @@ export default defineConfig({
       name: "webkit",
       grep: /@cross/,
       use: { ...devices["Desktop Safari"], viewport: { width: 1100, height: 850 } },
+    },
+    {
+      // §17.4 v1.17: iOS browsers are all WebKit; taps on a phone-sized screen.
+      name: "iphone",
+      grep: /@mobile/,
+      use: { ...devices["iPhone 13"] },
     },
   ],
 });

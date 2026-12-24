@@ -230,6 +230,7 @@ export class MotionEngine {
     // MG-6: plots, diagrams and embeds in the new layer start after the transition.
     holdHydration();
     let finished = false;
+    let guard: ReturnType<typeof setTimeout> | undefined;
     // MG-7: sample frame pacing while a zoom runs.
     const tick = (ts: number): void => {
       frames.push(ts);
@@ -239,6 +240,7 @@ export class MotionEngine {
     const finish = (): void => {
       if (finished) return;
       finished = true;
+      if (guard !== undefined) clearTimeout(guard);
       for (const el of [out, inn]) {
         el.style.willChange = "";
         el.style.transformOrigin = "";
@@ -253,10 +255,25 @@ export class MotionEngine {
       releaseHydration();
     };
     this.pending = finish;
-    this.running = steps.map((a) => a.el.animate(a.keyframes, a.options));
+    try {
+      this.running = steps.map((a) => a.el.animate(a.keyframes, a.options));
+    } catch (e) {
+      // An engine that rejects the keyframes must not leave two layers on screen.
+      console.info("ScOpic: transition not animated; settled it (§12.6).", e);
+      this.running = [];
+      finish();
+      return;
+    }
     void Promise.all(this.running.map((a) => a.finished.catch(() => undefined))).then(() => {
       if (this.pending === finish) finish();
     });
+    // §12.6 v1.17: if an engine never resolves `finished` (seen on iOS), settle after
+    // the planned time so the shell keeps answering input.
+    guard = setTimeout(() => {
+      if (this.pending !== finish) return;
+      console.info("ScOpic: transition did not report its end; settled it (§12.6).");
+      this.settle();
+    }, plannedMs(steps) + SETTLE_GRACE_MS);
   }
 
   /** Instantly finish running animations and settle the DOM (MG-1). */
@@ -279,6 +296,17 @@ export class MotionEngine {
       { ...TIMING.bump },
     );
   }
+}
+
+/** Slack after the longest planned animation before a transition is settled anyway. */
+export const SETTLE_GRACE_MS = 250;
+
+/** Longest delay + duration of a plan, ms. */
+export function plannedMs(steps: readonly LayerAnimation[]): number {
+  return Math.max(
+    0,
+    ...steps.map((a) => Number(a.options.delay ?? 0) + Number(a.options.duration ?? 0)),
+  );
 }
 
 function countElements(el: HTMLElement): number {

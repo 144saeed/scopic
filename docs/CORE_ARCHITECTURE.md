@@ -4,7 +4,7 @@
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
 | **Status** | 🔒 **LOCKED** — v1.15 |
-| **Version** | v1.16 (2026-12-24: pull-request dry runs without the macOS jobs; see §16.2, §20.3). v1.15 (2026-12-24: crates.io deferred past v0.1; live demo on GitHub Pages; see §16.5, §18, §20.3). v1.14 (2026-12-24: editorial before the first public release, neutral examples; `[build]` keys as built; see §3.2, §11.1, §20.3). v1.13 (2026-12-24: dev-server Host and Origin checks as built; see §14.2, §20.3). v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Version** | v1.17 (2026-12-24: every transition ends; phone e2e on WebKit; see §12.6.6, §17.4, §20.3). v1.16 (2026-12-24: pull-request dry runs without the macOS jobs; see §16.2, §20.3). v1.15 (2026-12-24: crates.io deferred past v0.1; live demo on GitHub Pages; see §16.5, §18, §20.3). v1.14 (2026-12-24: editorial before the first public release, neutral examples; `[build]` keys as built; see §3.2, §11.1, §20.3). v1.13 (2026-12-24: dev-server Host and Origin checks as built; see §14.2, §20.3). v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2408,6 +2408,12 @@ export interface MotionEngine {
 - Any navigation event while `busy` calls `settle()` **synchronously** (`animation.finish()` on all, remove the outgoing layer, apply `TRANSITION_END`), then processes the new event. Rapid repeated keys therefore never queue up long animations, and every transition starts from a settled DOM.
 - Wheel/pinch zoom-out gesture: a cumulative `deltaY < −120` within 250 ms (or `ctrlKey` pinch `deltaY < −40`) triggers `UP` once, with a 300 ms gesture cool-down.
 
+> **v1.17 (2026-12-24):**
+>
+> | Assumed | Observed | Rule now |
+> |---|---|---|
+> | Every Web Animation resolves `finished` | On an iPhone (Chrome, i.e. WebKit) the live demo zoomed in once; after that, Up and further zoom-ins did nothing. Not reproduced in Chromium with phone emulation, nor in desktop WebKit (`@cross`) | `run()` arms a guard of the longest planned animation + 250 ms (`SETTLE_GRACE_MS`); if the transition is still pending then, it calls `settle()` and logs `ScOpic: transition did not report its end`. If `animate()` throws, the transition completes at once without animation. Either way the shell keeps answering input |
+
 #### 12.6.7 Reduced Motion (MG-2)
 
 - `matchMedia("(prefers-reduced-motion: reduce)")` is observed live. When true, **every** transition maps to `crossfade` (no transform), and focus pulses become static outlines.
@@ -2919,6 +2925,8 @@ See DT-8 (§11.8). It runs on every PR on Linux, and nightly on macOS and Window
 > | `file://` folder | Not in §17.4 | Added (Chromium): the static folder opens from `file://` with no `fetch`/XHR (§11.2) |
 > | axe-core | Fixture maps | Every Port of the showcase and golden-path, after scrolling lazy blocks into view, WCAG 2 A/AA, serious and critical fail. Injected with `bypassCSP`, which changes nothing else on the page |
 > | Live update | — | `scopic serve --port 0` on a copy of the showcase; a paragraph above the reader grows by ~30 sentences |
+>
+> **v1.17 (2026-12-24):** project `iphone` (Playwright `iPhone 13`: WebKit, touch, phone viewport) runs the `@mobile` row: tap two cards in turn, each followed by a tap on Up, then a diagram-portal box and Up. `ScOpic:` console lines are kept as test annotations, so a guard-settled transition shows in the report. Chromium leaves `@mobile` out.
 
 ### 17.5 Performance Gates (NFR-1, NFR-2, NFR-5)
 
@@ -3107,6 +3115,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.14 | 2026-12-24 | Editorial: neutral examples instead of private project names; `[build].output`, `strict`, `single_file_name` applied (default `index.html`); hidden `--root` flag removed | §3.2 keys in effect; §11.1 `<map_slug>.scopic.html` | CLI test of the three keys | §3.2, §11.1, §18 |
 | v1.15 | 2026-12-24 | crates.io publishing deferred (install from Git); GitHub Pages live demo; showcase as a release asset; CHANGELOG curated, development history in `docs/DEVELOPMENT_LOG.md` | §16.5 publish in v0.1; §18 criterion 6 | actionlint; Pages build runs on its pull request | §16.5, §18 |
 | v1.16 | 2026-12-24 | Pull-request dry runs without macOS jobs (matrices from job `plan`); `stage.sh` skips missing archives on pull requests; one e2e retry on CI | v1.10: Intel macOS runners have capacity; every dry run builds all targets | `x86_64-apple-darwin` never got a runner, three attempts in PR #54; live-update e2e flaked once | §16.2, §16.4, §17.4 |
+| v1.17 | 2026-12-24 | Transition guard (longest animation + 250 ms) and settle on `animate()` errors; `@mobile` e2e on WebKit iPhone | §12.6.6: `finished` always resolves | Zoom stopped responding after the first zoom-in on an iPhone; unit tests for both paths; `@mobile` row passes in Chromium phone emulation (WebKit runs in CI) | §12.6.6, §17.4 |
 
 ---
 
