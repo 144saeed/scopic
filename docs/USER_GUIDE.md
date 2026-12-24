@@ -142,7 +142,7 @@ The workflow:
 
 ```sh
 scopic check                   # report; never writes anything
-scopic check --baseline        # record new anchors
+scopic check --baseline        # record new anchors, forget removed ones
 scopic check --ack solver      # I re-read Port `solver`; its code is reviewed
 scopic check --ack solver/ftcs_step   # just one anchor
 scopic check --ack-all         # everything that changed is reviewed

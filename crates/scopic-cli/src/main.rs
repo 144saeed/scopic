@@ -1073,6 +1073,7 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
     let observed = &compiled.observed;
     let mut lock = project.lock.clone().unwrap_or_default();
     let (mut baselined, mut acked) = (0usize, 0usize);
+    let (mut removed, mut kept_stale) = (0usize, 0usize);
 
     if writes.baseline {
         for (key, entry) in observed {
@@ -1085,6 +1086,22 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
                 lock.anchors.insert(key.clone(), entry.clone());
                 baselined += 1;
             }
+        }
+        // Entries of anchors that are gone from the map. Only after a compile without
+        // errors: a Port that failed to compile must not lose its baselines.
+        let stale: Vec<String> = lock
+            .anchors
+            .keys()
+            .filter(|k| !compiled.anchor_keys.contains(*k))
+            .cloned()
+            .collect();
+        if count(&compiled.diagnostics, SeverityIR::Error) == 0 {
+            for key in &stale {
+                lock.anchors.remove(key);
+            }
+            removed = stale.len();
+        } else if !stale.is_empty() {
+            kept_stale = stale.len();
         }
     }
     let mut ack = |lock: &mut LockFile, key: &String, entry: &LockAnchor| {
@@ -1137,8 +1154,14 @@ fn update_lock(project: &mut Project, writes: &LockWrites) -> Result<(), Failure
         project.lock_dirty = false;
     }
     println!(
-        "{LOCK_FILE}: {baselined} baselined, {acked} acknowledged, {fixed} moved anchor(s) rewritten"
+        "{LOCK_FILE}: {baselined} baselined, {acked} acknowledged, {fixed} moved anchor(s) rewritten, {removed} removed"
     );
+    if kept_stale > 0 {
+        let entries = if kept_stale == 1 { "entry" } else { "entries" };
+        println!(
+            "{LOCK_FILE}: kept {kept_stale} {entries} of removed anchors because the map has errors; fix them and run `scopic check --baseline` again"
+        );
+    }
     Ok(())
 }
 

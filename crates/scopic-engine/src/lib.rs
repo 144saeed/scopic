@@ -15,7 +15,7 @@ use scopic_drift::{LockAnchor, LockFile};
 use scopic_ir::{DiagnosticIR, MapIR, PortIR, PortId};
 use scopic_plugin_api::Registry;
 use scopic_source::{MapFileSystem, SourceProvider};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileMode {
@@ -47,6 +47,9 @@ pub struct CompileOutput {
     pub observed: BTreeMap<String, LockAnchor>,
     /// Moved anchors with a suggested new `{anchor}` argument (`check --fix-moved`).
     pub relocations: Vec<Relocation>,
+    /// Key of every `{anchor}` in the map, broken ones included: a lock entry whose
+    /// key is not here belongs to an anchor that no longer exists (`check --baseline`).
+    pub anchor_keys: BTreeSet<String>,
     /// Keys of anchors that resolve at S1 and have no applicable baseline (`serve`
     /// auto-baseline, §7.7).
     pub unbaselined: Vec<String>,
