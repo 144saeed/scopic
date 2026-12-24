@@ -347,6 +347,51 @@ fn baseline_and_ack_update_scop_lock() {
 
 /// §7.7 `--fix-moved`: the Port's `{anchor}` argument follows a rename and the lock
 /// follows the new argument; `--fix-ids` pins implicit ids; JSON carries drift.
+/// v1.21: `--baseline` drops lock entries of anchors no longer in the map, but only
+/// when the map compiles without errors.
+#[test]
+fn baseline_drops_entries_of_removed_anchors() {
+    let dir =
+        repo_with_map("\n```{anchor} src/lib.rs#step\n```\n\n```{anchor} src/lib.rs#scale\n```\n");
+    let src = dir.path().join("src/lib.rs");
+    fs::create_dir_all(src.parent().expect("parent")).expect("mkdir");
+    fs::write(
+        &src,
+        "pub fn step(x: f64) -> f64 { x }\n\npub fn scale(x: f64) -> f64 { 2.0 * x }\n",
+    )
+    .expect("write src");
+    let index = dir.path().join(".scopic/index.md");
+    let lock_path = dir.path().join(".scopic/scop.lock");
+    assert_eq!(code(&scopic(dir.path(), &["check", "--baseline"])), 0);
+    let without_scale = fs::read_to_string(&index)
+        .expect("index")
+        .replace("```{anchor} src/lib.rs#scale\n```\n", "");
+
+    // An error elsewhere (a broken anchor): nothing is removed.
+    fs::write(&index, &without_scale).expect("drop scale");
+    fs::write(&src, "pub fn scale(x: f64) -> f64 { 2.0 * x }\n").expect("break step");
+    let kept = scopic(dir.path(), &["check", "--baseline"]);
+    assert_eq!(code(&kept), 1);
+    let out = String::from_utf8_lossy(&kept.stdout);
+    assert!(
+        out.contains("0 removed") && out.contains("kept 1 entry of removed anchors"),
+        "{out}"
+    );
+    assert!(
+        fs::read_to_string(&lock_path)
+            .expect("lock")
+            .contains("key = \"index/scale\"")
+    );
+
+    // Without errors, the entry of the removed anchor goes; the others stay.
+    fs::write(&src, "pub fn step(x: f64) -> f64 { x }\n").expect("restore step");
+    let pruned = scopic(dir.path(), &["check", "--baseline", "--deny", "warnings"]);
+    assert_eq!(code(&pruned), 0, "{}", stderr(&pruned));
+    assert!(String::from_utf8_lossy(&pruned.stdout).contains("1 removed"));
+    let lock = fs::read_to_string(&lock_path).expect("lock");
+    assert!(!lock.contains("index/scale") && lock.contains("key = \"index/step\""));
+}
+
 #[test]
 fn fix_moved_and_fix_ids_edit_port_files_only_on_request() {
     let dir = repo_with_map("\n```{anchor} src/lib.rs#step\n:name: step\n```\n");

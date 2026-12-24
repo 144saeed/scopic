@@ -41,9 +41,9 @@ kind = "symbol"
 lang = "rust"
 file = "crates/scopic-engine/src/lib.rs"
 path = "CompileOutput"
-body_hash = "da2e14dbfaa735540416458060914077"
+body_hash = "8fb1a7d49f0d3f115ea88a4c4d35f3a1"
 normalizer = 1
-lines = [40, 55]
+lines = [40, 58]
 
 [[anchor]]
 key = "compile-code/compile"

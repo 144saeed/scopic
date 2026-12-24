@@ -159,6 +159,7 @@ pub(crate) fn run_compile(inputs: &CompileInputs<'_>) -> Result<CompileOutput, C
         diagnostics,
         observed: anchors.observed,
         relocations: anchors.relocations,
+        anchor_keys: anchors.keys,
         unbaselined: anchors.unbaselined,
         implicit_ids: implicit_ids(&parsed_list),
     })
@@ -170,6 +171,7 @@ struct AnchorOutputs {
     observed: BTreeMap<String, LockAnchor>,
     relocations: Vec<Relocation>,
     unbaselined: Vec<String>,
+    keys: BTreeSet<String>,
 }
 
 /// Ports without a frontmatter `id` → their implicit id (`check --fix-ids`).
@@ -419,6 +421,7 @@ fn compile_all_ports(
             observed: Vec::new(),
             relocations: Vec::new(),
             unbaselined: Vec::new(),
+            anchor_keys: Vec::new(),
             drift_index: &drift_index,
         };
 
@@ -606,6 +609,7 @@ fn compile_all_ports(
             .extend(ctx.observed.into_iter().map(|a| (a.key.clone(), a)));
         anchors.relocations.extend(ctx.relocations);
         anchors.unbaselined.extend(ctx.unbaselined);
+        anchors.keys.extend(ctx.anchor_keys);
 
         let rts: Vec<RuntimeKindIR> = ctx.used_runtimes.into_iter().collect();
         port_runtimes.insert(p.id.clone(), rts);
@@ -1053,6 +1057,8 @@ struct EngineRenderCtx<'a> {
     relocations: Vec<Relocation>,
     /// Anchors of this Port resolved at S1 without an applicable baseline.
     unbaselined: Vec<String>,
+    /// Keys of all anchors of this Port, resolved or not.
+    anchor_keys: Vec<String>,
     /// Repository-wide body-hash index, shared by all Ports of one compile (§7.6).
     drift_index: &'a std::cell::RefCell<drift::DriftIndex>,
 }
@@ -1066,6 +1072,7 @@ impl<'a> EngineRenderCtx<'a> {
         span: Span,
     ) -> AnchorIR {
         let key = format!("{}/{name}", self.port_id);
+        self.anchor_keys.push(key.clone());
         match target {
             AnchorTargetIR::Symbol { .. } => {
                 self.resolve_symbol_anchor(target, &key, name, opts, span)
