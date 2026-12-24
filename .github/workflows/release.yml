@@ -37,6 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.m.outputs.build }}
+      smoke: ${{ steps.m.outputs.smoke }}
+      wheels: ${{ steps.m.outputs.wheels }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -56,6 +59,43 @@ jobs:
             exit 1
           fi
 
+      # §16.2 v1.16: pull requests leave the macOS jobs out. GitHub's hosted macOS
+      # runners are often not assigned for lack of capacity (arm64 in PR #45, Intel in
+      # PR #54), which blocked unrelated pull requests. Tags and manual runs build every
+      # target; a job that gets no runner there is rerun before the draft is published.
+      - id: m
+        name: Matrices
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          filter='.'
+          [[ "$EVENT" == pull_request ]] && filter='map(select(.os | startswith("macos") | not))'
+          emit() { echo "$1=$(jq -c "$filter" <<< "$2")" >> "$GITHUB_OUTPUT"; }
+          emit build '[
+            {"target": "x86_64-unknown-linux-musl", "os": "ubuntu-latest", "archive": "tar.gz"},
+            {"target": "aarch64-unknown-linux-musl", "os": "ubuntu-24.04-arm", "archive": "tar.gz"},
+            {"target": "x86_64-apple-darwin", "os": "macos-15-intel", "archive": "tar.gz"},
+            {"target": "aarch64-apple-darwin", "os": "macos-15-intel", "archive": "tar.gz"},
+            {"target": "x86_64-pc-windows-msvc", "os": "windows-latest", "archive": "zip"},
+            {"target": "aarch64-pc-windows-msvc", "os": "windows-11-arm", "archive": "zip"}
+          ]'
+          emit smoke '[
+            {"target": "x86_64-unknown-linux-musl", "os": "ubuntu-latest", "archive": "tar.gz"},
+            {"target": "x86_64-apple-darwin", "os": "macos-15-intel", "archive": "tar.gz"},
+            {"target": "x86_64-pc-windows-msvc", "os": "windows-latest", "archive": "zip"}
+          ]'
+          emit wheels '[
+            {"name": "manylinux-x86_64", "os": "ubuntu-latest", "target": "x86_64", "manylinux": "2014", "test": true},
+            {"name": "manylinux-aarch64", "os": "ubuntu-24.04-arm", "target": "aarch64", "manylinux": "2014", "test": true},
+            {"name": "musllinux-x86_64", "os": "ubuntu-latest", "target": "x86_64", "manylinux": "musllinux_1_2", "test": false},
+            {"name": "musllinux-aarch64", "os": "ubuntu-24.04-arm", "target": "aarch64", "manylinux": "musllinux_1_2", "test": false},
+            {"name": "macos-x86_64", "os": "macos-15-intel", "target": "x86_64", "manylinux": "", "test": true},
+            {"name": "macos-arm64", "os": "macos-15-intel", "target": "aarch64", "manylinux": "", "test": false},
+            {"name": "windows-x64", "os": "windows-latest", "target": "x64", "manylinux": "", "test": true},
+            {"name": "windows-arm64", "os": "windows-11-arm", "target": "aarch64", "manylinux": "", "test": true}
+          ]'
+
   # §16.7: every crate packages and builds as crates.io will see it.
   crates:
     needs: plan
@@ -72,15 +112,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, archive: tar.gz }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, archive: tar.gz }
-          # Both macOS targets build on the Intel runner: arm64 runners often go
-          # unassigned for lack of capacity (§16.2 v1.10). arm64 is cross-built there.
-          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
-          - { target: aarch64-apple-darwin, os: macos-15-intel, archive: tar.gz }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
-          - { target: aarch64-pc-windows-msvc, os: windows-11-arm, archive: zip }
+        # Targets and runners: job `plan`, step `Matrices`. Both macOS targets build on
+        # the Intel runner (§16.2 v1.10); arm64 is cross-built there.
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
     runs-on: ${{ matrix.os }}
     env:
       NAME: scopic-${{ needs.plan.outputs.version }}-${{ matrix.target }}
@@ -147,10 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, archive: tar.gz }
-          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+        include: ${{ fromJSON(needs.plan.outputs.smoke) }}
     runs-on: ${{ matrix.os }}
     env:
       NAME: scopic-${{ needs.plan.outputs.version }}-${{ matrix.target }}
@@ -198,15 +229,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: manylinux-x86_64, os: ubuntu-latest, target: x86_64, manylinux: "2014", test: true }
-          - { name: manylinux-aarch64, os: ubuntu-24.04-arm, target: aarch64, manylinux: "2014", test: true }
-          - { name: musllinux-x86_64, os: ubuntu-latest, target: x86_64, manylinux: musllinux_1_2, test: false }
-          - { name: musllinux-aarch64, os: ubuntu-24.04-arm, target: aarch64, manylinux: musllinux_1_2, test: false }
-          - { name: macos-x86_64, os: macos-15-intel, target: x86_64, manylinux: "", test: true }
-          - { name: macos-arm64, os: macos-15-intel, target: aarch64, manylinux: "", test: false }
-          - { name: windows-x64, os: windows-latest, target: x64, manylinux: "", test: true }
-          - { name: windows-arm64, os: windows-11-arm, target: aarch64, manylinux: "", test: true }
+        include: ${{ fromJSON(needs.plan.outputs.wheels) }}
     runs-on: ${{ matrix.os }}
     env:
       SCOPIC_GIT_SHA: ${{ github.sha }}
@@ -259,7 +282,7 @@ jobs:
   # §16.4: the `scopic` launcher package and one package per platform, filled from
   # the release archives. Published in M10c.
   npm:
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -271,7 +294,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: packaging/npm/stage.sh archives npm-packages
+      - name: Stage
+        env:
+          # Pull requests build no macOS archives (§16.2 v1.16); tags need every one.
+          SCOPIC_STAGE_ALLOW_MISSING: ${{ github.event_name == 'pull_request' && '1' || '' }}
+        run: packaging/npm/stage.sh archives npm-packages
       - name: Install the packages and run them
         run: |
           version="$(node -p "require('./packaging/npm/scopic/package.json').version")"
@@ -302,6 +329,14 @@ jobs:
           # The archives only; wheels and npm packages go to their registries (M10c).
           pattern: scopic-*
           merge-multiple: true
+      - name: Showcase (the live demo as one file)
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          name="scopic-$VERSION-x86_64-unknown-linux-musl"
+          tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/scopic" --map examples/showcase build --single-file -o "$RUNNER_TEMP/showcase"
+          cp "$RUNNER_TEMP/showcase/index.html" dist/scopic-showcase.html
       - name: Checksums and installers
         run: |
           cp packaging/install/install.sh packaging/install/install.ps1 dist/
@@ -334,6 +369,8 @@ jobs:
   # approval in GitHub (Settings → Environments → release → Required reviewers).
   # Registries authenticate the workflow by OIDC (Trusted Publishing); a repository
   # secret is used only where the registry has no trusted publisher yet (§16.7 v1.12).
+  # crates.io is not published to before a later release (§16.5 v1.15); job `crates`
+  # keeps checking that the crates package.
 
   publish-pypi:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -396,29 +433,8 @@ jobs:
           done
           publish "npm-packages/scopic-$VERSION.tgz" scopic
 
-  publish-crates:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [plan, crates, release]
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          rustflags: ""
-      - uses: rust-lang/crates-io-auth-action@v1
-        id: auth
-        # Fails until crates.io has a trusted publisher for every crate; the
-        # repository secret covers the first release.
-        continue-on-error: true
-      - run: cargo xtask publish-crates
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
-
   promote:
-    needs: [plan, publish-pypi, publish-npm, publish-crates]
+    needs: [plan, publish-pypi, publish-npm]
     runs-on: ubuntu-latest
     permissions:
       contents: write
