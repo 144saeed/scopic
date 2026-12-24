@@ -8,13 +8,14 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 
 // Linux binaries are static (musl), so one package per CPU serves glibc and musl.
+// Platform packages live in the `@scopic-cli` scope (§16.4 v1.23).
 const PACKAGES = {
-  "linux-x64": "scopic-cli-linux-x64",
-  "linux-arm64": "scopic-cli-linux-arm64",
-  "darwin-x64": "scopic-cli-darwin-x64",
-  "darwin-arm64": "scopic-cli-darwin-arm64",
-  "win32-x64": "scopic-cli-win32-x64",
-  "win32-arm64": "scopic-cli-win32-arm64",
+  "linux-x64": "@scopic-cli/linux-x64",
+  "linux-arm64": "@scopic-cli/linux-arm64",
+  "darwin-x64": "@scopic-cli/darwin-x64",
+  "darwin-arm64": "@scopic-cli/darwin-arm64",
+  "win32-x64": "@scopic-cli/win32-x64",
+  "win32-arm64": "@scopic-cli/win32-arm64",
 };
 
 function binaryPath() {
@@ -23,7 +24,8 @@ function binaryPath() {
   if (!pkg) {
     fail(
       `no prebuilt scopic for ${key}. Other ways to install: ` +
-        "https://github.com/144saeed/scopic#install (or `cargo install scopic-cli`).",
+        "https://github.com/144saeed/scopic#install (or, with Rust: " +
+        "`cargo install --git https://github.com/144saeed/scopic --locked scopic-cli`).",
     );
   }
   let dir;

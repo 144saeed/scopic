@@ -1,5 +1,5 @@
 {
-  "name": "scopic-cli-win32-x64",
+  "name": "@scopic-cli/win32-x64",
   "version": "0.1.0",
   "description": "The scopic binary for win32-x64 (x86_64-pc-windows-msvc). Install `scopic` instead.",
   "author": "Saeed Oveisi",

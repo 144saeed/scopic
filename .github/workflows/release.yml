@@ -426,9 +426,10 @@ jobs:
               npm publish "$file" --access public --tag "$tag" --provenance
             fi
           }
+          # `npm pack` names @scopic-cli/<platform> scopic-cli-<platform>-<version>.tgz.
           for f in npm-packages/scopic-cli-*-"$VERSION".tgz; do
             base="$(basename "$f" "-$VERSION.tgz")"
-            publish "$f" "$base"
+            publish "$f" "@scopic-cli/${base#scopic-cli-}"
           done
           publish "npm-packages/scopic-$VERSION.tgz" scopic
 
