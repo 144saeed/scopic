@@ -184,6 +184,12 @@ jobs:
           cp -R fixtures/repos/golden-path smoke-repo
           (cd smoke-repo && "$bin" version && "$bin" init && "$bin" build --single-file)
           cd web && node e2e/smoke.mjs ../smoke-repo/.scopic/dist/index.html
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: smoke-failure-${{ matrix.target }}
+          path: smoke-repo/.scopic/dist/
+          if-no-files-found: ignore
 
   # §16.3: PyPI wheels (maturin, `bindings = "bin"`) and the sdist. Linux wheels are
   # built in the manylinux 2014 and musllinux 1.2 containers. Published in M10c.
