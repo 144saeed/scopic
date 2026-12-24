@@ -367,8 +367,8 @@ jobs:
   # ── Publishing (tags only) ──────────────────────────────────────────────────
   # Every publish job runs in the `release` environment, which requires a manual
   # approval in GitHub (Settings → Environments → release → Required reviewers).
-  # Registries authenticate the workflow by OIDC (Trusted Publishing); a repository
-  # secret is used only where the registry has no trusted publisher yet (§16.7 v1.12).
+  # Registries authenticate the workflow by OIDC (Trusted Publishing); no registry
+  # token is stored in GitHub (§16.7 v1.22).
   # crates.io is not published to before a later release (§16.5 v1.15); job `crates`
   # keeps checking that the crates package.
 
@@ -416,7 +416,6 @@ jobs:
       - name: Publish platform packages, then the launcher
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           tag=latest; [[ "$VERSION" == *-* ]] && tag=next
           publish() {
