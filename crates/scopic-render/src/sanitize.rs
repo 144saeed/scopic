@@ -130,4 +130,19 @@ mod tests {
         assert!(!out.contains("script") && !out.contains("onload"), "{out}");
         assert_eq!(out.matches("xmlns=").count(), 1);
     }
+
+    /// RUSTSEC-2026-0716 (ammonia < 4.2.7): SVG animation elements such as `set` can
+    /// rewrite `href` to a script URL. They are not on the allowlist and must go,
+    /// whatever namespace they claim.
+    #[test]
+    fn svg_animation_elements_cannot_inject_script_urls() {
+        let raw = br##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<a href="#x"><set attributeName="href" to="javascript:alert(1)"/><text>x</text></a>
+<use xlink:href="#y"><set attributeName="xlink:href" to="javascript:alert(2)"/></use>
+<animate attributeName="href" values="javascript:alert(3)"/>
+<math><set attributeName="href" to="javascript:alert(4)"/></math></svg>"##;
+        let out = sanitize_svg_bytes(raw);
+        assert!(!out.contains("<set") && !out.contains("<animate"), "{out}");
+        assert!(!out.contains("javascript"), "{out}");
+    }
 }
