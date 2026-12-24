@@ -34,9 +34,9 @@ dependencies; Linux builds are static and run on any distribution).
 | Linux, macOS (script) | `curl -fsSL https://github.com/144saeed/scopic/releases/latest/download/install.sh \| sh` | run the same command again |
 | Windows (PowerShell) | `irm https://github.com/144saeed/scopic/releases/latest/download/install.ps1 \| iex` | run the same command again |
 | Python | `pipx install scopic` (or `uv tool install scopic`) | `pipx upgrade scopic` (or `uv tool upgrade scopic`) |
-| Node.js | `npm install -g scopic` | `npm update -g scopic` |
-| Try without installing | `npx scopic --help` or `uvx scopic --help` | `npx scopic@latest …` |
-| From source (Rust) | `cargo install --git https://github.com/144saeed/scopic --locked scopic-cli` | the same command with `--force` |
+| Node.js | `npm install -g scopic` | `npm install -g scopic@latest` |
+| Try without installing | `npx scopic --help` or `uvx scopic --help` | `npx scopic@latest …` or `uvx scopic@latest …` (without `@latest`, a cached version may run) |
+| From source (Rust) | `cargo install --git https://github.com/144saeed/scopic --tag v0.1.0 --locked scopic-cli` | the same command with the new tag and `--force` |
 
 - The scripts install to `~/.local/bin` (Windows: `%LOCALAPPDATA%\scopic\bin`) and
   verify the download against the release's `SHA256SUMS`. Set `SCOPIC_VERSION=0.1.0` for
@@ -44,7 +44,27 @@ dependencies; Linux builds are static and run on any distribution).
 - Archives for every platform, with checksums and build provenance, are on the
   [Releases](https://github.com/144saeed/scopic/releases) page.
 - Building from source needs a C compiler (the tree-sitter grammars are C).
-- Check what you have with `scopic version`.
+- Check what you have with `scopic version`. ScOpic never checks for updates by
+  itself (it makes no network requests); new versions are announced on the
+  [Releases](https://github.com/144saeed/scopic/releases) page (on GitHub, *Watch →
+  Custom → Releases* notifies you) and described in the [CHANGELOG](CHANGELOG.md).
+- Without `--tag`, `cargo install --git` builds the latest commit on `main`, which may
+  not be released yet.
+
+### Uninstall
+
+| Installed with | Remove with |
+| --- | --- |
+| Linux, macOS script | `rm ~/.local/bin/scopic` (or the file in your `SCOPIC_INSTALL_DIR`) |
+| Windows script | delete `%LOCALAPPDATA%\scopic`, and remove `%LOCALAPPDATA%\scopic\bin` from your user `Path` (Settings → *Edit environment variables for your account*) |
+| pipx / uv | `pipx uninstall scopic` / `uv tool uninstall scopic` |
+| npm | `npm uninstall -g scopic` |
+| cargo | `cargo uninstall scopic-cli` |
+
+ScOpic keeps nothing outside your repositories: no configuration or cache in your home
+directory (the viewer only remembers its motion setting in your browser). A map is the `.scopic/` folder in your repository; delete it to remove the map.
+
+If something does not work, see [Troubleshooting](docs/USER_GUIDE.md#13-troubleshooting).
 
 ## Quick start
 
