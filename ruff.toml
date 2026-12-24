@@ -1,0 +1,8 @@
+# Ruff for the repository's own Python (packaging, devutils). Test inputs, fixtures
+# and the showcase are byte-exact data: ScOpic anchors and hashes them (goldens,
+# scop.lock), so a formatter or a lint fix must never touch them.
+extend-exclude = [
+    "crates/*/tests/**",
+    "fixtures/**",
+    "examples/**",
+]
