@@ -44,6 +44,13 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
+    /// Publish every publishable crate to crates.io in dependency order, skipping
+    /// versions that are already there (§16.7)
+    PublishCrates {
+        /// Package and verify only; upload nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Deserialize)]
@@ -250,6 +257,7 @@ fn main() -> Result<()> {
         Cmd::ReleasePrep { version } => release::release_prep(&version),
         Cmd::CheckVersions => release::check_versions(),
         Cmd::Notices { check } => release::notices(check),
+        Cmd::PublishCrates { dry_run } => release::publish_crates(dry_run),
         Cmd::GenCorpus { dir, lines } => {
             if dir.exists() && fs::read_dir(&dir)?.next().is_some() {
                 bail!("`{}` is not empty", dir.display());

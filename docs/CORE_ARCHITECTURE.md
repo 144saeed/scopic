@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `CORE_ARCHITECTURE.md` |
-| **Status** | 🔒 **LOCKED** — v1.11 |
-| **Version** | v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
+| **Status** | 🔒 **LOCKED** — v1.12 |
+| **Version** | v1.12 (2026-12-24: M10c publishing as built; smoke tests from the archives instead of staging indexes; see §16.5–16.7, §20.3). v1.11 (2026-12-23: PyPI and npm packaging as built; see §16.3, §16.4, §20.3). v1.10 (2026-12-22: macOS release builds on the Intel runner; see §16.2, §20.3). v1.9 (2026-12-22: M10a release workflow, installers, compressed runtimes, version tooling; see §16, §20.3). v1.8 (2026-12-22: M9b e2e suite as built; npm platform package names; registry names reserved; see §16.4, §17.4, §20.3). v1.7 (2026-12-22: M9a shell accessibility as built, axe findings; see §12.8, §20.3). v1.6 (2026-12-22: external maps as built, `SCOP-B611`; see §9.3, §20.3). v1.5 (2026-12-22: static folder on JSONP shards, folder `connect-src 'none'`; DT-8 as built; see §11.2, §11.8, §11.9, §20.3). v1.4 (2026-12-21: Bundle CSP lists embed script hashes; see §11.9, §20.3). v1.3 (2026-12-21: `[[scaffold]].module`, `init --update` rules, results scaffold moved to M6; additive, see §20.3). v1.2 (2026-12-21: Diagram Portals per blueprint D-12, additive; see §20.3). v1.1 (2026-12-14: map directory renamed to `.scopic/` per blueprint D-02a) |
 | **Date** | 2026-12-13 |
 | **Phase** | Phase 2 — Core System Architecture & Engineering |
 | **Authority** | Subordinate to `PRODUCT_BLUEPRINT.md` v2.1 (LOCKED). Any conflict is resolved in favour of the blueprint, via its change-control process (§0.3 there). |
@@ -2804,6 +2804,17 @@ strip = true
 > | Platform packages built how | — | `packaging/npm/stage.sh <archives> <out>` fills each platform package from the release archive of its `scopic.target` and runs `npm pack`; job `npm` in `release.yml` does this and installs the launcher with the Linux x64 package to run it. Release assets stay the archives and installers; wheels, sdist and npm tarballs are workflow artifacts until M10c publishes them |
 > | — | `just ship` merged PR #45 although two checks had been cancelled (`gh pr checks --watch` exits 0) | The ship recipe now refuses to merge when any check is cancelled |
 
+> **v1.12 — §16.5–16.7 as built (M10c):**
+>
+> | Assumed (v1.11) | Observed / decided (M10c) | Rule (v1.12) |
+> | --- | --- | --- |
+> | Publishing with Trusted Publishing (§16.4 v1.8 row) | PyPI accepts a "pending" trusted publisher for a project; npm and crates.io configure one only on a package or crate that already exists. The 6 npm platform packages and 13 of the 14 crates do not exist yet | Publish jobs authenticate by OIDC; `publish-npm` and `publish-crates` fall back to the repository secrets `NPM_TOKEN` and `CARGO_REGISTRY_TOKEN`, meant only for the first release and deleted once trusted publishers exist |
+> | Promote after the smoke tests | — | All publish jobs run only on a `v*` tag, in the GitHub Environment **`release`** with required reviewers, so nothing is uploaded without a manual approval. Order: `release` (draft GitHub Release) → `publish-pypi`, `publish-npm` (platform packages, then `scopic`), `publish-crates` → `promote` (the draft becomes the release; `--latest` unless a pre-release) → `verify`. Each publish step skips versions already present, so a failed run can be re-run |
+> | `cargo xtask publish-crates` retries index delays | `cargo publish` waits for the index itself (Cargo ≥ 1.66); a workspace dry run is the only one that resolves unpublished siblings | `cargo xtask publish-crates [--dry-run]`: the order comes from `cargo metadata` (normal and build dependencies only; `publish = false` and `xtask` excluded); a real run skips crates whose version is in the sparse index; `--dry-run` runs `cargo publish --workspace --dry-run` and is job `crates` in every dry run |
+> | Every crate includes `LICENSE-*` and the notices (§16.6) | Cargo packages only files inside the crate directory | Crates carry the SPDX `license` only; licence texts and notices ship in the archives, wheels and npm packages. `scopic-cli` has its own README, description, keywords and categories |
+> | §16.7 smoke tests after publishing to staging indexes (TestPyPI, Verdaccio) | A second set of registry accounts, and a local registry, for little gain: the wheels and npm packages are already installed and run from the workflow artifacts (v1.11) | Job `smoke` (gate of `release`): from the Linux x64, macOS x64 and Windows x64 archives, `scopic init` on `fixtures/repos/golden-path`, `scopic build --single-file`, then `web/e2e/smoke.mjs` opens the file in Chromium and zooms into one child Port, failing on any console error. After publishing, job `verify` installs from PyPI, npm and the installers on the three OSes and checks `scopic version` |
+> | Single-file CSP hash of the shell computed from the embedded bytes (§11.9) | The Windows smoke test found a blank page: a Windows checkout gave `crates/scopic-shell/dist/app.js` CRLF line endings, the HTML parser hashes the script after turning them into LF, and the CSP blocked the shell | The inline shell is written with newlines normalised (as the parser sees it) and hashed from that text; `.gitattributes` keeps `crates/scopic-shell/dist/**` LF |
+
 ### 16.5 crates.io (`cargo install scopic-cli`)
 
 - `crates/scopic-cli/Cargo.toml`: `name = "scopic-cli"`, `[[bin]] name = "scopic"`, `path = "src/main.rs"`.
@@ -2972,6 +2983,8 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 
 > **M10b delivered (2026-12-23):** PyPI wheels and sdist, npm packages (§16.3–16.4 v1.11 table). **Next:** M10c (Trusted Publishing to PyPI, npm and crates.io, smoke tests, first release).
 
+> **M10c delivered (2026-12-24):** approval-gated publishing to PyPI, npm and crates.io, smoke and post-publish checks, install section of the README (§16.5–16.7 v1.12 table). **Next:** registry trusted publishers, then the v0.1.0 tag.
+
 ### v0.1 Release Criteria
 
 | # | Criterion |
@@ -3062,6 +3075,7 @@ Complete keyboard map, reduced-motion path, MG-7 degradation heuristics, announc
 | v1.9 | 2026-12-22 | M10a: hand-written installers instead of `dist`; 6 archive targets in `release.yml`, `-gnu` with M10b; draft release, tag/version check, PR dry run; runtimes DEFLATE-compressed; version line; `release-prep`, `check-versions`, `notices` | §16.2 `dist` installers, 8-target matrix; §16.1 size target | `dist` binary 34.7 MiB uncompressed, 28.8 MiB with compressed runtimes | §16.1, §16.2, §16.6 |
 | v1.10 | 2026-12-22 | macOS release builds on `macos-15-intel`; arm64 cross-built and not smoke-tested in CI; artifact actions on Node 24 | v1.9: `macos-latest` (arm64) for both macOS targets | Both macOS jobs never got a runner (two attempts, 15 min each) | §16.2 |
 | v1.11 | 2026-12-23 | M10b: PyPI packaging (wheels for 8 platforms, sdist, `python -m scopic`); npm launcher and 6 platform packages without a glibc/musl split; `stage.sh`; ship refuses cancelled checks | §16.3 excerpt; §16.4 8 platform packages with `libc` | Wheel and sdist built and run locally; npm packages packed, installed and run locally | §16.3, §16.4 |
+| v1.12 | 2026-12-24 | M10c: publish jobs behind the `release` environment (PyPI by OIDC; npm and crates.io by OIDC with a first-release secret fallback), `promote`, `verify`; `cargo xtask publish-crates`; smoke tests from the archives; `scopic-cli` crate README and metadata | §16.5 retrying script; §16.6 licence files in crates; §16.7 staging indexes | Smoke script run locally against a single-file build; crate dry run of all 14 crates | §16.5, §16.6, §16.7 |
 
 ---
 

@@ -15,6 +15,14 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Milestone 10c (Publishing):**
+  - `release.yml` publishes a tagged release to PyPI, npm and crates.io after a manual approval (GitHub Environment `release`), then publishes the GitHub Release and installs from every registry to check it.
+  - Smoke test before any release: `scopic init`, a single-file build and one zoom in a browser, from the Linux, macOS and Windows archives.
+  - `cargo xtask publish-crates` (dependency order, skips versions already published, `--dry-run`).
+  - Fixed: single-file bundles built by the Windows binary showed a blank page (the shell's CSP hash did not match after line-ending conversion).
+  - Install and update instructions in the README; a README and metadata for the `scopic-cli` crate.
+  - Spec v1.12 (additive, §20.3).
+
 - **Milestone 10b (PyPI and npm packaging):**
   - `packaging/pypi`: a maturin wheel that installs the `scopic` executable (`pipx install scopic`), plus `python -m scopic`; the release workflow builds wheels for Linux (manylinux and musllinux), macOS and Windows on x64 and arm64, and the sdist.
   - `packaging/npm`: the `scopic` launcher (`npx scopic`) and six platform packages filled from the release archives; no postinstall script.
