@@ -80,6 +80,8 @@ All notable changes to ScOpic will be documented in this file.
 
 ### Security
 
+- **`scopic serve` and DNS rebinding (pre-release review, §14.2):** the dev server now answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` (others get HTTP 421), and refuses `WebSocket` connections opened by pages of another origin. Before, a web page that rebound its own name to 127.0.0.1 could read the served map and use the live-update socket.
+
 - **Link scheme allowlist (M1 step 2, §14.4 / S-3):** Markdown links are restricted to `http(s)://`, `mailto:` and `#` fragments. Anything else (`javascript:`, `data:`, relative file paths) compiles to `InlineIR::Unresolved` with a `SCOP-P107` warning; the shell re-checks the scheme before creating an `<a>` (defence in depth).
 
 ### Changed
