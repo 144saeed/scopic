@@ -16,17 +16,12 @@
         "/.scopic/dist",
         "devutils"
       ],
-      "collapse_dirs": [
-        "generated",
-        "queries"
-      ]
+      "collapse_dirs": ["generated", "queries"]
     }
   },
   "repomix": {
     "all": {
-      "include": [
-        "**/*"
-      ],
+      "include": ["**/*"],
       "ignore": [
         "*.pdf",
         "*.png",
@@ -37,20 +32,8 @@
       ]
     },
     "arch": {
-      "include": [
-        "README.md",
-        "LICENSE-APACHE",
-        "LICENSE-MIT",
-        "docs/**/*"
-      ],
-      "ignore": [
-        "*.pdf",
-        "*.png",
-        "*.jpg"
-      ],
-      "output": {
-        "splitOutput": "200kb"
-      }
+      "include": ["README.md", "LICENSE-APACHE", "LICENSE-MIT", "docs/**/*"],
+      "ignore": ["*.pdf", "*.png", "*.jpg"]
     },
     "workspace": {
       "include": [
@@ -65,9 +48,7 @@
         "xtask/**/*",
         "crates/*/Cargo.toml"
       ],
-      "ignore": [
-        ".scopic/dist/**"
-      ]
+      "ignore": [".scopic/dist/**"]
     },
     "core-ir": {
       "include": [
@@ -88,10 +69,7 @@
       "ignore": []
     },
     "engine": {
-      "include": [
-        "crates/scopic-engine/**/*",
-        "crates/scopic-bundle/**/*"
-      ],
+      "include": ["crates/scopic-engine/**/*", "crates/scopic-bundle/**/*"],
       "ignore": []
     },
     "app": {
