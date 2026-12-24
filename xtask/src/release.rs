@@ -472,6 +472,130 @@ pub fn notices(check: bool) -> Result<()> {
     Ok(())
 }
 
+/// `[workspace.package].version` of the root `Cargo.toml`.
+fn workspace_version() -> Result<String> {
+    let toml = fs::read_to_string(root().join("Cargo.toml"))?;
+    match cargo_version_lines(&toml).into_iter().next() {
+        Some((_, v)) => Ok(v),
+        None => bail!("no [workspace.package] version in Cargo.toml"),
+    }
+}
+/// Workspace crates that may be published, dependencies first. Dev-dependencies do not
+/// order anything: Cargo strips path-only ones when it packages a crate.
+fn publish_order() -> Result<Vec<String>> {
+    let out = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+        .current_dir(root())
+        .output()
+        .context("cargo metadata")?;
+    if !out.status.success() {
+        bail!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let meta: Value = serde_json::from_slice(&out.stdout)?;
+    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for p in meta["packages"].as_array().into_iter().flatten() {
+        let name = p["name"].as_str().unwrap_or_default().to_owned();
+        // `publish = false` is an empty list; `null` means any registry.
+        if p["publish"].as_array().is_some_and(Vec::is_empty) || name == "xtask" {
+            continue;
+        }
+        let internal = p["dependencies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|d| d["kind"].as_str() != Some("dev") && d["path"].is_string())
+            .filter_map(|d| d["name"].as_str().map(str::to_owned))
+            .collect();
+        deps.insert(name, internal);
+    }
+    let mut order = Vec::new();
+    let mut done = BTreeSet::new();
+    while done.len() < deps.len() {
+        let ready: Vec<String> = deps
+            .iter()
+            .filter(|(n, ds)| !done.contains(*n) && ds.iter().all(|d| done.contains(d)))
+            .map(|(n, _)| n.clone())
+            .collect();
+        if ready.is_empty() {
+            bail!("crate dependency cycle or unpublishable dependency among {deps:?}");
+        }
+        for n in ready {
+            done.insert(n.clone());
+            order.push(n);
+        }
+    }
+    Ok(order)
+}
+
+/// Path of a crate in the crates.io sparse index.
+fn index_path(name: &str) -> String {
+    let n = name.to_ascii_lowercase();
+    match n.len() {
+        1 => format!("1/{n}"),
+        2 => format!("2/{n}"),
+        3 => format!("3/{}/{n}", &n[..1]),
+        _ => format!("{}/{}/{n}", &n[..2], &n[2..4]),
+    }
+}
+
+/// Whether crates.io already has `name` at `version` (read from the sparse index).
+fn is_published(name: &str, version: &str) -> Result<bool> {
+    let url = format!("https://index.crates.io/{}", index_path(name));
+    let out = Command::new("curl")
+        .args(["-sS", "-w", "\\n%{http_code}", &url])
+        .output()
+        .context("curl")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (body, code) = text.rsplit_once('\n').unwrap_or(("", text.as_ref()));
+    match code.trim() {
+        "404" => Ok(false),
+        "200" => Ok(body.lines().any(|l| {
+            serde_json::from_str::<Value>(l).is_ok_and(|v| v["vers"].as_str() == Some(version))
+        })),
+        other => bail!("crates.io index answered {other} for {url}"),
+    }
+}
+
+/// `cargo xtask publish-crates`: upload each crate in dependency order. Re-running
+/// after a partial failure skips what is already on crates.io.
+pub fn publish_crates(dry_run: bool) -> Result<()> {
+    let version = workspace_version()?;
+    let order = publish_order()?;
+    if dry_run {
+        // Crates that depend on unpublished siblings only resolve in a workspace
+        // publish, which overlays the local packages.
+        println!("[dry-run] {} crates: {}", order.len(), order.join(", "));
+        let status = Command::new(env!("CARGO"))
+            .args(["publish", "--workspace", "--locked", "--dry-run"])
+            .current_dir(root())
+            .status()
+            .context("cargo publish")?;
+        if !status.success() {
+            bail!("cargo publish --workspace --dry-run failed");
+        }
+        return Ok(());
+    }
+    for name in order {
+        if is_published(&name, &version)? {
+            println!("[skip] {name} {version} is already on crates.io");
+            continue;
+        }
+        println!("[publish] {name} {version}");
+        let status = Command::new(env!("CARGO"))
+            .args(["publish", "--locked", "-p", &name])
+            .current_dir(root())
+            .status()
+            .context("cargo publish")?;
+        if !status.success() {
+            bail!("cargo publish -p {name} failed");
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,5 +620,13 @@ mod tests {
                       \"other\": \"1.0.0\"\n      },\n      \"zeta\": { \"version\": \"9\" }\n}\n";
         let after = set_json_versions(before, "0.2.0");
         assert_eq!(after, before.replacen("\"0.1.0\"", "\"0.2.0\"", 2));
+    }
+
+    #[test]
+    fn sparse_index_paths() {
+        assert_eq!(index_path("a"), "1/a");
+        assert_eq!(index_path("ab"), "2/ab");
+        assert_eq!(index_path("abc"), "3/a/abc");
+        assert_eq!(index_path("Scopic-CLI"), "sc/op/scopic-cli");
     }
 }

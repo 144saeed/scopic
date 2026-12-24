@@ -5,7 +5,12 @@
     license.workspace = true
     repository.workspace = true
     rust-version.workspace = true
-    description = "ScOpic internal crate: scopic-cli"
+    description = "ScOpic: zoom into how your code is understood. A file-based explorer that links theory, narrative, results and live source code in a semantic zoom hierarchy"
+    readme = "README.md"
+    homepage = "https://github.com/144saeed/scopic"
+    documentation = "https://github.com/144saeed/scopic#readme"
+    keywords = ["documentation", "codebase", "explorer", "myst", "visualization"]
+    categories = ["command-line-utilities", "development-tools", "visualization"]
 
     [[bin]]
     name = "scopic"

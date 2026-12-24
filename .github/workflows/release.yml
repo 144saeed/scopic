@@ -16,6 +16,7 @@ on:
       - .github/workflows/release.yml
       - packaging/**
       - xtask/src/release.rs
+      - web/e2e/smoke.mjs
       - rust-toolchain.toml
       - Cargo.toml
       - Cargo.lock
@@ -23,6 +24,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -50,6 +55,17 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version"
             exit 1
           fi
+
+  # §16.7: every crate packages and builds as crates.io will see it.
+  crates:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo xtask publish-crates --dry-run
 
   build:
     needs: plan
@@ -123,6 +139,51 @@ jobs:
           name: ${{ env.NAME }}
           path: dist/${{ env.NAME }}.${{ matrix.archive }}
           if-no-files-found: error
+
+  # §16.7 smoke test of the archives: `scopic init` on a fixture repository, a
+  # single-file build, and one zoom in a real browser.
+  smoke:
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, archive: tar.gz }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+    runs-on: ${{ matrix.os }}
+    env:
+      NAME: scopic-${{ needs.plan.outputs.version }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: archive
+      - name: Unpack
+        shell: bash
+        working-directory: archive
+        run: |
+          if [[ -f "$NAME.zip" ]]; then 7z x -y "$NAME.zip" > /dev/null; else tar -xzf "$NAME.tar.gz"; fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Browser
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: init, build, zoom
+        shell: bash
+        # Relative paths only: Git Bash paths (/d/a/...) mean nothing to Node on Windows.
+        run: |
+          exe=scopic; [[ "$RUNNER_OS" == Windows ]] && exe=scopic.exe
+          bin="$PWD/archive/$NAME/$exe"
+          cp -R fixtures/repos/golden-path smoke-repo
+          (cd smoke-repo && "$bin" version && "$bin" init && "$bin" build --single-file)
+          cd web && node e2e/smoke.mjs ../smoke-repo/.scopic/dist/index.html
 
   # §16.3: PyPI wheels (maturin, `bindings = "bin"`) and the sdist. Linux wheels are
   # built in the manylinux 2014 and musllinux 1.2 containers. Published in M10c.
@@ -220,7 +281,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [plan, build, wheels, sdist, npm]
+    needs: [plan, build, smoke, wheels, sdist, npm]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -261,3 +322,148 @@ jobs:
           if [ -s notes.md ]; then args+=(--notes-file notes.md); else args+=(--generate-notes); fi
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "v$VERSION" "${args[@]}" dist/*
+
+  # ── Publishing (tags only) ──────────────────────────────────────────────────
+  # Every publish job runs in the `release` environment, which requires a manual
+  # approval in GitHub (Settings → Environments → release → Required reviewers).
+  # Registries authenticate the workflow by OIDC (Trusted Publishing); a repository
+  # secret is used only where the registry has no trusted publisher yet (§16.7 v1.12).
+
+  publish-pypi:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          pattern: wheel-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v7
+        with:
+          name: sdist
+          path: dist
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+
+  publish-npm:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-packages
+          path: npm-packages
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+      - name: Publish platform packages, then the launcher
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          tag=latest; [[ "$VERSION" == *-* ]] && tag=next
+          publish() {
+            local file="$1" name="$2"
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already published"
+            else
+              npm publish "$file" --access public --tag "$tag" --provenance
+            fi
+          }
+          for f in npm-packages/scopic-cli-*-"$VERSION".tgz; do
+            base="$(basename "$f" "-$VERSION.tgz")"
+            publish "$f" "$base"
+          done
+          publish "npm-packages/scopic-$VERSION.tgz" scopic
+
+  publish-crates:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, crates, release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+        # Fails until crates.io has a trusted publisher for every crate; the
+        # repository secret covers the first release.
+        continue-on-error: true
+      - run: cargo xtask publish-crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+
+  promote:
+    needs: [plan, publish-pypi, publish-npm, publish-crates]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          latest=true; [[ "$VERSION" == *-* ]] && latest=false
+          gh release edit "v$VERSION" --draft=false --latest="$latest"
+
+  # After publishing: install from each registry and from the installer, as users do.
+  verify:
+    needs: [plan, promote]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: PyPI and npm
+        shell: bash
+        run: |
+          # Indexes can take a minute to show a new version.
+          for _ in 1 2 3 4 5 6; do
+            python -m pip install "scopic==$VERSION" && break
+            sleep 30
+          done
+          scopic version | grep -F "scopic $VERSION"
+          npx -y "scopic@$VERSION" version | grep -F "scopic $VERSION"
+      - name: Installer (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/v$VERSION/install.sh" \
+            | SCOPIC_VERSION="$VERSION" SCOPIC_INSTALL_DIR="$RUNNER_TEMP/bin" sh
+          "$RUNNER_TEMP/bin/scopic" version | grep -F "scopic $VERSION"
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:SCOPIC_VERSION = $env:VERSION
+          $env:SCOPIC_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'bin'
+          irm "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/install.ps1" | iex
+          & (Join-Path $env:SCOPIC_INSTALL_DIR 'scopic.exe') version
