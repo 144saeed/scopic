@@ -5,6 +5,9 @@ This guide covers what ScOpic 0.1 does and how to use it. The design documents
 describe where the project is going; features they plan for later (Trails,
 citations, search, a GitHub Action) are not in 0.1.
 
+To install, update or uninstall ScOpic, see [Install](../README.md#install) in the
+README. Check what you have with `scopic version`.
+
 - [1. The idea in one minute](#1-the-idea-in-one-minute)
 - [2. First map](#2-first-map)
 - [3. Writing Ports](#3-writing-ports)
@@ -16,6 +19,8 @@ citations, search, a GitHub Action) are not in 0.1.
 - [9. Configuration (`scop.toml`)](#9-configuration-scoptoml)
 - [10. Command reference](#10-command-reference)
 - [11. Reading the viewer](#11-reading-the-viewer)
+- [12. ScOpic in CI (GitHub Actions)](#12-scopic-in-ci-github-actions)
+- [13. Troubleshooting](#13-troubleshooting)
 
 ## 1. The idea in one minute
 
@@ -283,3 +288,76 @@ Exit codes: `0` success, `1` error diagnostics (or warnings with `--deny warning
 to where you were and Up goes to the new Port's own parent. Motion follows the system
 reduced-motion setting (or the setting in the `?` dialog). Every Port has a link of
 its own (`index.html#/numerics`), which you can share.
+
+## 12. ScOpic in CI (GitHub Actions)
+
+Save this as `.github/workflows/scopic.yml`. On every pull request it fails when an
+anchor is broken, or when code changed since the Ports that show it were last reviewed
+(annotations appear on the pull request). On every push to `main` it also publishes
+the map on GitHub Pages; set *Settings → Pages → Source* to **GitHub Actions** first,
+or delete the `pages` job.
+
+```yaml
+name: ScOpic
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install scopic==0.1.0
+      - run: scopic check --deny warnings --format github
+
+  pages:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install scopic==0.1.0
+      - run: scopic build --single-file -o site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+```
+
+- Pin the version (`scopic==0.1.0`) so a new ScOpic release never changes your CI by
+  surprise; raise it when you update.
+- `--deny warnings` also fails on Changed and unreviewed anchors. Drop it to fail on
+  errors (Broken anchors, bad links, topology) only.
+- When the check fails because code changed: read the Port again, then run
+  `scopic check --ack <port>` locally and commit `scop.lock` (§5).
+- The map is in a subdirectory, or not in `.scopic/`? Add `--map <dir>` to both
+  commands.
+
+## 13. Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| macOS: *"scopic" cannot be opened because Apple cannot check it* | The binaries are not notarized, and macOS blocks files downloaded with a browser. Install with the script, pipx or npm (they are not affected), or clear the flag once: `xattr -d com.apple.quarantine ./scopic` |
+| Windows: *Windows protected your PC* (SmartScreen) | The binaries are not signed. Choose *More info → Run anyway*, or install with the PowerShell script, pipx or npm |
+| `scopic: command not found` after the script | The install folder is not on your `PATH`. The script prints which folder; add it (`~/.local/bin` on Linux and macOS), or open a new terminal on Windows |
+| npm: *the platform package @scopic-cli/… is not installed* | npm skipped optional dependencies. Reinstall without `--omit=optional` / `--no-optional`, and check that `npm config get omit` does not list `optional` |
+| npm: *no prebuilt scopic for …* | No binary for that OS and CPU. Install from source with cargo (see Install) |
+| *no `.scopic/scop.toml` found here or in any parent directory* | Run the command inside the repository, or pass `--map <dir>` |
+| `scopic serve`: the port is in use | `scopic serve --port 0` picks a free port, or choose one with `--port` |
+| `scopic check` reports `SCOP-A504` for every anchor | `scop.lock` is missing or not committed. Run `scopic check --baseline` and commit `scop.lock` |
+
+Still stuck? Open an issue at https://github.com/144saeed/scopic/issues with the
+output of `scopic version` and the command you ran.
