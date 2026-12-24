@@ -31,3 +31,10 @@ __pycache__/
 web/e2e/.out/
 web/e2e/.results/
 web/playwright-report/
+
+# Release packaging: copied in by CI (and by hand for local builds)
+packaging/pypi/LICENSE-*
+packaging/pypi/THIRD_PARTY_NOTICES.md
+packaging/npm/**/LICENSE-*
+packaging/npm/**/THIRD_PARTY_NOTICES.md
+packaging/npm/platforms/*/bin/

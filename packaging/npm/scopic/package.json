@@ -1,0 +1,32 @@
+{
+  "name": "scopic",
+  "version": "0.1.0",
+  "description": "ScOpic: zoomable, drift-checked maps of a codebase.",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/144saeed/scopic.git"
+  },
+  "homepage": "https://github.com/144saeed/scopic",
+  "bin": {
+    "scopic": "bin/scopic.js"
+  },
+  "files": [
+    "bin/scopic.js",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "optionalDependencies": {
+    "scopic-cli-linux-x64": "0.1.0",
+    "scopic-cli-linux-arm64": "0.1.0",
+    "scopic-cli-darwin-x64": "0.1.0",
+    "scopic-cli-darwin-arm64": "0.1.0",
+    "scopic-cli-win32-x64": "0.1.0",
+    "scopic-cli-win32-arm64": "0.1.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

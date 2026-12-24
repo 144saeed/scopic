@@ -89,6 +89,13 @@ ship patch branch message:
       trap - ERR
       die "CI failed; PR left open, nothing merged. Fix on branch $BRANCH and push, then: gh pr checks --watch && gh pr merge --merge --delete-branch && git switch main && git pull"
     fi
+    # `--watch` succeeds when checks end "cancelled" (e.g. a runner that never came);
+    # those did not pass, so nothing is merged.
+    cancelled="$(gh pr checks --json name,bucket --jq '[.[] | select(.bucket == "cancel") | .name] | join(", ")')"
+    if [[ -n "$cancelled" ]]; then
+      trap - ERR
+      die "CI checks were cancelled ($cancelled); PR left open, nothing merged. Rerun them: gh run rerun --failed <run-id>, then: gh pr checks --watch && gh pr merge --merge --delete-branch && git switch main && git pull"
+    fi
 
     step "8/8 Merge and clean up"
     gh pr merge --merge --delete-branch
