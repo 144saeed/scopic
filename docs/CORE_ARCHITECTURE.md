@@ -2051,7 +2051,7 @@ pub struct Fingerprint(Hash128);
 >
 > | Assumed (v1.13) | Observed (pre-release review) | Rule (v1.14) |
 > | --- | --- | --- |
-> | `[build].output`, `single_file_name` and `strict` take effect | They were parsed but ignored: the bundle always went to `<map dir>/dist/`, the single file was always `index.html`, warnings never failed a build | `scopic build` writes to `[build].output` (default `dist`, relative to the map dir) unless `--out` is given. `[build].strict = true` counts warnings as errors. `single_file_name` names the single file, `{map_slug}` being the map title as a lowercase id; the **default is now `index.html`** (was `{map_slug}.scopic.html`), so a single file and a folder open the same way and a Pages site serves it as is. `[content].external_links` is still parsed and not applied (links open in a new tab) |
+> | `[build].output`, `single_file_name` and `strict` take effect | They were parsed but ignored: the bundle always went to `<map dir>/dist/`, the single file was always `index.html`, warnings never failed a build | `scopic build` writes to `[build].output` (default `dist`, relative to the map dir) unless `--out` is given. `[build].strict = true` counts warnings as errors. `single_file_name` names the single file, `{map_slug}` being the map title as a lowercase id; the **default is now `index.html`** (was `{map_slug}.scopic.html`), so a single file and a folder open the same way and a Pages site serves it as is. `[content].external_links` is not implemented: the key is not read (unknown keys inside a section are not reported; only top-level ones, `SCOP-C003`) |
 
 ### 11.2 Static Folder Layout
 

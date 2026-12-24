@@ -20,6 +20,7 @@ All notable changes to ScOpic will be documented in this file.
   - The hidden `--root` option (an early spelling of `--map`) is removed.
   - Showcase: the call-flow diagram named a `py/driver.py` that does not exist; it is `py/run.py`.
   - Package metadata: author, keywords and issue links; one description everywhere.
+  - Documentation: a User Guide (`docs/USER_GUIDE.md`), a new README with a live demo link, `SECURITY.md` and `CONTRIBUTING.md`; the showcase README uses the installed `scopic`.
   - Blueprint v2.2 and spec v1.14: editorial (neutral examples, owner), plus the `[build]` keys as built.
 
 - **Milestone 10c (Publishing):**
