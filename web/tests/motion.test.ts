@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   JANK_FRAMES,
   MotionEngine,
+  SETTLE_GRACE_MS,
   slowFrames,
   startsDegraded,
   zoomDuration,
@@ -105,5 +106,48 @@ describe("smoothness budget (MG-7)", () => {
     } finally {
       globalThis.requestAnimationFrame = raf;
     }
+  });
+});
+
+describe("a transition always ends (§12.6 v1.17)", () => {
+  const rect = { x: 10, y: 10, w: 100, h: 50 };
+  const stage = { width: 800, height: 600 };
+  const zoom = { kind: "zoom-in", via: "a", levels: 1 } as const;
+  const layer = (animate: () => unknown) =>
+    ({ style: {}, getElementsByTagName: () => [], animate }) as unknown as HTMLElement;
+
+  it("settles when `finished` never resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const m = new MotionEngine();
+      let finishCalls = 0;
+      const stuck = () => ({
+        finished: new Promise(() => undefined),
+        finish() {
+          finishCalls++;
+        },
+        cancel() {},
+      });
+      let done = 0;
+      m.run(zoom, layer(stuck), layer(stuck), rect, stage, { reduced: false }, () => done++);
+      expect(m.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(300 + SETTLE_GRACE_MS + 1);
+      expect(done).toBe(1);
+      expect(m.busy).toBe(false);
+      expect(finishCalls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("settles at once when the engine rejects the keyframes", () => {
+    const m = new MotionEngine();
+    const bad = () => {
+      throw new TypeError("unsupported keyframe");
+    };
+    let done = 0;
+    m.run(zoom, layer(bad), layer(bad), rect, stage, { reduced: false }, () => done++);
+    expect(done).toBe(1);
+    expect(m.busy).toBe(false);
   });
 });

@@ -197,6 +197,31 @@ test.describe("file:// in every browser @cross", () => {
   });
 });
 
+test.describe("a phone (WebKit, touch) @mobile", () => {
+  test("tap in, tap Up, tap in again, tap a diagram box @mobile", async ({ page }) => {
+    const errors = collectErrors(page);
+    const notes: string[] = [];
+    page.on("console", (m) => {
+      if (m.text().startsWith("ScOpic:")) notes.push(m.text());
+    });
+    await openMap(page, "showcase", "single");
+    for (const target of ["physics", "numerics"]) {
+      await zoomCard(page, target).tap();
+      await atRest(page, target);
+      await page.locator(".sc-up-btn").tap();
+      await atRest(page, "index");
+    }
+    const box = page.locator('.scop-layer[data-active] [data-nav][data-href="#/implementation"]');
+    await box.first().tap();
+    await atRest(page, "implementation");
+    await page.locator(".sc-up-btn").tap();
+    await atRest(page, "index");
+    // A settled-by-guard transition is not an error, but the log should say so.
+    for (const n of notes) test.info().annotations.push({ type: "shell", description: n });
+    expect(errors).toEqual([]);
+  });
+});
+
 test("static folder opens from file:// with JSONP shards (§11.2)", async ({ page }) => {
   const errors = collectErrors(page);
   const requests: string[] = [];
