@@ -4,18 +4,19 @@ A small, complete ScOpic map. The "repository" is `src/heat.rs` (Rust) and
 `py/run.py` (Python); the map lives in `.scopic/` next to it, exactly as
 `scopic init` would lay it out.
 
-```sh
-just demo          # build a single HTML file and open it
-just demo-live     # live tour: serve a scratch copy and edit it step by step
-```
-
-or by hand:
+With ScOpic installed, from the repository root:
 
 ```sh
-cargo run -p scopic-cli -- check --map examples/showcase
-cargo run -p scopic-cli -- build --map examples/showcase --single-file -o /tmp/showcase
+scopic serve --map examples/showcase           # live preview
+scopic build --map examples/showcase --single-file -o /tmp/showcase
 # open /tmp/showcase/index.html (double-click works, no server needed)
 ```
+
+From a source checkout, `cargo run -p scopic-cli --` replaces `scopic`; `just demo`
+builds and opens the single file, and `just demo-live` serves a scratch copy and edits
+it step by step to show live updates and drift.
+
+This map is also the [live demo](https://144saeed.github.io/scopic/).
 
 ## What to try
 
@@ -39,6 +40,5 @@ cargo run -p scopic-cli -- build --map examples/showcase --single-file -o /tmp/s
 3. `scopic check` reports problems with `file:line:col` and a code; try breaking
    an anchor (`src/heat.rs#ftcs_stepp`) to see `SCOP-A50x`, or a label to see `SCOP-R402`.
 4. `scopic build --single-file` produces one HTML file you can mail or open offline.
-
 5. `scopic serve` recompiles on every save and updates the open page in place;
    `scop.lock` records the reviewed code, and drift shows up as badges.
