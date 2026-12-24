@@ -19,6 +19,7 @@ All notable changes to ScOpic will be documented in this file.
   - `release.yml` publishes a tagged release to PyPI, npm and crates.io after a manual approval (GitHub Environment `release`), then publishes the GitHub Release and installs from every registry to check it.
   - Smoke test before any release: `scopic init`, a single-file build and one zoom in a browser, from the Linux, macOS and Windows archives.
   - `cargo xtask publish-crates` (dependency order, skips versions already published, `--dry-run`).
+  - Fixed: single-file bundles built by the Windows binary showed a blank page (the shell's CSP hash did not match after line-ending conversion).
   - Install and update instructions in the README; a README and metadata for the `scopic-cli` crate.
   - Spec v1.12 (additive, §20.3).
 

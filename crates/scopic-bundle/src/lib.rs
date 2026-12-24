@@ -4,7 +4,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scopic_engine::AssetTable;
 use scopic_ir::{BlockIR, BlockKindIR, Hash128, MapIR, PortIR, PortId, RuntimeKindIR};
-use scopic_render::embed::{csp_hash, inline_script_hashes};
+use scopic_render::embed::{csp_hash, inline_script_hashes, normalize_newlines};
 use scopic_shell::{
     JS_RUNTIMES, JsRuntime, KATEX_FONTS, KATEX_JS, KATEX_LICENSE, KATEX_VERSION, SHELL_CSS,
     SHELL_JS, katex_css_with_font_urls,
@@ -408,7 +408,7 @@ fn emit_single_file(
     // Inert JSON (§11.5): `</` only occurs inside JSON strings, where `<\/` is the
     // same string, so the element cannot be closed early.
     let safe_json = payload_json.replace("</", r"<\/");
-    let safe_js = escape_script_close(SHELL_JS);
+    let safe_js = inline_script_text(SHELL_JS);
 
     // Fonts are inlined as data URIs; the JS sits in an inert `text/plain` element and is
     // only executed by the shell when the first formula is rendered (§11.4, §11.5).
@@ -549,6 +549,14 @@ fn embed_assets(blocks: &[BlockIR]) -> Vec<Hash128> {
 /// Make code safe inside an executable `<script>`: only `</script` can end the element,
 /// so only that is escaped (`<\/script` means the same in a JS string). Escaping every
 /// `</` would break a regex literal such as `/</`.
+/// The shell as an inline `<script>`: `</script` escaped, and newlines as the HTML
+/// parser will see them, so the CSP hash matches what the browser hashes. A Windows
+/// checkout without `.gitattributes` gives `dist/app.js` CRLF line endings, which the
+/// parser turns into LF before hashing.
+fn inline_script_text(js: &str) -> String {
+    normalize_newlines(&escape_script_close(js))
+}
+
 fn escape_script_close(js: &str) -> String {
     let lower = js.to_ascii_lowercase();
     let mut out = String::with_capacity(js.len());
@@ -603,4 +611,20 @@ fn escape_html(raw: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inline_shell_is_hashed_as_the_browser_parses_it() {
+        let text = inline_script_text("a();\r\nb('</SCRIPT>');\rc();\n");
+        assert_eq!(text, "a();\nb('<\\/SCRIPT>');\nc();\n");
+        assert_eq!(
+            csp_hash(text.as_bytes()),
+            csp_hash(inline_script_text(&text).as_bytes()),
+            "normalising twice must not change the hash"
+        );
+    }
 }

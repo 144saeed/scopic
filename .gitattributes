@@ -9,3 +9,6 @@ crates/scopic-symbols/tests/golden/** text eol=lf
 # convert line endings, and diff/patch them as binary (minified upstream files).
 crates/scopic-shell/runtimes/** binary
 crates/scopic-shell/runtimes/runtimes.toml text diff merge
+# The shell bundle is embedded with include_str! and hashed for the single-file CSP;
+# CRLF from a Windows checkout would change both (found by the M10c smoke test).
+crates/scopic-shell/dist/** text eol=lf
