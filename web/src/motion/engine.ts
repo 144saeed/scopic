@@ -155,6 +155,8 @@ export function systemMotionPrefs(): MotionPrefs {
 export const JANK_FRAMES = 3;
 /** A frame slower than this (ms) counts as slow. */
 export const SLOW_FRAME_MS = 32;
+/** MG-7: the session degrades only after this many janky zooms in a row. */
+export const JANKY_ZOOMS = 2;
 
 /** MG-7: weak devices start in crossfade mode. */
 export function startsDegraded(nav: {
@@ -169,18 +171,28 @@ export function startsDegraded(nav: {
   );
 }
 
-/** Count frames slower than {@link SLOW_FRAME_MS} in a list of rAF timestamps. */
+/**
+ * Count slow frames in a list of rAF timestamps (MG-7, §12.6.9 v1.18).
+ * The first delta is skipped: it carries the layout of the new layer, not the
+ * animation. A frame is slow when it is over {@link SLOW_FRAME_MS} and over twice
+ * the transition's median frame, so a display or power mode that paces rAF at
+ * 30 Hz (33 ms frames, seen on iPhone) is not mistaken for jank.
+ */
 export function slowFrames(timestamps: readonly number[]): number {
-  let n = 0;
-  for (let i = 1; i < timestamps.length; i++) {
-    if (timestamps[i]! - timestamps[i - 1]! > SLOW_FRAME_MS) n++;
-  }
-  return n;
+  const deltas: number[] = [];
+  for (let i = 2; i < timestamps.length; i++) deltas.push(timestamps[i]! - timestamps[i - 1]!);
+  if (deltas.length === 0) return 0;
+  const sorted = [...deltas].sort((a, b) => a - b);
+  const median = sorted[Math.floor((sorted.length - 1) / 2)]!;
+  const limit = Math.max(SLOW_FRAME_MS, 2 * median);
+  return deltas.filter((d) => d > limit).length;
 }
 
 export class MotionEngine {
   private running: Animation[] = [];
   private pending: (() => void) | null = null;
+  /** Janky zooms in a row (MG-7). */
+  private jankyZooms = 0;
   /** Session switched to crossfade after janky zooms (MG-7). */
   degraded: boolean;
 
@@ -247,7 +259,10 @@ export class MotionEngine {
       }
       this.running = [];
       this.pending = null;
-      if (watch && !this.degraded && slowFrames(frames) > JANK_FRAMES) {
+      if (watch && !this.degraded) {
+        this.jankyZooms = slowFrames(frames) > JANK_FRAMES ? this.jankyZooms + 1 : 0;
+      }
+      if (watch && !this.degraded && this.jankyZooms >= JANKY_ZOOMS) {
         this.degraded = true;
         console.info("ScOpic: slow frames during zoom; using crossfade transitions for this session (MG-7).");
       }
