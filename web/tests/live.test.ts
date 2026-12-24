@@ -170,6 +170,18 @@ class FakeSocket {
   }
 }
 
+describe("top bar", () => {
+  it("shows the map title once when the root Port has the same title", async () => {
+    const { el, app } = await mount();
+    const title = el.querySelector<HTMLElement>(".sc-map-title")!;
+    // Fixture map title "Map", root "Overview": both shown.
+    expect(title.hidden).toBe(false);
+    app.applyMap(manifestOf([["index", null, "Map"], ["notes", "index", "Notes"]]), ["index"], []);
+    expect(title.hidden).toBe(true);
+    expect(el.querySelector(".sc-crumb")!.textContent).toBe("Map");
+  });
+});
+
 describe("DevChannel (§4.7)", () => {
   it("says hello, re-subscribes on connect and routes server messages", () => {
     const seen: string[] = [];

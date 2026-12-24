@@ -8,7 +8,9 @@ plots and diagrams, and are checked against the code whenever it changes. The ma
 plain files in your repository; the result is a static site or one HTML file that
 opens anywhere, offline.
 
-**[Live demo](https://144saeed.github.io/scopic/)**: a heat-equation solver explained
+**[Live demo](https://144saeed.github.io/scopic/)**: a map of ScOpic's own code, from
+Markdown and source to the page you read it on, checked against the code in CI. A
+second example, [the heat equation](https://144saeed.github.io/scopic/heat/), goes
 from the PDE down to the loop that computes it.
 
 - **Semantic zoom.** Cards zoom *into* parts; zooming out always returns to the one
@@ -60,7 +62,8 @@ Ports, anchors, drift review, diagrams and plots, building, and every command.
 ## Documentation
 
 - [User Guide](docs/USER_GUIDE.md): everything ScOpic 0.1 does.
-- [Showcase source](examples/showcase/): the map behind the live demo.
+- Map sources: [ScOpic's own map](.scopic/) and the
+  [heat-equation showcase](examples/showcase/), both in the live demo.
 - [CHANGELOG](CHANGELOG.md).
 - Design documents: the [product blueprint](docs/PRODUCT_BLUEPRINT.md) (what ScOpic
   is for and where it is going) and the [architecture specification](docs/CORE_ARCHITECTURE.md).

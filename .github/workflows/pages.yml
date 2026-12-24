@@ -1,9 +1,10 @@
 name: Pages
 
-# The live demo: the showcase map (examples/showcase) built into one HTML file and
-# published on GitHub Pages at every push to main. Pull requests that touch it build
-# it without deploying. Pages must be set to "GitHub Actions" in the repository's
-# Settings → Pages.
+# The live demo, published on GitHub Pages at every push to main: ScOpic's map of
+# itself (.scopic/) at the site root, and the heat-equation showcase
+# (examples/showcase) under heat/, each built into one HTML file. Pull requests that
+# touch them build without deploying. Pages must be set to "GitHub Actions" in the
+# repository's Settings → Pages.
 
 on:
   push:
@@ -11,6 +12,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/pages.yml
+      - .scopic/**
       - examples/showcase/**
   workflow_dispatch:
 
@@ -32,11 +34,14 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
-      - name: Build the showcase
+      - name: Build the maps
         run: |
+          cargo run -q --locked -p scopic-cli -- check --deny warnings
+          cargo run -q --locked -p scopic-cli -- build --single-file -o site
           cargo run -q --locked -p scopic-cli -- --map examples/showcase check --deny warnings
-          cargo run -q --locked -p scopic-cli -- --map examples/showcase build --single-file -o site
+          cargo run -q --locked -p scopic-cli -- --map examples/showcase build --single-file -o site/heat
           test -s site/index.html
+          test -s site/heat/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

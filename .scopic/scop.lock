@@ -2,7 +2,139 @@
 lock_version = 1
 
 [[anchor]]
-key = "parser/parse_port"
+key = "anchors-code/Extractor"
+target = "crates/scopic-plugin-api/src/extractor.rs#Extractor"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-plugin-api/src/extractor.rs"
+path = "Extractor"
+body_hash = "23b0da49bb769041c3d2084543ca059f"
+normalizer = 1
+lines = [64, 103]
+
+[[anchor]]
+key = "anchors-code/TreeSitterExtractor"
+target = "crates/scopic-symbols/src/ts_extractor.rs#TreeSitterExtractor"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-symbols/src/ts_extractor.rs"
+path = "TreeSitterExtractor"
+body_hash = "cfabb0ac13772753e47616d3ecc9cafd"
+normalizer = 1
+lines = [71, 75]
+
+[[anchor]]
+key = "compile-code/CompileInputs"
+target = "crates/scopic-engine/src/lib.rs#CompileInputs"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-engine/src/lib.rs"
+path = "CompileInputs"
+body_hash = "30222920b81560edc14987b1386892b0"
+normalizer = 1
+lines = [27, 37]
+
+[[anchor]]
+key = "compile-code/CompileOutput"
+target = "crates/scopic-engine/src/lib.rs#CompileOutput"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-engine/src/lib.rs"
+path = "CompileOutput"
+body_hash = "da2e14dbfaa735540416458060914077"
+normalizer = 1
+lines = [40, 55]
+
+[[anchor]]
+key = "compile-code/compile"
+target = "crates/scopic-engine/src/lib.rs#compile"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-engine/src/lib.rs"
+path = "compile"
+body_hash = "f8233f3cc608723427a6f4f3c3c74d08"
+normalizer = 1
+lines = [79, 94]
+
+[[anchor]]
+key = "drift-code/LockAnchor"
+target = "crates/scopic-drift/src/lock.rs#LockAnchor"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-drift/src/lock.rs"
+path = "LockAnchor"
+body_hash = "2b52633c74bc86ed3832095eb887028d"
+normalizer = 1
+lines = [38, 63]
+
+[[anchor]]
+key = "drift-code/compare_with_baseline"
+target = "crates/scopic-drift/src/compare.rs#compare_with_baseline"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-drift/src/compare.rs"
+path = "compare_with_baseline"
+body_hash = "5de8477137607c874d058c683f07687d"
+normalizer = 1
+lines = [22, 43]
+
+[[anchor]]
+key = "inputs/MapConfig"
+target = "crates/scopic-config/src/toml_cfg.rs#MapConfig"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-config/src/toml_cfg.rs"
+path = "MapConfig"
+body_hash = "2938d94a3c4986a6659fce60bc241e33"
+normalizer = 1
+lines = [9, 28]
+
+[[anchor]]
+key = "inputs/SourceProvider"
+target = "crates/scopic-source/src/lib.rs#SourceProvider"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-source/src/lib.rs"
+path = "SourceProvider"
+body_hash = "ad316f4c50d9353e98973075c8370b10"
+normalizer = 1
+lines = [105, 118]
+
+[[anchor]]
+key = "output-code/emit_bundle"
+target = "crates/scopic-bundle/src/lib.rs#emit_bundle"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-bundle/src/lib.rs"
+path = "emit_bundle"
+body_hash = "34472488b012383ae90a1d5169b29cc0"
+normalizer = 1
+lines = [151, 159]
+
+[[anchor]]
+key = "output-code/router"
+target = "crates/scopic-server/src/lib.rs#router"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-server/src/lib.rs"
+path = "router"
+body_hash = "e188972a190e0b87fe51d9ad1c2cf42c"
+normalizer = 1
+lines = [58, 75]
+
+[[anchor]]
+key = "parse-code/PortAst"
+target = "crates/scopic-myst/src/ast.rs#PortAst"
+kind = "symbol"
+lang = "rust"
+file = "crates/scopic-myst/src/ast.rs"
+path = "PortAst"
+body_hash = "9a3be734cc1f8b2c8f407409cf4daebd"
+normalizer = 1
+lines = [24, 29]
+
+[[anchor]]
+key = "parse-code/parse_port"
 target = "crates/scopic-myst/src/parser.rs#parse_port"
 kind = "symbol"
 lang = "rust"
@@ -13,12 +145,23 @@ normalizer = 1
 lines = [101, 138]
 
 [[anchor]]
-key = "symbols/TreeSitterExtractor"
-target = "crates/scopic-symbols/src/ts_extractor.rs#TreeSitterExtractor"
+key = "shell-code/MotionEngine"
+target = "web/src/motion/engine.ts#MotionEngine"
 kind = "symbol"
-lang = "rust"
-file = "crates/scopic-symbols/src/ts_extractor.rs"
-path = "TreeSitterExtractor"
-body_hash = "cfabb0ac13772753e47616d3ecc9cafd"
+lang = "typescript"
+file = "web/src/motion/engine.ts"
+path = "MotionEngine"
+body_hash = "49c27fae6f8cc094f3f7e35b90e0556a"
 normalizer = 1
-lines = [71, 75]
+lines = [191, 314]
+
+[[anchor]]
+key = "shell-code/reduce"
+target = "web/src/core/nav-reducer.ts#reduce"
+kind = "symbol"
+lang = "typescript"
+file = "web/src/core/nav-reducer.ts"
+path = "reduce"
+body_hash = "f407e7a607be29deba6361c68361f476"
+normalizer = 1
+lines = [60, 101]

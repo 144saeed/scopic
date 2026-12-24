@@ -16,7 +16,7 @@ From a source checkout, `cargo run -p scopic-cli --` replaces `scopic`; `just de
 builds and opens the single file, and `just demo-live` serves a scratch copy and edits
 it step by step to show live updates and drift.
 
-This map is also the [live demo](https://144saeed.github.io/scopic/).
+This map is also in the [live demo](https://144saeed.github.io/scopic/heat/).
 
 ## What to try
 
