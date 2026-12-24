@@ -27,7 +27,7 @@ use std::sync::Arc;
 #[command(
     name = "scopic",
     version,
-    about = "Zoomable conceptual maps grounded in live code"
+    about = "ScOpic: zoom into how your code is understood"
 )]
 struct Cli {
     /// Map directory (default: search upward from the current directory for `.scopic/scop.toml`).
@@ -71,8 +71,6 @@ enum Command {
         /// Size report: a table, or JSON on stdout for CI tracking (§11.7).
         #[arg(long, value_enum, default_value_t = ReportFormat::Human)]
         report: ReportFormat,
-        #[command(flatten)]
-        legacy: LegacyRoot,
     },
     /// Validate the map without emitting files.
     Check {
@@ -87,8 +85,6 @@ enum Command {
         /// scop.toml (§9.3). Only the map dir is written.
         #[arg(long)]
         repin: bool,
-        #[command(flatten)]
-        legacy: LegacyRoot,
     },
     /// Live preview over HTTP on localhost.
     Serve {
@@ -98,8 +94,6 @@ enum Command {
         /// Serve one compile; do not watch for changes.
         #[arg(long)]
         no_watch: bool,
-        #[command(flatten)]
-        legacy: LegacyRoot,
     },
     /// Print scopic, IR and embedded runtime versions.
     Version,
@@ -137,13 +131,6 @@ impl LockWrites {
     fn any(&self) -> bool {
         self.baseline || self.ack_all || self.fix_moved || !self.ack.is_empty()
     }
-}
-
-/// `--root <REPO>` from v0.1 pre-releases; prefer `--map`.
-#[derive(clap::Args, Debug)]
-struct LegacyRoot {
-    #[arg(long, hide = true, value_name = "REPO")]
-    root: Option<Utf8PathBuf>,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +203,7 @@ fn run(cli: Cli) -> Result<(), Failure> {
         } => match external {
             Some(map_dir) => init_external(&map_dir, cli.repo.as_deref().unwrap_or(&dir)),
             None if update && cli.map.is_some() => {
-                let project = Project::locate(cli.map, None, cli.repo)?;
+                let project = Project::locate(cli.map, cli.repo)?;
                 init_in(&project.target_root, &project.map_dir, true)
             }
             None => init(&dir, update),
@@ -227,9 +214,8 @@ fn run(cli: Cli) -> Result<(), Failure> {
             keep_going,
             allow_errors,
             report,
-            legacy,
         } => {
-            let project = Project::locate(cli.map, legacy.root, cli.repo)?;
+            let project = Project::locate(cli.map, cli.repo)?;
             build(
                 &project,
                 out,
@@ -244,13 +230,11 @@ fn run(cli: Cli) -> Result<(), Failure> {
             deny,
             lock,
             repin,
-            legacy,
         } => {
-            let mut project =
-                Project::locate(cli.map.clone(), legacy.root.clone(), cli.repo.clone())?;
+            let mut project = Project::locate(cli.map.clone(), cli.repo.clone())?;
             if repin {
                 repin_target(&project)?;
-                project = Project::locate(cli.map, legacy.root, cli.repo)?;
+                project = Project::locate(cli.map, cli.repo)?;
             }
             if lock.resolve_lock_conflicts {
                 resolve_lock_conflicts(&mut project)?;
@@ -264,12 +248,8 @@ fn run(cli: Cli) -> Result<(), Failure> {
             let compiled = project.compile(CompileMode::Check)?;
             report_check(&compiled, &project, format, deny)
         }
-        Command::Serve {
-            port,
-            no_watch,
-            legacy,
-        } => {
-            let project = Project::locate(cli.map, legacy.root, cli.repo.clone())?;
+        Command::Serve { port, no_watch } => {
+            let project = Project::locate(cli.map, cli.repo.clone())?;
             let compiled = project.compile(CompileMode::Dev)?;
             print_human(&compiled.diagnostics);
             let map_dir = project.map_dir.clone();
@@ -374,7 +354,7 @@ impl DevHost for CliHost {
 }
 
 fn locate_for_host(map_dir: &Utf8Path, repo: Option<&Utf8PathBuf>) -> Result<Project, String> {
-    Project::locate(Some(map_dir.to_owned()), None, repo.cloned()).map_err(|f| failure_text(&f))
+    Project::locate(Some(map_dir.to_owned()), repo.cloned()).map_err(|f| failure_text(&f))
 }
 
 fn failure_text(f: &Failure) -> String {
@@ -438,7 +418,7 @@ fn recompile(
     last_hash: &std::sync::Mutex<String>,
 ) -> Result<CompileOutput, String> {
     let project =
-        Project::locate(Some(map_dir.to_owned()), None, repo.cloned()).map_err(|f| match f {
+        Project::locate(Some(map_dir.to_owned()), repo.cloned()).map_err(|f| match f {
             Failure::Usage(m) | Failure::Internal(m) => m,
             Failure::Diagnostics => "configuration errors".to_owned(),
         })?;
@@ -523,14 +503,18 @@ fn build(
         compiled.diagnostics.push(notice);
     }
     print_human(&compiled.diagnostics);
-    let errors = count(&compiled.diagnostics, SeverityIR::Error);
+    let mut errors = count(&compiled.diagnostics, SeverityIR::Error);
+    // `[build].strict`: warnings fail the build like errors (§3.2).
+    if project.config.build.strict {
+        errors += count(&compiled.diagnostics, SeverityIR::Warning);
+    }
     if errors > 0 && !keep_going {
         eprintln!(
             "build failed with {errors} error(s); nothing written (use --keep-going to emit anyway)"
         );
         return Err(Failure::Diagnostics);
     }
-    let out_dir = out.unwrap_or_else(|| project.map_dir.join("dist"));
+    let out_dir = out.unwrap_or_else(|| project.map_dir.join(&project.config.build.output));
     let mode = if single_file {
         EmitMode::SingleFile
     } else {
@@ -564,6 +548,9 @@ fn build(
         }
         Err(e) => return Err(Failure::Internal(e.to_string())),
     };
+    if single_file {
+        name_single_file(&out_dir, &project.config)?;
+    }
     let budget_diags = budget_diagnostics(&size, &budget, single_file);
     print_human(&budget_diags);
     match report {
@@ -594,6 +581,43 @@ fn build(
         return Err(Failure::Diagnostics);
     }
     Ok(())
+}
+
+/// `[build].single_file_name` (default `index.html`; `{map_slug}` is the map title as
+/// an id): the single file is written as `index.html` and renamed.
+fn name_single_file(out_dir: &Utf8Path, config: &MapConfig) -> Result<(), Failure> {
+    let name = config
+        .build
+        .single_file_name
+        .replace("{map_slug}", &map_slug(&config.map.title));
+    if name == "index.html" {
+        return Ok(());
+    }
+    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err(Failure::Usage(format!(
+            "SCOP-C002: `[build].single_file_name` must be a plain file name, not `{name}`"
+        )));
+    }
+    fs::rename(out_dir.join("index.html"), out_dir.join(&name))
+        .map_err(|e| Failure::Internal(format!("cannot name the bundle `{name}`: {e}")))
+}
+
+/// `Heat Equation, End to End` → `heat-equation-end-to-end`.
+fn map_slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-');
+    if out.is_empty() {
+        "map".to_owned()
+    } else {
+        out.to_owned()
+    }
 }
 
 fn budget_diag(
@@ -973,7 +997,7 @@ fn report_init(
     }
     let map_dir = Utf8PathBuf::from_path_buf(report.map_dir.clone())
         .map_err(|p| Failure::Internal(format!("`{}` is not valid UTF-8", p.display())))?;
-    let mut project = Project::locate(Some(map_dir.clone()), None, repo.map(Utf8Path::to_owned))?;
+    let mut project = Project::locate(Some(map_dir.clone()), repo.map(Utf8Path::to_owned))?;
     update_lock(
         &mut project,
         &LockWrites {
@@ -1221,15 +1245,10 @@ struct Project {
 }
 
 impl Project {
-    fn locate(
-        map: Option<Utf8PathBuf>,
-        legacy_root: Option<Utf8PathBuf>,
-        repo: Option<Utf8PathBuf>,
-    ) -> Result<Self, Failure> {
-        let map_dir = match (map, legacy_root) {
-            (Some(m), _) => explicit_map_dir(&m)?,
-            (None, Some(root)) => explicit_map_dir(&root.join(".scopic"))?,
-            (None, None) => discover_map_dir()?,
+    fn locate(map: Option<Utf8PathBuf>, repo: Option<Utf8PathBuf>) -> Result<Self, Failure> {
+        let map_dir = match map {
+            Some(m) => explicit_map_dir(&m)?,
+            None => discover_map_dir()?,
         };
         let toml_path = map_dir.join("scop.toml");
         let raw = fs::read_to_string(&toml_path)
@@ -1568,7 +1587,17 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_editor_template, editor_command, pin_id, set_target_keys};
+    use super::{default_editor_template, editor_command, map_slug, pin_id, set_target_keys};
+
+    #[test]
+    fn map_slugs() {
+        assert_eq!(
+            map_slug("Heat Equation, End to End"),
+            "heat-equation-end-to-end"
+        );
+        assert_eq!(map_slug("  ÜÜ  "), "map");
+        assert_eq!(map_slug("A/B: v2"), "a-b-v2");
+    }
 
     /// `--repin` edits `[target]` in place: other keys, comments and tables stay.
     #[test]

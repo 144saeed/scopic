@@ -15,6 +15,13 @@ All notable changes to ScOpic will be documented in this file.
   - Pure compilation pipeline (`scopic-engine`), project scaffolding (`scopic-scaffold`), static & single-file HTML bundle emitter (`scopic-bundle`), local preview server (`scopic-server`), and CLI (`scopic-cli`).
   - Zero-framework TypeScript web shell with FLIP zoom transitions and hash routing (`web/`).
 
+- **Pre-release review:**
+  - `[build].output`, `[build].strict` and `[build].single_file_name` now take effect (they were parsed but ignored). The single file is still `index.html` by default; `single_file_name = "{map_slug}.scopic.html"` names it after the map.
+  - The hidden `--root` option (an early spelling of `--map`) is removed.
+  - Showcase: the call-flow diagram named a `py/driver.py` that does not exist; it is `py/run.py`.
+  - Package metadata: author, keywords and issue links; one description everywhere.
+  - Blueprint v2.2 and spec v1.14: editorial (neutral examples, owner), plus the `[build]` keys as built.
+
 - **Milestone 10c (Publishing):**
   - `release.yml` publishes a tagged release to PyPI, npm and crates.io after a manual approval (GitHub Environment `release`), then publishes the GitHub Release and installs from every registry to check it.
   - Smoke test before any release: `scopic init`, a single-file build and one zoom in a browser, from the Linux, macOS and Windows archives.

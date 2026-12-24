@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `PRODUCT_BLUEPRINT.md` |
-| **Status** | 🔒 **LOCKED** — v2.1 |
+| **Status** | 🔒 **LOCKED** — v2.2 |
 | **Date locked** | 2026-12-13 |
-| **Last amended** | 2026-12-21 — v2.1: D-12 Diagram Portals (§0.3: additive). Earlier: 2026-12-14 — v2.0: D-02 superseded by D-02a (§0.3: reversal of a locked decision) |
+| **Last amended** | 2026-12-24 — v2.2: editorial, before the first public release (owner, neutral examples; no decision changed; §0.4). Earlier: 2026-12-21 — v2.1: D-12 Diagram Portals (§0.3: additive). Earlier: 2026-12-14 — v2.0: D-02 superseded by D-02a (§0.3: reversal of a locked decision) |
 | **Phase** | Phase 1 — Product Definition (complete) |
 | **Next document** | `CORE_ARCHITECTURE.md` (Phase 2 — Core System Architecture & Rust/TS Engineering) |
-| **Owner** | Rojin |
+| **Owner** | Saeed Oveisi |
 | **License of the product** | MIT OR Apache-2.0 (dual) |
 
 ---
@@ -60,6 +60,11 @@
 1. Propose the change as a new Decision Log entry with status `PROPOSED`.
 2. State which sections are affected and why.
 3. On acceptance, mark it `LOCKED`, update the affected sections, and bump the document version (`v1.0 → v1.1` for additive changes; `v2.0` for anything that reverses a locked decision).
+
+### 0.4 Status of This Document (added v2.2)
+
+- This is a **design document**: it states where ScOpic is going, not what a given release does. Features of later stages (§15: Trails, citations, search, the GitHub Action, …) are not in v0.1. What a release supports is in the README, the user guide and `CHANGELOG.md`.
+- **v2.2 (2026-12-24), editorial only:** before the first public release the Owner field was set to the project's copyright holder, and the persona and authoring examples were made generic (they had named private research projects). No decision, requirement or rule changed.
 
 ---
 
@@ -265,7 +270,7 @@ Researchers and developers working on complex computational codebases (numerical
 
 | Attribute | Description |
 | --- | --- |
-| **Profile** | PhD student or postdoc with a numerical solver (e.g. a Laguerre-spectral atmospheric boundary-layer model, or a DNS → SPOD → resolvent analysis pipeline), a paper draft in LaTeX with a `.bib`, and plots scattered across `results/` |
+| **Profile** | PhD student or postdoc with a numerical solver (e.g. a spectral flow solver, or a simulation → post-processing → analysis pipeline), a paper draft in LaTeX with a `.bib`, and plots scattered across `results/` |
 | **Environment** | Linux/macOS laptop; Python-centric tooling; possibly Rust/C++/Fortran kernels; Git; occasionally an HPC cluster |
 | **Pain** | Cannot show *how equation (N) is implemented* without a screen-share of an IDE; supplementary material nobody reads; losing their own mental model after months away |
 
@@ -383,7 +388,7 @@ Following {cite}`boyd2001`, the stiffness operator is assembled below.
 ```
 
 ```{plot} results/convergence.json
-:caption: Spectral convergence vs. number of Laguerre modes
+:caption: Spectral convergence vs. number of modes
 ```
 
 See also {port}`turbulence-closure` for how $\nu_t$ is computed.
@@ -636,7 +641,7 @@ These terms are **binding** across all documents, code, CLI output and UI text.
 | Topology | Containment tree + cross-links + teleport transition; Up vs Back; breadcrumb |
 | Storage | In-repo maps **and** external maps (`--map` / `--repo`) |
 | Distribution | Prebuilt binaries; PyPI `scopic`; npm `scopic`; crates.io `scopic-cli` |
-| **Exit criterion** | The owner uses ScOpic **weekly** on her own solver and analysis pipelines without friction. |
+| **Exit criterion** | The maintainer uses ScOpic **weekly** on their own solvers and analysis pipelines without friction. |
 
 ### 15.2 v1.0 — **Trust & Sharing**
 
@@ -782,4 +787,4 @@ Each hook is a **product requirement** that `CORE_ARCHITECTURE.md` **MUST** sati
 
 ---
 
-*End of `PRODUCT_BLUEPRINT.md` — v2.1, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12).*
+*End of `PRODUCT_BLUEPRINT.md` — v2.2, LOCKED 2026-12-13, amended 2026-12-14 (D-02a), 2026-12-21 (D-12), 2026-12-24 (editorial).*

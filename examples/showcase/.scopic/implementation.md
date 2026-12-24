@@ -56,7 +56,7 @@ let u = solve(initial, 0.01 * dt / grid.dx().powi(2), 500);
 :caption: How a run flows through the code: `solve` zooms into the loop
 :portals: solve -> time-loop, stable_dt -> stability
 flowchart LR
-  driver["py/driver.py"] --> stable_dt["stable_dt(α, Δx, s)"]
+  driver["py/run.py"] --> stable_dt["stable_dt(α, Δx, s)"]
   stable_dt --> solve["solve(u0, r, steps)"]
   solve --> result(["u after steps"])
 :::

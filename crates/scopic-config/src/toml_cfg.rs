@@ -294,7 +294,7 @@ fn default_output() -> String {
 }
 
 fn default_single_file_name() -> String {
-    "{map_slug}.scopic.html".to_owned()
+    "index.html".to_owned()
 }
 
 impl MapConfig {

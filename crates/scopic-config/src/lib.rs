@@ -47,11 +47,11 @@ mod tests {
             r#"
                 format_version = 1
                 [map]
-                title = "ABLaguerre1D"
+                title = "Heat Solver"
                 "#,
         )
         .expect("valid minimal config");
-        assert_eq!(cfg.map.title, "ABLaguerre1D");
+        assert_eq!(cfg.map.title, "Heat Solver");
         assert_eq!(cfg.map.root, "index");
         assert_eq!(cfg.target.path, "..");
     }
