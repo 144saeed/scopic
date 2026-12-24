@@ -474,7 +474,20 @@ jobs:
             sleep 30
           done
           scopic version | grep -F "scopic $VERSION"
-          npx -y "scopic@$VERSION" version | grep -F "scopic $VERSION"
+          # npm processes new versions for a few minutes, and a platform package that is
+          # not ready yet is skipped silently as an optional dependency. Retry, each time
+          # in a fresh directory so a half-finished install is not reused.
+          ok=""
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            dir="$(mktemp -d)"
+            if (cd "$dir" && npm init -y > /dev/null \
+                && npm install --no-audit --no-fund --prefer-online "scopic@$VERSION" \
+                && npx --no-install scopic version | grep -F "scopic $VERSION"); then
+              ok=1 && break
+            fi
+            sleep 30
+          done
+          [[ -n "$ok" ]]
       - name: Installer (Linux, macOS)
         if: runner.os != 'Windows'
         run: |
