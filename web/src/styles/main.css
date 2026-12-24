@@ -352,6 +352,8 @@ body {
   padding: 0.22rem 0.6rem;
   border-radius: 0.4rem;
   cursor: pointer;
+  flex: none;
+  white-space: nowrap;
 }
 
 .sc-up-btn:hover {
@@ -852,6 +854,7 @@ button.sc-anchor-loc:focus-visible {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  flex: none;
 }
 
 .sc-diag-summary[hidden] + .sc-help-btn {
@@ -932,6 +935,65 @@ button.sc-anchor-loc:focus-visible {
 }
 
 /* Print (M9): the Port on screen, full length, without chrome or motion. */
+/* Phones: the top bar stays one line. The breadcrumb shows only the current Port
+   (Up goes to the parent), plus the root when it stands in for the map title. */
+@media (max-width: 640px) {
+  .sc-topbar {
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .sc-map-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 40%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sc-breadcrumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .sc-crumb-list {
+    flex-wrap: nowrap;
+  }
+
+  .sc-crumb-item:not(:first-child):not(:last-child),
+  .sc-map-title:not([hidden]) ~ .sc-breadcrumbs .sc-crumb-item:first-child:not(:last-child) {
+    display: none;
+  }
+
+  .sc-map-title:not([hidden]) ~ .sc-breadcrumbs .sc-crumb-item:last-child::before {
+    content: none;
+  }
+
+  .sc-crumb-item {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  /* The current Port keeps its name; the root gives way first. */
+  .sc-crumb-item:first-child:not(:last-child) {
+    flex: 0 1000 auto;
+    min-width: 3.5rem;
+  }
+
+  .sc-crumb {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .sc-diag-summary {
+    flex: none;
+  }
+}
+
 @media print {
   .sc-topbar,
   .sc-dev-banner,
