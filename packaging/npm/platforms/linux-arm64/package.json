@@ -1,6 +1,6 @@
 {
   "name": "@scopic-cli/linux-arm64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The scopic binary for linux-arm64 (aarch64-unknown-linux-musl). Install `scopic` instead.",
   "author": "Saeed Oveisi",
   "license": "MIT OR Apache-2.0",

@@ -1,9 +1,9 @@
 {
   "ir_version": "1.1.0",
-  "content_hash": "50fa9f19ece8cf9e6dbaf7b399c93f9b",
+  "content_hash": "759dbf1fbe54cd90aa7de2eafef5f88c",
   "generator": {
     "name": "scopic",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "map": {
     "title": "Minimal",

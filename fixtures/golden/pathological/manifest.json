@@ -1,9 +1,9 @@
 {
   "ir_version": "1.1.0",
-  "content_hash": "718cd9be2d9dc362503d58c65a300369",
+  "content_hash": "0d435f877386aca43808436769f9baf0",
   "generator": {
     "name": "scopic",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "map": {
     "title": "Pathological",
