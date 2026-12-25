@@ -25,6 +25,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/144saeed/scopic"
+Demo = "https://144saeed.github.io/scopic/"
+Documentation = "https://github.com/144saeed/scopic/blob/main/docs/USER_GUIDE.md"
 Issues = "https://github.com/144saeed/scopic/issues"
 Repository = "https://github.com/144saeed/scopic"
 Changelog = "https://github.com/144saeed/scopic/blob/main/CHANGELOG.md"

@@ -20,6 +20,10 @@ formats and commands). How 0.1.0 came to be, milestone by milestone, is in
 - Two anchors with the same name in one Port are now an error (`SCOP-A511`, add
   `:name:`), as documented; before, they shared one `scop.lock` entry.
 
+### Added
+
+- The PyPI and npm pages link to the live demo (and, on PyPI, the User Guide).
+
 ## [0.1.1] - 2026-12-25
 
 The first release on npm. ScOpic itself is unchanged from 0.1.0.
