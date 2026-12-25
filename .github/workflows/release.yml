@@ -479,11 +479,12 @@ jobs:
             sleep 30
           done
           scopic version | grep -F "scopic $VERSION"
-          # npm processes new versions for a few minutes, and a platform package that is
-          # not ready yet is skipped silently as an optional dependency. Retry, each time
-          # in a fresh directory so a half-finished install is not reused.
+          # npm processes new versions for a few minutes (one took 12 in v0.1.1), and a
+          # platform package that is not ready yet is skipped silently as an optional
+          # dependency. Retry for up to 20 minutes, each time in a fresh directory so a
+          # half-finished install is not reused.
           ok=""
-          for _ in 1 2 3 4 5 6 7 8 9 10; do
+          for _ in $(seq 40); do
             dir="$(mktemp -d)"
             if (cd "$dir" && npm init -y > /dev/null \
                 && npm install --no-audit --no-fund --prefer-online "scopic@$VERSION" \
