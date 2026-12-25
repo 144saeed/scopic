@@ -11,7 +11,9 @@ use rayon::prelude::*;
 use scopic_config::{MapConfig, PortFrontmatter, derive_implicit_id};
 use scopic_drift::{LockFile, LockScaffold};
 use scopic_ir::SymbolKindIR;
-use scopic_plugin_api::{NormalizeOpts, Registry, SourceFile, SymbolRecord};
+use scopic_plugin_api::{
+    NormalizeOpts, Registry, SourceFile, SymbolMatch, SymbolRecord, match_symbol,
+};
 use scopic_source::{
     DiskMapFs, FileFilter, MapFileSystem, SourceProvider, WorktreeSource, hash128,
 };
@@ -462,7 +464,7 @@ fn build_modules(
     for (&i, list) in which.iter().zip(&lists) {
         let root = &scan.roots[i];
         let id = unique_id(&root.dir, taken);
-        let picked = pick_symbols(list, &symbols);
+        let picked = pick_symbols(list, &symbols, registry);
         let text = module_port(&id, &module_title(&root.dir), &root.dir, &picked, parent);
         let file = format!("{id}/index.md");
         reports.push(ModuleReport {
@@ -631,27 +633,34 @@ struct Picked {
 }
 
 /// Top-level public definitions in source order (entry files first). A module with no
-/// public symbol (a binary) gets its top-level definitions instead. Names that occur
-/// twice in a file (overloads) are skipped: their anchor would be ambiguous (A505).
-fn pick_symbols(files: &[String], parsed: &Parsed) -> Vec<Picked> {
+/// public symbol (a binary) gets its top-level definitions instead. A name is picked
+/// only if the anchor resolver (§7.3) finds exactly this symbol for it: overloads, and
+/// names that a nested symbol shares (`tests.escape` for `escape`), would be ambiguous
+/// (A505). A name already picked from another file of the module is skipped too:
+/// both anchors would get the key `<port>/<name>` (A511).
+fn pick_symbols(files: &[String], parsed: &Parsed, registry: &Registry) -> Vec<Picked> {
+    let no_overrides = BTreeMap::new();
     let collect = |public_only: bool| -> Vec<Picked> {
         let mut out = Vec::new();
+        let mut taken = BTreeSet::new();
         for f in files {
             let Some(symbols) = parsed.get(f) else {
                 continue;
             };
-            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-            for s in symbols {
-                *counts.entry(s.qualified.as_str()).or_default() += 1;
-            }
+            let case_sensitive = registry
+                .extractor_for(f, &no_overrides)
+                .is_none_or(scopic_plugin_api::Extractor::case_sensitive);
             for s in symbols {
                 let usable = s.is_definition
                     && (s.is_public || !public_only)
                     && !s.qualified.contains('.')
                     && s.kind != SymbolKindIR::Module
-                    && counts.get(s.qualified.as_str()) == Some(&1)
-                    && is_plain_name(&s.qualified);
-                if usable {
+                    && is_plain_name(&s.qualified)
+                    && matches!(
+                        match_symbol(symbols, &[s.qualified.as_str()], case_sensitive, None),
+                        SymbolMatch::Unique(r) if r.byte_range == s.byte_range
+                    );
+                if usable && taken.insert(s.qualified.clone()) {
                     out.push(Picked {
                         file: f.clone(),
                         name: s.qualified.clone(),
@@ -966,6 +975,47 @@ mod tests {
             .collect();
         assert_eq!(ids, ["core", "src-core", "top-level", "index-2", "n-code"]);
         assert!(ids.iter().all(|i| scopic_config::is_valid_port_id(i)));
+    }
+
+    #[test]
+    fn names_that_would_be_ambiguous_or_repeated_are_not_anchored() {
+        // ripgrep's globset: `pub fn escape` and `mod tests { fn escape() }` made the
+        // scaffolded anchor `escape` ambiguous (A505) on a fresh `scopic init`.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        fs::create_dir_all(root.join("src")).expect("mkdir");
+        fs::write(
+            root.join("src/lib.rs"),
+            "pub fn escape() {}\npub fn unique() {}\npub struct Marker;\n\
+             impl Marker { pub fn marker() {} }\npub fn marker() {}\n\
+             #[cfg(test)]\nmod tests { fn escape() {} }\n",
+        )
+        .expect("write");
+        // ruff: `Args` in two files of one module gave two anchors one key (A511).
+        fs::write(
+            root.join("src/other.rs"),
+            "pub fn unique() {}\npub fn other() {}\n",
+        )
+        .expect("write");
+        let report = init_map(root, &registry()).expect("init");
+        let port = &report.modules[0];
+        let text =
+            fs::read_to_string(report.map_dir.join(format!("{}/index.md", port.id))).expect("port");
+        assert!(
+            text.contains("```{anchor} src/lib.rs#unique\n```"),
+            "{text}"
+        );
+        assert!(
+            text.contains("```{anchor} src/lib.rs#Marker\n```"),
+            "{text}"
+        );
+        assert!(!text.contains("#escape\n"), "{text}");
+        assert!(!text.contains("#marker\n"), "{text}");
+        assert!(
+            text.contains("```{anchor} src/other.rs#other\n```"),
+            "{text}"
+        );
+        assert_eq!(text.matches("#unique").count(), 1, "{text}");
     }
 
     #[test]

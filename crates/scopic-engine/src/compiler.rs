@@ -1072,6 +1072,17 @@ impl<'a> EngineRenderCtx<'a> {
         span: Span,
     ) -> AnchorIR {
         let key = format!("{}/{name}", self.port_id);
+        if self.anchor_keys.contains(&key) {
+            // Both anchors would share one `scop.lock` entry (§7.1).
+            self.push_anchor_diag(
+                "SCOP-A511",
+                SeverityIR::Error,
+                format!("duplicate anchor name `{name}` in Port `{}`", self.port_id),
+                span,
+                Some("give one of them its own name with `:name:`"),
+                Vec::new(),
+            );
+        }
         self.anchor_keys.push(key.clone());
         match target {
             AnchorTargetIR::Symbol { .. } => {

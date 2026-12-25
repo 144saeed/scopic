@@ -1091,6 +1091,28 @@ title: Solver
     }
 
     #[test]
+    fn duplicate_anchor_name_in_a_port_is_a511() {
+        // ruff after `scopic init`: `Args` from two files under one Port shared one
+        // lock entry and stayed "unbaselined" (A504) forever.
+        let out = compile_with_sources(
+            "format_version = 1\n[map]\ntitle = \"T\"\n",
+            &[(
+                "index.md",
+                "---\nid: index\n---\n\n```{anchor} src/a.rs#Args\n```\n\n```{anchor} src/b.rs#Args\n```\n\n```{anchor} src/b.rs#Args\n:name: b-args\n```\n",
+            )],
+            &[
+                ("src/a.rs", "pub struct Args;\n"),
+                ("src/b.rs", "pub struct Args;\n"),
+            ],
+        );
+        let a511 = diag(&out, "SCOP-A511");
+        assert_eq!(a511.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(a511[0].severity, SeverityIR::Error);
+        assert!(a511[0].message.contains("`Args`"));
+        assert_eq!(a511[0].span.as_ref().map(|s| s.line), Some(8));
+    }
+
+    #[test]
     fn ambiguous_anchor_is_a505_with_candidates_and_tilde_n_picks_by_position() {
         let out = compile_with_sources(
             "format_version = 1\n[map]\ntitle = \"T\"\n",
