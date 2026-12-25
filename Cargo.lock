@@ -1384,7 +1384,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scopic-bundle"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "scopic-engine",
@@ -1399,7 +1399,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "camino",
  "clap",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-config"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "scopic-ir",
  "serde",
@@ -1434,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-drift"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "serde",
@@ -1443,7 +1443,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ammonia",
  "blake3",
@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-ir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "schemars",
  "serde",
@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-myst"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "pulldown-cmark",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-plugin-api"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "scopic-config",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-render"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-scaffold"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "camino",
  "rayon",
@@ -1535,7 +1535,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "futures-util",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-shell"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "miniz_oxide",
  "sha2",
@@ -1566,7 +1566,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-source"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "camino",
@@ -1580,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-symbols"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "scopic-ir",
@@ -1600,7 +1600,7 @@ dependencies = [
 
 [[package]]
 name = "scopic-testkit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "camino",
@@ -2473,7 +2473,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",

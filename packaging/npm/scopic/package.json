@@ -1,6 +1,6 @@
 {
   "name": "scopic",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "ScOpic: zoom into how your code is understood. Zoomable maps of a codebase, checked against the live code.",
   "keywords": ["documentation", "codebase", "explorer", "myst", "visualization"],
   "author": "Saeed Oveisi",
@@ -22,12 +22,12 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "optionalDependencies": {
-    "@scopic-cli/linux-x64": "0.1.1",
-    "@scopic-cli/linux-arm64": "0.1.1",
-    "@scopic-cli/darwin-x64": "0.1.1",
-    "@scopic-cli/darwin-arm64": "0.1.1",
-    "@scopic-cli/win32-x64": "0.1.1",
-    "@scopic-cli/win32-arm64": "0.1.1"
+    "@scopic-cli/linux-x64": "0.1.2",
+    "@scopic-cli/linux-arm64": "0.1.2",
+    "@scopic-cli/darwin-x64": "0.1.2",
+    "@scopic-cli/darwin-arm64": "0.1.2",
+    "@scopic-cli/win32-x64": "0.1.2",
+    "@scopic-cli/win32-arm64": "0.1.2"
   },
   "engines": {
     "node": ">=18"

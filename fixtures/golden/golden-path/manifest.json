@@ -1,9 +1,9 @@
 {
   "ir_version": "1.1.0",
-  "content_hash": "c474ad40b01dff3f2088b513839d5bbb",
+  "content_hash": "e656fb67f8b0844229958cb6eec38535",
   "generator": {
     "name": "scopic",
-    "version": "0.1.1"
+    "version": "0.1.2"
   },
   "map": {
     "title": "Golden Path",

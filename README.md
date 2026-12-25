@@ -36,10 +36,10 @@ dependencies; Linux builds are static and run on any distribution).
 | Python | `pipx install scopic` (or `uv tool install scopic`) | `pipx upgrade scopic` (or `uv tool upgrade scopic`) |
 | Node.js | `npm install -g scopic` | `npm install -g scopic@latest` |
 | Try without installing | `npx scopic --help` or `uvx scopic --help` | `npx scopic@latest …` or `uvx scopic@latest …` (without `@latest`, a cached version may run) |
-| From source (Rust) | `cargo install --git https://github.com/144saeed/scopic --tag v0.1.1 --locked scopic-cli` | the same command with the new tag and `--force` |
+| From source (Rust) | `cargo install --git https://github.com/144saeed/scopic --tag v0.1.2 --locked scopic-cli` | the same command with the new tag and `--force` |
 
 - The scripts install to `~/.local/bin` (Windows: `%LOCALAPPDATA%\scopic\bin`) and
-  verify the download against the release's `SHA256SUMS`. Set `SCOPIC_VERSION=0.1.1` for
+  verify the download against the release's `SHA256SUMS`. Set `SCOPIC_VERSION=0.1.2` for
   a specific version or `SCOPIC_INSTALL_DIR` for another directory.
 - Archives for every platform, with checksums and build provenance, are on the
   [Releases](https://github.com/144saeed/scopic/releases) page.
