@@ -310,7 +310,14 @@ jobs:
       - name: Publish dry run (same npm and paths as publish-npm)
         run: |
           npm install -g npm@latest
-          for f in ./npm-packages/*.tgz; do npm publish "$f" --access public --dry-run; done
+          # Once a version is released, npm refuses even a dry run over it. That check
+          # comes after reading the tarball path, so it still proves what matters here.
+          for f in ./npm-packages/*.tgz; do
+            if ! out="$(npm publish "$f" --access public --dry-run 2>&1)"; then
+              echo "$out"
+              grep -q "cannot publish over the previously published" <<< "$out" || exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: npm-packages
@@ -479,11 +486,12 @@ jobs:
             sleep 30
           done
           scopic version | grep -F "scopic $VERSION"
-          # npm processes new versions for a few minutes, and a platform package that is
-          # not ready yet is skipped silently as an optional dependency. Retry, each time
-          # in a fresh directory so a half-finished install is not reused.
+          # npm processes new versions for a few minutes (one took 12 in v0.1.1), and a
+          # platform package that is not ready yet is skipped silently as an optional
+          # dependency. Retry for up to 20 minutes, each time in a fresh directory so a
+          # half-finished install is not reused.
           ok=""
-          for _ in 1 2 3 4 5 6 7 8 9 10; do
+          for _ in $(seq 40); do
             dir="$(mktemp -d)"
             if (cd "$dir" && npm init -y > /dev/null \
                 && npm install --no-audit --no-fund --prefer-online "scopic@$VERSION" \
