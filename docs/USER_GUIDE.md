@@ -313,7 +313,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: pipx install scopic==0.1.1
+      - run: pipx install scopic==0.1.2
       - run: scopic check --deny warnings --format github
 
   pages:
@@ -328,7 +328,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
-      - run: pipx install scopic==0.1.1
+      - run: pipx install scopic==0.1.2
       - run: scopic build --single-file -o site
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -337,7 +337,7 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-- Pin the version (`scopic==0.1.1`) so a new ScOpic release never changes your CI by
+- Pin the version (`scopic==0.1.2`) so a new ScOpic release never changes your CI by
   surprise; raise it when you update.
 - `--deny warnings` also fails on Changed and unreviewed anchors. Drop it to fail on
   errors (Broken anchors, bad links, topology) only.

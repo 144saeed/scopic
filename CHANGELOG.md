@@ -8,6 +8,8 @@ formats and commands). How 0.1.0 came to be, milestone by milestone, is in
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-25
+
 ### Fixed
 
 - `scopic init` no longer writes anchors that `scopic check` rejects: a name that a
