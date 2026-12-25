@@ -310,7 +310,14 @@ jobs:
       - name: Publish dry run (same npm and paths as publish-npm)
         run: |
           npm install -g npm@latest
-          for f in ./npm-packages/*.tgz; do npm publish "$f" --access public --dry-run; done
+          # Once a version is released, npm refuses even a dry run over it. That check
+          # comes after reading the tarball path, so it still proves what matters here.
+          for f in ./npm-packages/*.tgz; do
+            if ! out="$(npm publish "$f" --access public --dry-run 2>&1)"; then
+              echo "$out"
+              grep -q "cannot publish over the previously published" <<< "$out" || exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: npm-packages
