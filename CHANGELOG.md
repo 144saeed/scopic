@@ -8,6 +8,18 @@ formats and commands). How 0.1.0 came to be, milestone by milestone, is in
 
 ## [Unreleased]
 
+### Fixed
+
+- `scopic init` no longer writes anchors that `scopic check` rejects: a name that a
+  nested symbol shares (`escape` and `tests.escape`) or that two files of one module
+  define is no longer anchored. Before, a fresh map of some repositories failed with
+  `SCOP-A505` or kept reporting `SCOP-A504`.
+- `scopic init` reduces every relative link of the README to its text, also when the
+  link text wraps onto the next line and for reference links (`[text][label]`), so the
+  seeded root Port has no `SCOP-P107` warnings.
+- Two anchors with the same name in one Port are now an error (`SCOP-A511`, add
+  `:name:`), as documented; before, they shared one `scop.lock` entry.
+
 ## [0.1.1] - 2026-12-25
 
 The first release on npm. ScOpic itself is unchanged from 0.1.0.

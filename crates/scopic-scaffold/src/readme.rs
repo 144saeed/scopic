@@ -4,6 +4,8 @@
 //! repository path would break: relative links keep only their text, and images
 //! (badges, screenshots) are dropped — a Bundle must not fetch remote images either.
 
+use std::collections::BTreeSet;
+
 /// The seeded Root: title (from the first H1, if any) and body.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Seed {
@@ -15,6 +17,10 @@ pub struct Seed {
 pub fn seed(readme: &str) -> Seed {
     let text = readme.replace("\r\n", "\n");
     let lines: Vec<&str> = text.lines().collect();
+    let refs = relative_refs(&lines);
+    // Reference links are rewritten per paragraph only (`rewrite_paragraphs`): line by
+    // line, the `[g]` of a wrapped `[the\nguide][g]` would look like a shortcut link.
+    let none = BTreeSet::new();
     let mut title = None;
     let mut out: Vec<String> = Vec::new();
     let mut fence: Option<(char, usize)> = None;
@@ -63,7 +69,7 @@ pub fn seed(readme: &str) -> Seed {
             out.push(format!(
                 "{} {}",
                 "#".repeat(level),
-                rewrite_inline(line.trim())
+                rewrite_inline(line.trim(), &none)
             ));
             skip_underline = true;
             continue;
@@ -71,7 +77,11 @@ pub fn seed(readme: &str) -> Seed {
         if extra_h1 && let Some(level) = atx_level(line) {
             let shifted = (level + 1).min(6);
             let rest = line.trim_start()[level..].trim_start();
-            out.push(format!("{} {}", "#".repeat(shifted), rewrite_inline(rest)));
+            out.push(format!(
+                "{} {}",
+                "#".repeat(shifted),
+                rewrite_inline(rest, &none)
+            ));
             continue;
         }
         if line.trim_start().starts_with('%') {
@@ -79,13 +89,19 @@ pub fn seed(readme: &str) -> Seed {
             out.push(format!("\\{}", line.trim_start()));
             continue;
         }
-        let rewritten = rewrite_inline(line);
+        if ref_def(line).is_some_and(|(label, _)| refs.contains(&label)) {
+            // `[label]: docs/guide.md`: its uses keep only their text (below).
+            continue;
+        }
+        let rewritten = rewrite_inline(line, &none);
         if rewritten != *line && only_tags(&rewritten) {
             // Only the wrapper of a removed image is left (`<p align="center"></p>`).
             continue;
         }
         out.push(rewritten);
     }
+
+    let out = rewrite_paragraphs(&out, &refs);
 
     // Trim leading/trailing blank lines and collapse runs left by removed badges.
     let mut body = String::new();
@@ -177,7 +193,7 @@ fn h1(line: &str, next: Option<&str>) -> Option<String> {
 
 /// Inline Markdown → plain text for a title (links keep their text, marks go).
 fn plain(text: &str) -> String {
-    let rewritten = rewrite_inline(text);
+    let rewritten = rewrite_inline(text, &BTreeSet::new());
     let mut out = String::new();
     let mut chars = rewritten.chars().peekable();
     while let Some(c) = chars.next() {
@@ -211,7 +227,7 @@ fn plain(text: &str) -> String {
 
 /// Drop images (and links that only wrap an image, i.e. badges) and reduce relative
 /// links to their text. External `http(s)`/`mailto` links are kept.
-fn rewrite_inline(line: &str) -> String {
+fn rewrite_inline(line: &str, refs: &BTreeSet<String>) -> String {
     let mut out = String::with_capacity(line.len());
     let bytes = line.as_bytes();
     let mut i = 0;
@@ -246,7 +262,7 @@ fn rewrite_inline(line: &str) -> String {
                     i = end;
                     continue;
                 }
-                let inner = rewrite_inline(text);
+                let inner = rewrite_inline(text, refs);
                 if inner.trim().is_empty() {
                     // A badge: a link around an image only.
                 } else if is_external(url) {
@@ -261,12 +277,112 @@ fn rewrite_inline(line: &str) -> String {
                 i = end;
                 continue;
             }
+            if !image
+                && c == b'['
+                && let Some((text, end)) = relative_ref_at(line, i, refs)
+            {
+                out.push_str(&rewrite_inline(text, refs));
+                i = end;
+                continue;
+            }
         }
         let ch = line[i..].chars().next().unwrap_or_default();
         out.push(ch);
         i += ch.len_utf8();
     }
     out
+}
+
+/// Second pass over whole paragraphs (runs of non-blank lines outside fences): a link
+/// whose text wraps onto the next line (`[automatic\nfiltering](GUIDE.md)`) is not seen
+/// line by line, and reference links to repository paths are reduced here. Links
+/// already rewritten are left as they are.
+fn rewrite_paragraphs(lines: &[String], refs: &BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(lines.len());
+    let mut fence = None;
+    let mut para: Vec<&str> = Vec::new();
+    let flush = |para: &mut Vec<&str>, out: &mut Vec<String>| {
+        if !para.is_empty() {
+            out.extend(
+                rewrite_inline(&para.join("\n"), refs)
+                    .split('\n')
+                    .map(str::to_owned),
+            );
+        }
+        para.clear();
+    };
+    for line in lines {
+        let was_in_fence = fence.is_some();
+        if toggle_fence(line, &mut fence) || was_in_fence || line.trim().is_empty() {
+            flush(&mut para, &mut out);
+            out.push(line.clone());
+        } else {
+            para.push(line);
+        }
+    }
+    flush(&mut para, &mut out);
+    out
+}
+
+/// A reference definition `[label]: url` (up to three spaces of indent): the label,
+/// lowercased as `CommonMark` matches labels, and the url.
+fn ref_def(line: &str) -> Option<(String, &str)> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    let rest = line[indent..].strip_prefix('[')?;
+    if indent > 3 {
+        return None;
+    }
+    let (label, after) = rest.split_once("]:")?;
+    let url = after.split_whitespace().next()?;
+    let url = url.trim_start_matches('<').trim_end_matches('>');
+    (!label.trim().is_empty()).then(|| (label.trim().to_lowercase(), url))
+}
+
+/// Labels of reference definitions that point at repository paths (outside fences).
+fn relative_refs(lines: &[&str]) -> BTreeSet<String> {
+    let mut fence = None;
+    let mut refs = BTreeSet::new();
+    for line in lines {
+        let was_in_fence = fence.is_some();
+        if toggle_fence(line, &mut fence) || was_in_fence {
+            continue;
+        }
+        if let Some((label, url)) = ref_def(line)
+            && !is_external(url)
+            && !url.starts_with('#')
+        {
+            refs.insert(label);
+        }
+    }
+    refs
+}
+
+/// `[text][label]`, `[label][]` or `[label]` at `start` whose label is in `refs`:
+/// returns the text and the end index.
+fn relative_ref_at<'a>(
+    line: &'a str,
+    start: usize,
+    refs: &BTreeSet<String>,
+) -> Option<(&'a str, usize)> {
+    if refs.is_empty() {
+        return None;
+    }
+    let text_end = start + 1 + line[start + 1..].find(']')?;
+    let text = &line[start + 1..text_end];
+    let after = &line[text_end + 1..];
+    let (label, end) = if let Some(rest) = after.strip_prefix('[') {
+        let close = rest.find(']')?;
+        let label = if close == 0 { text } else { &rest[..close] };
+        (label, text_end + 1 + 1 + close + 1)
+    } else {
+        (text, text_end + 1)
+    };
+    let key = label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    refs.contains(&key).then_some((text, end))
 }
 
 /// `[text](url)` at `start` (which holds `[`): returns text, url and the end index.
@@ -336,6 +452,35 @@ mod tests {
             s.body,
             "See the guide and [the site](https://example.org).\n\n\
              ```sh\n# not a heading\n![x](y.png)\n```\n\\% percent\n## Usage\n"
+        );
+    }
+
+    #[test]
+    fn a_link_wrapped_onto_the_next_line_is_rewritten_too() {
+        // ripgrep's README: a relative link whose text wraps (SCOP-P107 after init).
+        let s = seed(
+            "# T\n\ndoes [automatic\nfiltering](GUIDE.md#automatic-filtering). See\n\
+             [the\nsite](https://example.org) and ![a\nlogo](logo.png) here.\n\n\
+             ```md\n[keep\nthis](x.md)\n```\n",
+        );
+        assert_eq!(
+            s.body,
+            "does automatic\nfiltering. See\n[the\nsite](https://example.org) and  here.\n\n\
+             ```md\n[keep\nthis](x.md)\n```\n"
+        );
+    }
+
+    #[test]
+    fn reference_links_to_repository_paths_keep_their_text() {
+        let s = seed(
+            "# T\n\nSee [the guide][g], [Docs][], [docs] and [site][s].\n\
+             Also [the\nguide][g].\n\n\
+             [g]: GUIDE.md#x\n[docs]: <docs/README.md>\n[s]: https://example.org\n",
+        );
+        assert_eq!(
+            s.body,
+            "See the guide, Docs, docs and [site][s].\nAlso the\nguide.\n\n\
+             [s]: https://example.org\n"
         );
     }
 
