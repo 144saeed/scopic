@@ -47,11 +47,6 @@ test("live update keeps the reading position and the zoom stack (§12.11)", asyn
 
   const layer = page.locator(".scop-layer[data-active]");
   const target = layer.locator(".sc-anchor", { hasText: "ftcs_step" }).first();
-  // Scroll so the block being read sits near the top of the Port.
-  await target.evaluate((el) => {
-    const l = el.closest<HTMLElement>(".scop-layer")!;
-    l.scrollTop += el.getBoundingClientRect().top - l.getBoundingClientRect().top - 40;
-  });
   const offset = () =>
     target.evaluate(
       (el) =>
@@ -69,10 +64,19 @@ test("live update keeps the reading position and the zoom stack (§12.11)", asyn
     }
     return last;
   };
+  // Scroll so the block being read sits near the top of the Port, once diagrams and
+  // math above it have their final height: scrolled earlier, it was pushed down again
+  // and the reader was in fact above the edited paragraph (the old flaky failure).
+  await settled();
+  await target.evaluate((el) => {
+    const l = el.closest<HTMLElement>(".scop-layer")!;
+    l.scrollTop += el.getBoundingClientRect().top - l.getBoundingClientRect().top - 40;
+  });
   const state = () =>
     layer.evaluate((l) => ({ scrollTop: l.scrollTop, height: l.scrollHeight }));
   const before = await settled();
   const stateBefore = await state();
+  expect(before, "the block being read is near the top before the edit").toBeLessThan(100);
   const crumbs = await page.locator(".sc-crumb").allTextContents();
 
   // Lengthen a paragraph above the reader.

@@ -4,6 +4,8 @@
 symbols, checked for drift whenever the code changes, and built into a single HTML
 file you can open anywhere.
 
+**Live demo:** ScOpic's own map, built with ScOpic: https://144saeed.github.io/scopic/
+
 ```sh
 npx scopic init      # scaffold a map for the current repository
 npx scopic serve     # live preview
